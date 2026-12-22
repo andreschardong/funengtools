@@ -1,13 +1,13 @@
 // The map: how rare the same storm would be at every station in Canada.
 import { h, s, unbroken } from '../shared/dom';
 import { curveFor } from '../shared/idf';
+import {
+  CLASSES, classOf, periodOf,
+} from '../shared/rarity';
+import type { Period } from '../shared/rarity';
 import { labelOf } from '../shared/stations';
 import type { Station } from '../shared/stations';
 import { PROVINCES } from '../shared/words';
-import {
-  CLASSES, classOf, periodOf,
-} from './rarity';
-import type { Period } from './rarity';
 import { mapSummary, shortAnswer } from './words';
 
 export interface Canada {

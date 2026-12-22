@@ -1,0 +1,87 @@
+/* ---------------------------------------------------------------- the question */
+.ask h1 { max-width: 8.6em; }
+/* "100-year storm?" stays on one line, also on the smallest phones. */
+@media (max-width: 379px) { .ask h1 { font-size: 11.2vw; } }
+.question { outline: none; scroll-margin-top: 20px; }
+/* The storm changes from day to day, so its place is kept until the script has put it there. */
+body:has(.answer .plate:empty) .question { visibility: hidden; }
+
+.storm { margin-top: 30px; font-size: clamp(1.4rem, 2.6vw, 1.9rem); font-weight: 550; line-height: 1.38; }
+.storm > span { display: block; }
+.storm strong { font-weight: 800; }
+.storm .blank { display: inline-block; height: auto; padding: 0 0.42em; margin-inline: 0.1em; }
+.clue { margin-top: 14px; max-width: 30em; }
+
+.choices { margin-top: 22px; font-weight: 550; }
+#lead-in { font-size: 1.25rem; }
+.choice-row { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 7px; font-size: 1.0625rem; }
+.choice-list { display: contents; }
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  height: 48px;
+  padding: 0 0.5em;
+  border: 0;
+  border-bottom: 4px solid var(--field-rule);
+  border-radius: 5px 5px 0 0;
+  background: var(--field);
+  color: var(--field-ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.choice::before { content: ''; flex: none; width: 0.72em; height: 0.72em; border-radius: 50%; background: var(--rarity); forced-color-adjust: none; }
+@media (hover: hover) {
+  .choice:enabled:hover { background: var(--field-ink); color: var(--field); }
+  .choice:enabled:hover::before { box-shadow: 0 0 0 1.5px var(--field); }
+}
+.choice:enabled:active { transform: translateY(1px); }
+/* After the answer only the right one still stands out. */
+.choice:disabled { cursor: default; }
+.choice:disabled:not(.is-right) { background: none; border-bottom-color: transparent; color: inherit; font-weight: 550; }
+.choice.is-wrong { text-decoration: line-through; text-decoration-thickness: 0.12em; }
+.choice.is-right::after { content: ''; width: 0.4em; height: 0.75em; margin: -0.2em 0.15em 0 0.1em; border: solid currentcolor; border-width: 0 0.17em 0.17em 0; transform: rotate(42deg); }
+
+/* ---------------------------------------------------------------- the points */
+.points { list-style: none; padding: 0; margin-bottom: 18px; display: flex; gap: 7px; }
+.point {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+  font-weight: 750;
+  line-height: 1;
+}
+.point[aria-current] { border-color: var(--ink); }
+.point.is-0 { background: var(--line); }
+.point.is-1 { background: #ffcf2e; color: #13212b; border-color: #ffcf2e; }
+.point.is-2 { background: var(--water); color: #13212b; border-color: var(--water); }
+.point[aria-current]:is(.is-0, .is-1, .is-2) { border-color: var(--ink); }
+
+.verdict .actions { margin-top: 22px; gap: 12px; }
+#next { scroll-margin-bottom: 20px; }
+
+/* ---------------------------------------------------------------- the scorecard */
+.card h3 { text-align: center; font-size: 1.375rem; }
+.card ol { list-style: none; margin: 22px 0 6px; padding: 0; display: grid; gap: 18px; }
+.card li { display: grid; grid-template-columns: auto 1fr; gap: 14px; }
+.card li p { line-height: 1.4; }
+.card li a { font-weight: 700; }
+.card-guess { display: block; }
+
+/* ---------------------------------------------------------------- the rest */
+.rule { margin-block: 18px; }
+.rule :is(th, td):last-child { padding-right: 0; }
+
+@media (min-width: 740px) {
+  .choice-row { font-size: 1.125rem; }
+}
+/* The plate stands beside the verdict from the start, because there are no facts until there is an answer. */
+@media (min-width: 740px) and (max-width: 999px) {
+  .answer { grid-template: 'verdict plate' auto 'facts plate' 1fr / minmax(0, 1fr) 372px; }
+  .verdict h2, body:not(.has-answer) .verdict h2 { font-size: clamp(1.8rem, 4.6vw, 2.8rem); line-height: 1.05; }
+}

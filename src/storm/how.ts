@@ -10,11 +10,10 @@ import {
 } from '../shared/idf';
 import type { DepthCurve } from '../shared/idf';
 import { numeral } from '../shared/numbers';
+import type { Period } from '../shared/rarity';
 import type { Station } from '../shared/stations';
-import { durationAdjective, durationName } from '../shared/words';
+import { durationAdjective, durationName, typedDepth } from '../shared/words';
 import { formula, v } from '../shared/working';
-import type { Period } from './rarity';
-import { typedDepth } from './words';
 
 /** The explorer has every duration, chart and file for the station. */
 export const explorerLink = (station: Station): string => `https://eccc-idf-explorer.andreschardong.com/#/station/${encodeURIComponent(station.id)}`;

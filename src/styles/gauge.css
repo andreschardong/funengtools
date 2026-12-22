@@ -1,0 +1,32 @@
+/* The rain gauge, and the colours of the rarity classes. */
+#gauge { --drawing: 348 / 548; }
+.gauge-glass { fill: var(--glass); cursor: pointer; }
+.gauge-water { fill: var(--water); transition: transform 900ms cubic-bezier(0.22, 0.8, 0.3, 1); cursor: pointer; }
+.gauge-surface { fill: var(--water-top); }
+.gauge-outline { fill: none; stroke: var(--ink); stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+.gauge-foot { fill: var(--ink); }
+.gauge-ticks path, .gauge-marks path { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.gauge-ticks text { text-anchor: end; fill: var(--muted); }
+.gauge-ticks .is-covered text { visibility: hidden; }
+.gauge .gauge-years { font-weight: 700; }
+.gauge-marks text { fill: var(--muted); }
+.gauge-marks .gauge-years { fill: var(--ink); }
+.gauge-flag { transition: transform 900ms cubic-bezier(0.22, 0.8, 0.3, 1); cursor: ns-resize; touch-action: none; }
+.gauge-grab { fill: transparent; }
+.gauge-tag { fill: var(--ink); }
+.gauge-level { stroke: var(--ink); stroke-width: 2.5; fill: none; }
+.gauge .gauge-flag text { fill: var(--paper); font-size: 16px; font-weight: 700; text-anchor: middle; }
+.gauge-spill { fill: var(--water); opacity: 0; transition: opacity 200ms 500ms; pointer-events: none; }
+.is-over .gauge-spill { opacity: 1; }
+.is-over .gauge-level { visibility: hidden; }
+.is-dragging .gauge-water, .is-dragging .gauge-flag { transition: none; }
+.is-fixed * { cursor: default; touch-action: auto; }
+.is-empty .gauge-flag { visibility: hidden; }
+.is-unmarked :is(.gauge-ticks, .gauge-marks, .gauge-marks ~ *, .gauge-ticks + g) { visibility: hidden; }
+
+.rarity-0 { fill: var(--rarity-0); --rarity: var(--rarity-0); }
+.rarity-1 { fill: var(--rarity-1); --rarity: var(--rarity-1); }
+.rarity-2 { fill: var(--rarity-2); --rarity: var(--rarity-2); }
+.rarity-3 { fill: var(--rarity-3); --rarity: var(--rarity-3); }
+.rarity-4 { fill: var(--rarity-4); --rarity: var(--rarity-4); }
+.rarity-5 { fill: var(--rarity-5); --rarity: var(--rarity-5); }

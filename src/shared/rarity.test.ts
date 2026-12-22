@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import data from '../data/stations.json';
 import {
   confidenceAt, depthAt, deviationOf, meanOf, toReduced, toYears,
-} from '../shared/gumbel';
-import type { Fit } from '../shared/gumbel';
-import { DURATIONS, PERIODS, curveFor } from '../shared/idf';
-import { parseStations } from '../shared/stations';
+} from './gumbel';
+import type { Fit } from './gumbel';
+import { DURATIONS, PERIODS, curveFor } from './idf';
+import { parseStations } from './stations';
 import published from './fixtures/eccc-amounts.json';
 import {
   CLASSES, OFFERED_DURATIONS, chanceWithin, classOf, periodOf, rangeOf, shownYears, spokenYears,

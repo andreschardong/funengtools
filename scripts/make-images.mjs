@@ -41,6 +41,13 @@ await picture('/how-rare-was-that-storm/', 'og-storm.png', question(88, 36));
 await picture('/how-much-water-runs-off/', 'og-flow.png', question(80, 28));
 await picture('/how-big-a-pipe/', 'og-pipe.png', question(84, 31));
 await picture('/will-the-street-flood/', 'og-flood.png', question(76, 23, 42));
+await picture('/can-you-spot-a-100-year-storm/?round=216', 'og-quiz.png', `${question(84, 31)}
+  .storm { font-size: 35px !important; margin-top: 28px; }
+  .clue, .verdict { display: none; }
+  .choices { margin-top: 20px; }
+  #lead-in { font-size: 27px; }
+  .choice-row { font-size: 19px !important; }
+`);
 await picture('/', 'og-home.png', `
   .home { padding-top: 58px; gap: 44px; }
   .intro h1 { font-size: 158px; }

@@ -1,36 +1,18 @@
 // Every sentence that depends on the numbers. Kept apart from the page so the wording can be tested on its own.
 import { LONGEST_PERIOD, SHORTEST_PERIOD } from '../shared/gumbel';
 import { numeral, readNumber } from '../shared/numbers';
+import { chanceWithin, spokenYears } from '../shared/rarity';
+import type { Period } from '../shared/rarity';
+import { inYears } from '../shared/rarity-words';
 import {
-  NB, durationAdjective, durationName, millimetres, percent,
+  durationAdjective, durationName, millimetres, percent, typedDepth,
 } from '../shared/words';
-import {
-  chanceWithin, isFrequent, shownYears, spokenYears,
-} from './rarity';
-import type { Period } from './rarity';
-
-/** The reader's own depth, with every digit the page calculates with: "60.25 mm" */
-export const typedDepth = (mm: number): string => millimetres(mm, 2);
-
-/** The one or two whole numbers of years around a frequent storm: "3", "2 to 3" */
-function aroundYears(years: number): string {
-  const nearest = Math.round(years);
-  return Math.abs(years - nearest) < 0.1 ? `${nearest}` : `${Math.floor(years)} to ${Math.ceil(years)}`;
-}
-
-/** The answer in one line. */
-export function headline(period: Period): string {
-  if (period === 'under') return 'An ordinary storm';
-  if (period === 'over') return `Rarer than 1${NB}in${NB}${LONGEST_PERIOD}${NB}years`;
-  if (isFrequent(period)) return `About once every ${aroundYears(period).replaceAll(' ', NB)}${NB}years`;
-  return `About a 1-in-${shownYears(period)}-year storm`;
-}
 
 /** The answer in a few words, for the map and the gauge. */
 export function shortAnswer(period: Period): string {
   if (period === 'under') return `Under ${SHORTEST_PERIOD} years`;
   if (period === 'over') return `Over ${LONGEST_PERIOD} years`;
-  return `About 1 in ${isFrequent(period) ? aroundYears(period) : shownYears(period)} years`;
+  return `About 1 in ${inYears(period)} years`;
 }
 
 /** What the answer means in one year. */
@@ -49,16 +31,6 @@ export function overMortgage(period: Period): string {
   if (period === 'under') return 'it’s all but certain.';
   if (period === 'over') return `it’s less than ${percent(chanceWithin(LONGEST_PERIOD, MORTGAGE_YEARS))}.`;
   return `it’s ${percent(chanceWithin(spokenYears(period), MORTGAGE_YEARS))}.`;
-}
-
-/** How far off the answer may be, from ECCC's 95 % confidence limits. */
-export function rangeSentence([low, high]: readonly [Period, Period], years: number): string {
-  const basis = `With ${years} years of data, the 95% range`;
-  if (low === 'over') return `${basis} is entirely over ${LONGEST_PERIOD}${NB}years.`;
-  if (high === 'under') return `${basis} is entirely under ${SHORTEST_PERIOD}${NB}years.`;
-  const from = low === 'under' ? `under ${SHORTEST_PERIOD}` : shownYears(low);
-  const to = high === 'over' ? `over ${LONGEST_PERIOD}` : shownYears(high);
-  return `${basis} runs from ${from} to ${to}${NB}years.`;
 }
 
 /** Where a storm stands among a station's yearly maxima. */

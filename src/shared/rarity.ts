@@ -1,8 +1,8 @@
 // How rare a storm is at a station: from a depth and a duration to a return period.
 import {
   LONGEST_PERIOD, SHORTEST_PERIOD, toReduced, toYears,
-} from '../shared/gumbel';
-import type { DepthCurve } from '../shared/idf';
+} from './gumbel';
+import type { DepthCurve } from './idf';
 
 /** Every duration the page offers. Those that are not ECCC's are read between the two neighbours. */
 export const OFFERED_DURATIONS = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480, 600, 720, 1080, 1440] as const;

@@ -1,13 +1,12 @@
-// The rain gauge: the typed depth as water in a measuring tube, next to the station's own return-period marks.
-import { s } from '../shared/dom';
-import { makeDraggable } from '../shared/drag';
-import { toReduced } from '../shared/gumbel';
-import { PERIODS } from '../shared/idf';
-import type { DepthCurve } from '../shared/idf';
-import { numeral } from '../shared/numbers';
-import { millimetres } from '../shared/words';
+// The rain gauge: a depth as water in a measuring tube, next to the station's own return-period marks.
+import { s } from './dom';
+import { makeDraggable } from './drag';
+import { toReduced } from './gumbel';
+import { PERIODS } from './idf';
+import type { DepthCurve } from './idf';
+import { numeral } from './numbers';
 import { CLASSES } from './rarity';
-import { typedDepth } from './words';
+import { millimetres, typedDepth } from './words';
 
 // Everything is in the units of the drawing, which is about as wide as a phone, so the text stays readable there.
 const WIDTH = 348;
@@ -25,6 +24,11 @@ const HEADROOM = 1.08;
 /** A round step that puts at most nine labels on the scale. */
 export function tickStep(top: number): number {
   return [1, 2, 5, 10, 20, 25, 50, 100, 200, 250].find((step) => top / step <= 9) ?? 500;
+}
+
+/** A round top for a scale that says nothing about how rare the depth is. */
+export function plainTop(depth: number): number {
+  return [5, 10, 15, 20, 30, 40, 60, 80, 100, 150, 200, 300, 400].find((top) => depth <= top * 0.92) ?? 500;
 }
 
 /** How finely dragging moves the water: about one part in a hundred of the scale. */
@@ -56,9 +60,12 @@ export function spread(positions: readonly number[], gap: number): number[] {
 export interface Gauge {
   /** Without a curve the gauge is empty and unmarked; without a depth it is empty. The scale is redrawn only for another curve object. */
   update: (curve: DepthCurve | null, depth: number | null) => void;
+  /** Shows a depth and what a typical year brings, on a plain scale that gives nothing else away. */
+  ask: (curve: DepthCurve, depth: number) => void;
 }
 
-export function createGauge(container: Element, onDepth: (mm: number) => void): Gauge {
+/** With `onDepth` the water can be dragged. */
+export function createGauge(container: Element, onDepth?: (mm: number) => void): Gauge {
   const ticks = s('g', { class: 'gauge-ticks' });
   const strip = s('g');
   const marks = s('g', { class: 'gauge-marks' });
@@ -109,10 +116,7 @@ export function createGauge(container: Element, onDepth: (mm: number) => void): 
   let listed = '';
   const yOf = (depth: number): number => ZERO - (depth / top) * (ZERO - FULL);
 
-  function drawScale(curve: DepthCurve): void {
-    const depths = PERIODS.map((years) => curve.depth(toReduced(years)));
-    top = (depths[depths.length - 1] as number) * HEADROOM;
-
+  function drawTicks(): void {
     const step = tickStep(top);
     ticks.replaceChildren();
     for (let depth = 0; depth <= top; depth += step) {
@@ -121,6 +125,12 @@ export function createGauge(container: Element, onDepth: (mm: number) => void): 
       const half = yOf(depth + step / 2);
       if (depth + step / 2 <= top) ticks.append(s('path', { d: `M${TUBE.left - 5} ${half}h5` }));
     }
+  }
+
+  function drawScale(curve: DepthCurve): void {
+    const depths = PERIODS.map((years) => curve.depth(toReduced(years)));
+    top = (depths[depths.length - 1] as number) * HEADROOM;
+    drawTicks();
 
     const edges = CLASSES.map(({ from }) => (from === 0 ? 0 : curve.depth(toReduced(from))));
     strip.replaceChildren(...edges.map((edge, i) => {
@@ -139,11 +149,28 @@ export function createGauge(container: Element, onDepth: (mm: number) => void): 
       s('path', { d: `M${STRIP.right + 3} ${wanted[i]}h4L${LABEL_X - 5} ${placed[i]}` }),
       s('text', { x: LABEL_X, y: (placed[i] as number) + 5 }, s('tspan', { class: 'gauge-years' }, `${years}-year`), ` ${millimetres(depths[i] as number)}`),
     )));
-    listed = PERIODS.map((years, i) => `${years}-year at ${millimetres(depths[i] as number)}`).join(', ');
+    listed = `Marks: ${PERIODS.map((years, i) => `${years}-year at ${millimetres(depths[i] as number)}`).join(', ')}.`;
+  }
+
+  /** The 2-year depth alone: half of all years bring more in their heaviest hours, and half bring less. */
+  function drawTypical(curve: DepthCurve, depth: number): void {
+    const typical = curve.depth(toReduced(2));
+    top = plainTop(Math.max(typical, depth));
+    drawTicks();
+    strip.replaceChildren();
+    const y = yOf(typical);
+    marks.replaceChildren(s(
+      'g',
+      null,
+      s('path', { d: `M${TUBE.right + 3} ${y}H${LABEL_X - 5}` }),
+      s('text', { x: LABEL_X, y: y + 5 }, s('tspan', { class: 'gauge-years' }, 'Typical year')),
+      s('text', { x: LABEL_X, y: y + 5 + LABEL_GAP }, millimetres(typical)),
+    ));
+    listed = `A typical year’s mark is at ${millimetres(typical)}.`;
   }
 
   const describe = (curve: DepthCurve | null, depth: number | null): string => (curve
-    ? `Rain gauge ${depth === null ? 'with no water' : `filled to ${typedDepth(depth)}`}. Marks: ${listed}.`
+    ? `Rain gauge ${depth === null ? 'with no water' : `filled to ${typedDepth(depth)}`}. ${listed}`
     : 'An empty rain gauge.');
 
   const depthAt = (y: number): number => {
@@ -151,35 +178,46 @@ export function createGauge(container: Element, onDepth: (mm: number) => void): 
     const depth = ((ZERO - y) / (ZERO - FULL)) * top;
     return Number((Math.round(Math.min(Math.max(depth, step), top * 1.04) / step) * step).toFixed(1));
   };
-  makeDraggable(svg, {
-    handle: flag, tag, taps: [glass, water], onMove: (y) => onDepth(depthAt(y)),
-  });
+  if (onDepth) {
+    makeDraggable(svg, {
+      handle: flag, tag, taps: [glass, water], onMove: (y) => onDepth(depthAt(y)),
+    });
+  } else svg.classList.add('is-fixed');
+
+  function pour(curve: DepthCurve | null, depth: number | null): void {
+    svg.classList.toggle('is-unmarked', curve === null);
+    const filled = curve !== null && depth !== null;
+    const over = filled && depth > top;
+    svg.classList.toggle('is-empty', !filled);
+    svg.classList.toggle('is-over', over);
+    svg.setAttribute('aria-label', describe(curve, depth));
+    const level = !filled ? HEIGHT : over ? TUBE.rim - 8 : yOf(depth);
+    water.style.transform = `translateY(${level}px)`;
+    if (!filled) return;
+    // Past the rim the flag sits above it, pointing at the overflow.
+    const flagY = over ? 4 : level;
+    flag.style.transform = `translateY(${flagY}px)`;
+    reading.textContent = typedDepth(depth);
+    // Squeeze a long number into the flag: "1,234.5 mm".
+    if (reading.textContent.length > 7) reading.setAttribute('textLength', '70');
+    else reading.removeAttribute('textLength');
+    // A scale number behind the flag would only be half visible.
+    for (const tick of ticks.querySelectorAll<SVGGElement>('g')) {
+      tick.classList.toggle('is-covered', Math.abs(Number(tick.dataset['y']) - flagY) < 24);
+    }
+  }
 
   let drawn: DepthCurve | null = null;
   return {
     update(curve, depth) {
       if (curve && curve !== drawn) drawScale(curve);
       drawn = curve;
-      svg.classList.toggle('is-unmarked', curve === null);
-      const filled = curve !== null && depth !== null;
-      const over = filled && depth > top;
-      svg.classList.toggle('is-empty', !filled);
-      svg.classList.toggle('is-over', over);
-      svg.setAttribute('aria-label', describe(curve, depth));
-      const level = !filled ? HEIGHT : over ? TUBE.rim - 8 : yOf(depth);
-      water.style.transform = `translateY(${level}px)`;
-      if (!filled) return;
-      // Past the rim the flag sits above it, pointing at the overflow.
-      const flagY = over ? 4 : level;
-      flag.style.transform = `translateY(${flagY}px)`;
-      reading.textContent = typedDepth(depth);
-      // Squeeze a long number into the flag: "1,234.5 mm".
-      if (reading.textContent.length > 7) reading.setAttribute('textLength', '70');
-      else reading.removeAttribute('textLength');
-      // A scale number behind the flag would only be half visible.
-      for (const tick of ticks.querySelectorAll<SVGGElement>('g')) {
-        tick.classList.toggle('is-covered', Math.abs(Number(tick.dataset['y']) - flagY) < 24);
-      }
+      pour(curve, depth);
+    },
+    ask(curve, depth) {
+      drawTypical(curve, depth);
+      drawn = null;
+      pour(curve, depth);
     },
   };
 }

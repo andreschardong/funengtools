@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import data from '../data/stations.json';
-import { toReduced } from '../shared/gumbel';
-import { PERIODS, curveFor } from '../shared/idf';
-import { parseStations } from '../shared/stations';
+import { toReduced } from './gumbel';
+import { PERIODS, curveFor } from './idf';
+import { parseStations } from './stations';
 import { dragStep, spread, tickStep } from './gauge';
 import { OFFERED_DURATIONS } from './rarity';
 

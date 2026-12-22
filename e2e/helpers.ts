@@ -5,6 +5,7 @@ export const STORM = '/how-rare-was-that-storm/';
 export const FLOW = '/how-much-water-runs-off/';
 export const PIPE = '/how-big-a-pipe/';
 export const FLOOD = '/will-the-street-flood/';
+export const QUIZ = '/can-you-spot-a-100-year-storm/';
 
 /** Every test fails if the page logs an error, throws, or trips its own security policy. */
 export const test = base.extend<{ quiet: string[] }>({

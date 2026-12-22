@@ -248,7 +248,7 @@ const write = (path, text) => {
 write('src/data/stations.json', `{"release":${JSON.stringify(dataset.release)},"processed":${JSON.stringify(dataset.processingDate)},"checkedValues":${checkedAmounts},"durations":${JSON.stringify(DURATIONS)},"stations":${oneRowPerLine(rows)}}`);
 write('src/data/towns.json', oneRowPerLine(townRows));
 write('src/data/canada.json', JSON.stringify({ width: WIDTH, height, provinces }, null, 1));
-write('src/storm/fixtures/eccc-amounts.json', `{\n${Object.entries(published).map(([id, table]) => `${JSON.stringify(id)}:${JSON.stringify(table)}`).join(',\n')}\n}`);
+write('src/shared/fixtures/eccc-amounts.json', `{\n${Object.entries(published).map(([id, table]) => `${JSON.stringify(id)}:${JSON.stringify(table)}`).join(',\n')}\n}`);
 rmSync(join(root, 'public/data/years'), { recursive: true, force: true });
 for (const [id, record] of records) write(`public/data/years/${id}.json`, JSON.stringify(record));
 

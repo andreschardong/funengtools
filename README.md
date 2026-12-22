@@ -51,16 +51,30 @@ How deep a storm runs along the curbs once the pipe under the street is full. Th
 - The page compares the depth with Toronto's rule for new local streets, and the depth and speed with what a child of
   20 kg can withstand (Toronto's Design Criteria for Sewers and Watermains, July 2026).
 
+## Can you spot a 100-year storm?
+
+[funengtools.com/can-you-spot-a-100-year-storm](https://funengtools.com/can-you-spot-a-100-year-storm/)
+
+A daily quiz with five real storms. It says how much it rained, for how long and where, and what a typical year brings
+there; the player guesses how rare that was. Everyone gets the same five on the same day, and `?round=1` opens a round
+again. The answers stay in the player's browser.
+
+- The storms are yearly records of ECCC's stations with at least 20 years of data. How rare each one was comes from the
+  same curves as in the first tool, and every storm links to it.
+- No storm is close to the line between two answers, and every round has at least one 100-year storm.
+
 ## How the numbers are checked
 
 - `scripts/build-data.mjs` repeats ECCC's fit at every station and duration. It stops, writing nothing, unless all of
   its 45,535 depths and 45,535 confidence limits match ECCC's tables to 0.01 mm, and the tables match each station's own
   file. ECCC's tables list Ste-Clotilde (7027039) twice, with records to 2021 and to 2024. The site uses the first, as
   the station's own file does.
-- `src/storm/rarity.test.ts` compares what the site ships with those tables again on every run.
+- `src/shared/rarity.test.ts` compares what the site ships with those tables again on every run.
 - `src/shared/runoff.test.ts`, `src/shared/manning.test.ts` and `src/flood/street.test.ts` work through the examples
   printed in the U.S. Federal Highway Administration's Urban Drainage Design Manual (HEC-22, 2024), Ontario's charts and
   an Ontario drainage report.
+- `src/quiz/rounds.test.ts` looks up all 1,830 storms of the quiz in the yearly records, and works out again what the page
+  says about them.
 - `src/pages.test.ts` keeps the numbers written in the pages in step with the data.
 
 ## Run it
@@ -82,11 +96,12 @@ real ones.
 | Path | What it holds |
 |---|---|
 | `index.html`, `404.html` | The home page and the page for wrong addresses |
-| `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/`, `will-the-street-flood/` | The page of each tool |
-| `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`rarity.ts`, `street.ts`) |
-| `src/shared/` | What tools share: ECCC's rainfall (`idf.ts`, `gumbel.ts`), runoff (`runoff.ts`, `surfaces.ts`), pipes (`manning.ts`), the station search, the blanks in the sentence, numbers and units |
+| `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/`, `will-the-street-flood/`, `can-you-spot-a-100-year-storm/` | The page of each tool |
+| `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`) |
+| `src/quiz/` | The quiz: the round of a day (`rounds.ts`), the points, what the browser remembers (`memory.ts`) and every sentence |
+| `src/shared/` | What tools share: ECCC's rainfall (`idf.ts`, `gumbel.ts`), how rare a storm is (`rarity.ts`, `gauge.ts`), runoff (`runoff.ts`, `surfaces.ts`), pipes (`manning.ts`), the station search, the blanks in the sentence, numbers and units |
 | `src/styles/` | `base.css` for every page, `tool.css` for every tool, and one file for each page |
-| `src/data/` | Stations, towns and map outlines, built by `scripts/build-data.mjs` |
+| `src/data/` | Stations, towns and map outlines, built by `scripts/build-data.mjs`, and the storms of the quiz, picked by `scripts/build-quiz.mjs` |
 | `public/data/years/` | The yearly record of each station, loaded when the station is opened |
 | `redirects/` | A small Worker that sends `www.funengtools.com` and plain `http` to the main address |
 
@@ -99,6 +114,9 @@ The sources are not in this repository. The comment at the top of `scripts/build
 ```sh
 node scripts/build-data.mjs --stations <folder> --tables <folder> --provinces <file> --towns <file>
 ```
+
+`node scripts/build-quiz.mjs` picks the storms of the quiz from that data. It always picks the same ones from the same data;
+after a new IDF release the rounds are new too.
 
 `scripts/make-images.mjs` renders the icons and link previews again after a change to the look.
 

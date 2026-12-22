@@ -1,5 +1,5 @@
 // The storm on the page, kept in the address so a link opens the same one.
-import { OFFERED_DURATIONS } from './rarity';
+import { OFFERED_DURATIONS } from '../shared/rarity';
 import { readDepth } from './words';
 
 export interface Storm {

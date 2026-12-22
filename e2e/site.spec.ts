@@ -1,9 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import {
-  FLOOD, FLOW, PIPE, STORM, expect, open, openStorm, suggestions, test,
+  FLOOD, FLOW, PIPE, QUIZ, STORM, expect, open, openStorm, suggestions, test,
 } from './helpers';
 
-const TOOLS = [STORM, FLOW, PIPE, FLOOD];
+const TOOLS = [STORM, FLOW, PIPE, FLOOD, QUIZ];
 /** The tools whose question names a place. */
 const PLACES = [STORM, FLOW, FLOOD];
 const PHONE = { width: 390, height: 844 };
@@ -36,7 +36,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.setViewportSize(viewport);
       const check = async (path: string): Promise<void> => {
-        await open(page, path);
+        if (path) await open(page, path);
         const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
         expect(violations.map(({ id, nodes }) => `${path} ${id}: ${nodes.map(({ target }) => target.join(' ')).join(', ')}`)).toEqual([]);
       };
@@ -47,18 +47,28 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await check(`${PIPE}?flow=254&mm=375`);
       await check(FLOOD);
       await check(`${FLOOD}?years=2&mm=900`);
+      // The quiz asked, answered, and at its end.
+      await check(`${QUIZ}?round=1`);
+      await page.locator('.choice').nth(2).click();
+      await check('');
+      for (let storm = 2; storm <= 5; storm += 1) {
+        await page.locator('#next').click();
+        await page.locator('.choice').nth(1).click();
+      }
+      await page.locator('#next').click();
+      await check('');
     });
   }
 }
 
 test('fits every screen without sideways scrolling', { tag: '@engines' }, async ({ page }) => {
-  // Fifteen pages at eleven widths each.
+  // Sixteen pages at eleven widths each.
   test.setTimeout(180_000);
   const extra = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   for (const path of ['/', '/404', STORM, `${STORM}?mm=100&min=120&station=6158355`, `${STORM}?mm=45&min=180&station=8103201`, `${STORM}?mm=9&min=5&station=1012055`,
     `${FLOW}?s=2_homes_0.4&years=10&min=10&station=6158355`, `${FLOW}?s=12345678_field-rolling_0.45&s=450_pavement_0.88&unit=m2&years=200&min=1440&station=6158355`, `${FLOW}?s=2_duplexes_0.5&min=5&station=1012055`,
     `${PIPE}?flow=254`, `${PIPE}?flow=254&mm=375`, `${PIPE}?flow=12345.67&unit=m3&pipe=paved&n=0.0225&slope=12.25`,
-    FLOOD, `${FLOOD}?years=200&station=10551R8&ha=9.75&of=duplexes&mm=250&slope=0.125`, `${FLOOD}?station=1012055`]) {
+    FLOOD, `${FLOOD}?years=200&station=10551R8&ha=9.75&of=duplexes&mm=250&slope=0.125`, `${FLOOD}?station=1012055`, `${QUIZ}?round=1`]) {
     await page.goto(path);
     for (const width of [320, 360, 390, 600, 740, 820, 999, 1000, 1024, 1280, 1920]) {
       await page.setViewportSize({ width, height: 800 });
@@ -98,11 +108,11 @@ test('links the home page to every tool', { tag: '@engines' }, async ({ page }) 
   await expect(page.locator('body')).toHaveClass(/has-map/);
   await page.getByRole('link', { name: 'Fun Eng Tools' }).click();
   await expect(page).toHaveURL(/\/$/);
-  for (const [name, path] of [['How much water runs off?', FLOW], ['How big a pipe does it need?', PIPE], ['Will the street flood?', FLOOD]] as const) {
+  for (const [name, path] of [['How much water runs off?', FLOW], ['How big a pipe does it need?', PIPE], ['Will the street flood?', FLOOD], ['Can you spot a 100-year storm?', QUIZ]] as const) {
     await page.getByRole('link', { name }).click();
     await expect(page).toHaveURL(new RegExp(`${path}(\\?|$)`));
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
-    await expect(page.locator('#how-body')).not.toBeEmpty();
+    await expect(page.locator('.plate svg')).toBeVisible();
     await page.getByRole('link', { name: 'All tools' }).click();
     await expect(page).toHaveURL(/\/$/);
   }
@@ -197,6 +207,8 @@ test('talks to no other site', async ({ page }) => {
   }
   await open(page, PIPE);
   await expect(page.locator('#how-body')).not.toBeEmpty();
+  await open(page, QUIZ);
+  await page.locator('.choice').first().click();
   expect(elsewhere).toEqual([]);
   expect(await page.context().cookies()).toEqual([]);
 });

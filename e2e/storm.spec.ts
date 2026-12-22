@@ -95,7 +95,8 @@ test('finds a station by keyboard alone', { tag: '@engines' }, async ({ page, is
   await field.focus();
   await page.keyboard.type('hamilton');
   await expect(suggestions(page).first()).toHaveAttribute('aria-selected', 'true');
-  await expect(field).toHaveAttribute('aria-activedescendant', await suggestions(page).first().getAttribute('id') ?? '');
+  // Read together, because the options get new ids when the towns arrive.
+  await expect.poll(() => page.evaluate(() => document.querySelector('#station')?.getAttribute('aria-activedescendant') === document.querySelector('#station-list [role="option"]')?.id)).toBe(true);
   await page.keyboard.press('ArrowDown');
   await expect(suggestions(page).nth(1)).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Enter');

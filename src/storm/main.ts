@@ -4,23 +4,24 @@ import { byId, h, say } from '../shared/dom';
 import type { Child } from '../shared/dom';
 import { createEcho } from '../shared/echo';
 import { createNumberField } from '../shared/fields';
+import { createGauge } from '../shared/gauge';
 import { DURATIONS, curveFor } from '../shared/idf';
 import type { DepthCurve } from '../shared/idf';
 import { whatIsMissing } from '../shared/missing';
 import { createPlacePicker } from '../shared/place';
+import { OFFERED_DURATIONS, periodOf, rangeOf } from '../shared/rarity';
+import type { Period } from '../shared/rarity';
+import { headline, rangeSentence } from '../shared/rarity-words';
 import { labelOf, parseStations } from '../shared/stations';
 import type { Station } from '../shared/stations';
 import { durationAdjective, durationName, millimetres } from '../shared/words';
-import { createGauge } from './gauge';
 import { explain } from './how';
 import { createMap } from './map';
 import type { StormMap } from './map';
-import { OFFERED_DURATIONS, periodOf, rangeOf } from './rarity';
-import type { Period } from './rarity';
 import { readStorm, writeStorm } from './state';
 import type { Storm } from './state';
 import {
-  WORLD_RECORD_MM, headline, oneYear, overMortgage, rangeSentence, rankIn, rankSentence, readDepth,
+  WORLD_RECORD_MM, oneYear, overMortgage, rankIn, rankSentence, readDepth,
 } from './words';
 
 const stations = parseStations(data);

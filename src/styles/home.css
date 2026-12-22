@@ -51,6 +51,13 @@
 .boot.back > * { fill: #b33222; }
 .boot > .band { fill: #ffcf2e; }
 .boot > .sole { fill: #13212b; }
+.cloud { fill: var(--glass); stroke: var(--muted); stroke-width: 2.6; stroke-linejoin: round; }
+.cloud.is-dark { fill: var(--concrete); stroke: var(--ink); stroke-width: 2.4; }
+.downpour { fill: none; stroke: var(--water); stroke-width: 6; stroke-linecap: round; }
+.lens { transition: transform 700ms cubic-bezier(0.22, 0.8, 0.3, 1); }
+.tool:hover .lens { transform: translate(-9px, 7px); }
+.lens .rim { stroke-width: 7; }
+.handle { fill: none; stroke: var(--ink); stroke-width: 17; stroke-linecap: round; }
 .soil { fill: #dfd6c8; }
 .asphalt { fill: #56666f; }
 .kerb { fill: var(--concrete); stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
@@ -84,9 +91,7 @@
 
 @media (min-width: 640px) {
   .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px 36px; }
-  .sheet { grid-column: 1 / -1; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; gap: 36px; padding: 52px 36px 36px; }
 }
 @media (min-width: 1000px) {
   .tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .sheet { grid-column: span 2; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 }

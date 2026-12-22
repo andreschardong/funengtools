@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Can you spot a 100-year storm? A daily quiz of real storms</title>
+  <meta name="description" content="Five real storms from Canada’s rain gauges, new every day. See how much rain fell and guess how rare it was: a 1-in-5-year storm or a 1-in-100? No login.">
+  <link rel="canonical" href="https://funengtools.com/can-you-spot-a-100-year-storm/">
+  <meta name="theme-color" content="#ffcf2e" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c2b35" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Fun Eng Tools">
+  <meta property="og:title" content="Can you spot a 100-year storm?">
+  <meta property="og:description" content="Five real storms from Canada’s rain gauges, new every day. Guess how rare each one was.">
+  <meta property="og:url" content="https://funengtools.com/can-you-spot-a-100-year-storm/">
+  <meta property="og:image" content="https://funengtools.com/og-quiz.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A rain gauge and five answers to pick from, next to the words: Can you spot a 100-year storm?">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Can you spot a 100-year storm?",
+    "url": "https://funengtools.com/can-you-spot-a-100-year-storm/",
+    "description": "A daily quiz with five real storms from the rainfall records of Environment and Climate Change Canada.",
+    "applicationCategory": "GameApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript",
+    "isAccessibleForFree": true,
+    "inLanguage": "en-CA",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CAD" },
+    "isPartOf": { "@type": "WebSite", "name": "Fun Eng Tools", "url": "https://funengtools.com/" }
+  }
+  </script>
+  <link rel="preload" href="/node_modules/@fontsource-variable/national-park/files/national-park-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/src/styles/base.css">
+  <link rel="stylesheet" href="/src/styles/tool.css">
+  <link rel="stylesheet" href="/src/styles/gauge.css">
+  <link rel="stylesheet" href="/src/styles/quiz.css">
+  <script type="module" src="/src/quiz/main.ts"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the quiz</a>
+  <header class="bar board">
+    <div class="wrap"><a class="brand" href="/">Fun Eng Tools</a></div>
+  </header>
+  <main id="main">
+    <section class="ask board">
+      <div class="wrap">
+        <h1>Can you spot a <span class="nowrap">100-year storm?</span></h1>
+        <noscript><p class="noscript">This quiz picks its storms in your browser, so it needs JavaScript turned on.</p></noscript>
+        <div id="question" class="question" tabindex="-1">
+          <p id="storm" class="storm"><span>In 1998, <strong>35&nbsp;mm</strong> of rain</span> <span>fell in <strong>6&nbsp;hours</strong> at</span> <span><strong>Whitecourt, AB</strong>.</span></p>
+          <p id="clue" class="clue">In a typical year, the heaviest 6&nbsp;hours there bring 35&nbsp;mm.</p>
+          <div id="choices" class="choices" role="group" aria-labelledby="lead-in">
+            <p id="lead-in">That comes once in</p>
+            <div class="choice-row"><span id="choice-list" class="choice-list"><button type="button" class="choice">2 to 10</button><button type="button" class="choice">10 to 25</button><button type="button" class="choice">25 to 50</button><button type="button" class="choice">50 to 100</button><button type="button" class="choice">100 or more</button></span> <span class="choice-end">years.</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap answer">
+      <section class="verdict" aria-labelledby="verdict">
+        <ol id="points" class="points" aria-label="Your points"></ol>
+        <h2 id="verdict" tabindex="-1"></h2>
+        <p id="note"></p>
+        <p class="actions"><button id="next" class="button" type="button" aria-describedby="verdict note" hidden>Next storm</button><button id="copy" class="button" type="button" hidden>Copy your result</button><a id="more" class="button is-quiet" href="./" hidden>Play five more</a></p>
+      </section>
+      <div id="gauge" class="plate gauge"></div>
+      <section id="facts" class="facts" aria-label="More about this storm" hidden>
+        <p><strong>What would a 100-year storm bring?</strong> <span id="fact-hundred"></span></p>
+        <p><strong>How sure is that?</strong> <span id="fact-range"></span></p>
+        <p><strong>How rare is it elsewhere?</strong> <a id="fact-map" href="/how-rare-was-that-storm/">See this storm at every station</a></p>
+      </section>
+    </div>
+
+    <div class="wrap reading">
+      <section aria-labelledby="many-title">
+        <h2 id="many-title">Why there are so many 100-year storms</h2>
+        <p>A 100-year storm is rare at one rain gauge. But 474 stations in Canada have at least 20 years of data. From 1960 to 2024, not a year went by without a 100-year storm at one of them. In 1975, 21 of them had one.</p>
+        <p>One can also hit the same place twice in a row. Each year has the same 1% chance, whatever happened the year before.</p>
+      </section>
+
+      <section aria-labelledby="clue-title">
+        <h2 id="clue-title">How to read the clue</h2>
+        <p>A 100-year storm isn’t 100 times as big as an ordinary one. At most of these stations it brings only 2 to 3 times what a typical year’s heaviest rain does. So divide the storm by the clue:</p>
+        <table class="rule">
+          <thead><tr><th scope="col">Storm ÷ typical year</th><th scope="col">Best answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">under 1.5</th><td>2 to 10 years</td></tr>
+            <tr><th scope="row">1.5 to 1.75</th><td>10 to 25 years</td></tr>
+            <tr><th scope="row">1.75 to 2</th><td>25 to 50 years</td></tr>
+            <tr><th scope="row">2 to 2.4</th><td>50 to 100 years</td></tr>
+            <tr><th scope="row">over 2.4</th><td>100 years or more</td></tr>
+          </tbody>
+        </table>
+        <p>That gets about 8 points out of 10. It isn’t perfect, because some places are wilder than others. On the Prairies it takes about 2.6 times a typical year to make a 100-year storm, and in the Maritimes about 2.2 times.</p>
+      </section>
+
+      <section aria-labelledby="points-title">
+        <h2 id="points-title">How the points work</h2>
+        <p>The right answer gets 2 points, and the one next to it gets 1. How rare a storm was is an estimate, and a few more years of data could move it next door.</p>
+        <p>Everyone gets the same five storms on the same day. Your answers stay in this browser.</p>
+      </section>
+
+      <section aria-labelledby="sources-title">
+        <h2 id="sources-title">Where the storms come from</h2>
+        <p>Each storm is the heaviest rain of its year at one station, for that many minutes or hours. The records are in the <a href="https://climate.weather.gc.ca/prods_servs/engineering_e.html">Engineering Climate Datasets</a> of Environment and Climate Change Canada (ECCC), IDF release 3.40 of December 2025. They contain information licensed under the <a href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence – Canada</a>. This site is independent: ECCC doesn’t run or endorse it.</p>
+        <p>How rare each storm was comes from ECCC’s analysis of that station, as in <a href="/how-rare-was-that-storm/">How rare was that storm?</a> A typical year is the 2-year storm: half of all years bring more, and half bring less. The quiz leaves out stations with less than 20 years of data and storms that are too close to the line between two answers.</p>
+      </section>
+    </div>
+  </main>
+  <footer class="foot">
+    <div class="wrap"><p><a href="/">All tools</a></p><p>Made by <a href="https://andreschardong.com/">Andre Schardong</a></p></div>
+  </footer>
+</body>
+</html>

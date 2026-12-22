@@ -23,6 +23,9 @@ export const NB = '\u00a0';
 /** "61.3 mm" */
 export const millimetres = (value: number, digits = 1): string => `${numeral(value, digits)}${NB}mm`;
 
+/** The reader's own depth, with every digit the page calculates with: "60.25 mm" */
+export const typedDepth = (mm: number): string => millimetres(mm, 2);
+
 /** A distance as people say it: "3 km", "120 km" */
 export const kilometres = (km: number): string => `${km < 1 ? 'less than 1' : numeral(km, 0)}${NB}km`;
 
