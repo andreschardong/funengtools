@@ -6,7 +6,7 @@ import {
 } from './gumbel';
 import type { Fit } from './gumbel';
 import {
-  CLASSES, DURATIONS, OFFERED_DURATIONS, PERIODS, chanceWithin, classOf, curveFor, periodOf, rangeOf,
+  CLASSES, DURATIONS, OFFERED_DURATIONS, PERIODS, chanceWithin, classOf, curveFor, periodOf, rangeOf, shownYears, spokenYears,
 } from './rarity';
 import { parseStations } from './stations';
 
@@ -184,8 +184,20 @@ describe('rangeOf', () => {
 });
 
 describe('classOf', () => {
-  it.each([['under', 0], [2, 1], [9.99, 1], [10, 2], [24.9, 2], [25, 3], [50, 4], [99.9, 4], [100, 5], [200, 5], ['over', 5]] as const)('puts %s in class %d', (period, expected) => {
+  it.each([
+    ['under', 0], [2, 1], [9.4, 1], [9.6, 2], [10, 2], [24.4, 2], [24.6, 3], [25, 3], [49.4, 3], [49.6, 4], [50, 4],
+    [99.4, 4], [99.6, 5], [100, 5], [200, 5], ['over', 5],
+  ] as const)('puts %s in class %d', (period, expected) => {
     expect(classOf(period)).toBe(expected);
+  });
+
+  it('never disagrees with the number of years in the headline', () => {
+    for (let period = 2; period <= 200; period += 0.01) {
+      const index = classOf(period);
+      expect(spokenYears(period), String(period)).toBeGreaterThanOrEqual((CLASSES[index] as { from: number }).from);
+      expect(spokenYears(period), String(period)).toBeLessThan(CLASSES[index + 1]?.from ?? Infinity);
+      if (period >= 5) expect(spokenYears(period)).toBe(shownYears(period));
+    }
   });
 
   it('has one class per colour, starting at an ordinary storm', () => {

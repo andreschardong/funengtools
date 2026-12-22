@@ -20,8 +20,10 @@ record, the 95% range, the same storm at 751 stations across Canada, and the wor
 
 ### How the numbers are checked
 
-- `scripts/build-data.mjs` repeats ECCC's fit at every station and duration. It stops, writing nothing, unless it gives
-  back all 45,535 depths and all 45,535 confidence limits in ECCC's tables to 0.01 mm.
+- `scripts/build-data.mjs` repeats ECCC's fit at every station and duration. It stops, writing nothing, unless all of
+  its 45,535 depths and 45,535 confidence limits match ECCC's tables to 0.01 mm, and the tables match each station's own
+  file. ECCC's tables list Ste-Clotilde (7027039) twice, with records to 2021 and to 2024. The site uses the first, as
+  the station's own file does.
 - `src/storm/rarity.test.ts` compares what the site ships with those tables again on every run.
 - `src/pages.test.ts` keeps the numbers written in the pages in step with the data.
 
@@ -48,7 +50,7 @@ real ones.
 | `src/storm/` | Its code: the arithmetic (`gumbel.ts`, `rarity.ts`), every sentence (`words.ts`), search, gauge, map and working |
 | `src/data/` | Stations, towns and map outlines, built by `scripts/build-data.mjs` |
 | `public/data/years/` | The yearly record of each station, loaded when the station is opened |
-| `www-redirect/` | A small Worker that sends `www.funengtools.com` to the main address |
+| `redirects/` | A small Worker that sends `www.funengtools.com` and plain `http` to the main address |
 
 There is no framework and no tracking. A visitor's browser talks to this site only.
 
@@ -65,8 +67,8 @@ node scripts/build-data.mjs --stations <folder> --tables <folder> --provinces <f
 ## Publish
 
 ```sh
-npm run deploy       # funengtools.com
-npm run deploy:www   # the www redirect, only when it changes
+npm run deploy             # funengtools.com
+npm run deploy:redirects   # www and plain http, only when they change
 ```
 
 ## Add a tool

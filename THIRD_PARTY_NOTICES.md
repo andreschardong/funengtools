@@ -17,7 +17,7 @@ rainfall) are treated as missing.
 ## Towns: GeoNames
 
 `src/data/towns.json` is an extract of the [GeoNames](https://www.geonames.org/) `cities1000` file: the names,
-provinces and coordinates of Canadian places, without census tracts. Licence:
+provinces and coordinates of Canadian places, without census tracts and with Québec written as Québec City. Licence:
 [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Map outlines: Natural Earth

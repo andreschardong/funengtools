@@ -1,6 +1,8 @@
 // Every sentence that depends on the numbers. Kept apart from the page so the wording can be tested on its own.
 import { LONGEST_PERIOD, SHORTEST_PERIOD } from './gumbel';
-import { chanceWithin } from './rarity';
+import {
+  chanceWithin, isFrequent, shownYears, spokenYears,
+} from './rarity';
 import type { Period } from './rarity';
 
 export const PROVINCES: Readonly<Record<string, string>> = {
@@ -38,6 +40,9 @@ export function numeral(value: number, digits = 1): string {
 /** "61.3 mm" */
 export const millimetres = (value: number, digits = 1): string => `${numeral(value, digits)}${NB}mm`;
 
+/** The reader's own depth, with every digit the page calculates with: "60.25 mm" */
+export const typedDepth = (mm: number): string => millimetres(mm, 2);
+
 const inHours = (minutes: number): string => String(Math.round((minutes / 60) * 100) / 100);
 
 /** "15 minutes", "1 hour", "1.5 hours" */
@@ -49,20 +54,11 @@ export function durationName(minutes: number): string {
 /** "15-minute", "1-hour", "1.5-hour" */
 export const durationAdjective = (minutes: number): string => (minutes < 60 ? `${minutes}-minute` : `${inHours(minutes)}-hour`);
 
-/** The return period as the page shows it: whole years, and tens of years from 100 up, where more digits would be false precision. */
-export const shownYears = (years: number): number => (Math.round(years) >= 100
-  ? Math.min(LONGEST_PERIOD, Math.round(years / 10) * 10)
-  : Math.round(years));
-
-/** Under 5 years a whole number is too coarse (2.4 is neither 2 nor 3), so the page gives the two whole numbers around it. */
+/** The one or two whole numbers of years around a frequent storm: "3", "2 to 3" */
 function aroundYears(years: number): string {
   const nearest = Math.round(years);
   return Math.abs(years - nearest) < 0.1 ? `${nearest}` : `${Math.floor(years)} to ${Math.ceil(years)}`;
 }
-const isFrequent = (years: number): boolean => years < 4.9;
-
-/** The number behind the odds sentences, matching the headline, so "1-in-43" and "2.3%" agree when the reader checks. */
-const spokenYears = (years: number): number => (isFrequent(years) ? years : shownYears(years));
 
 /** The answer in one line. */
 export function headline(period: Period): string {
@@ -152,7 +148,7 @@ export function rankSentence({ higher, total, most }: Rank, depth: number): stri
 export function mapSummary(depth: number, minutes: number, counts: readonly number[]): string {
   const total = counts.reduce((sum, count) => sum + count, 0);
   const some = (count: number | undefined): string => (count ? numeral(count, 0) : 'none');
-  return `${millimetres(depth)} in ${durationName(minutes)} would be an ordinary storm at ${some(counts[0])} of the ${total} stations`
+  return `${typedDepth(depth)} in ${durationName(minutes)} would be an ordinary storm at ${some(counts[0])} of the ${total} stations`
     + ` with ${durationAdjective(minutes)} data, and a 100-year storm or rarer at ${some(counts[counts.length - 1])}.`;
 }
 
@@ -162,14 +158,19 @@ export const kilometres = (km: number): string => `${km < 1 ? 'less than 1' : nu
 export type Depth = { ok: true; mm: number } | { ok: false; problem: string };
 
 /** The most rain ever measured in 24 hours, anywhere (Réunion, January 1966, World Meteorological Organization). */
-const WORLD_RECORD_MM = 1825;
+export const WORLD_RECORD_MM = 1825;
 
-/** Reads what was typed as a depth. A decimal comma counts as a point, and a trailing "mm" is fine. */
+/** "1,000" and "1 000" are a thousand, but "60,5" is sixty and a half and "0,125" an eighth. */
+const THOUSANDS = /^[1-9]\d{0,2}([,\s]\d{3})+(\.\d*)?$/;
+
+/** Reads what was typed as a depth, the English or the French way. A trailing "mm" is fine. */
 export function readDepth(text: string): Depth {
-  const cleaned = text.trim().replace(/\s*mm$/i, '').replace(',', '.');
+  const typed = text.trim().replace(/\s*mm\.?$/i, '');
+  const cleaned = THOUSANDS.test(typed) ? typed.replace(/[,\s]/g, '') : typed.replace(',', '.');
   if (cleaned === '') return { ok: false, problem: 'Type how much it rained, in millimetres.' };
   if (!/^(\d+(\.\d*)?|\.\d+)$/.test(cleaned)) return { ok: false, problem: 'That isn’t a number of millimetres. Try something like 60.' };
-  const mm = Number(cleaned);
+  // Rain gauges read to 0.1 or 0.2 mm, so a hundredth is fine enough, and it is what the page can show.
+  const mm = Math.round(Number(cleaned) * 100) / 100;
   if (mm <= 0) return { ok: false, problem: 'Type a number of millimetres above 0.' };
   if (mm > WORLD_RECORD_MM) {
     return { ok: false, problem: `No place on Earth has measured that much rain in 24 hours. The record is ${millimetres(WORLD_RECORD_MM)}.` };

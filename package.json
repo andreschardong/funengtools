@@ -12,7 +12,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "deploy": "npm run build && wrangler deploy",
-    "deploy:www": "wrangler deploy --config www-redirect/wrangler.jsonc"
+    "deploy:redirects": "wrangler deploy --config redirects/wrangler.jsonc"
   },
   "engines": {
     "node": ">=22.12"

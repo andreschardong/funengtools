@@ -32,6 +32,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
 }
 
 test('fits every screen without sideways scrolling', { tag: '@engines' }, async ({ page }) => {
+  // Six pages at eleven widths each.
+  test.slow();
   const extra = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   for (const path of ['/', '/404', STORM, `${STORM}?mm=100&min=120&station=6158355`, `${STORM}?mm=45&min=180&station=8103201`, `${STORM}?mm=9&min=5&station=1012055`]) {
     await page.goto(path);
@@ -48,11 +50,26 @@ test('fits every screen without sideways scrolling', { tag: '@engines' }, async 
   }
 });
 
+test('shows the working whole on the smallest phones', { tag: '@engines' }, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  // Moresby Island has the deepest rain in the country, and so the longest numbers.
+  for (const query of ['', '?mm=312.25&min=1440&station=10551R8']) {
+    await openStorm(page, query);
+    await expect(page.locator('.marks tbody tr')).toHaveCount(7);
+    const cut = await page.locator('.marks-block, .formula').evaluateAll((boxes) => boxes.filter((box) => {
+      const right = Math.max(...[...box.querySelectorAll('.nowrap, table')].map((part) => part.getBoundingClientRect().right));
+      return right > box.getBoundingClientRect().right + 0.5;
+    }).map((box) => box.textContent));
+    expect(cut).toEqual([]);
+  }
+});
+
 test('links the home page to both tools', { tag: '@engines' }, async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'ECCC Rainfall IDF Explorer' })).toHaveAttribute('href', 'https://eccc-idf-explorer.andreschardong.com/');
   await page.getByRole('link', { name: 'How rare was that storm?' }).click();
-  await expect(page).toHaveURL(new RegExp(`${STORM}$`));
+  // The page soon adds the storm it shows to its address.
+  await expect(page).toHaveURL(new RegExp(`${STORM}(\\?|$)`));
   await page.getByRole('link', { name: 'Fun Eng Tools' }).click();
   await expect(page).toHaveURL(/\/$/);
 });

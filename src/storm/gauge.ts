@@ -3,7 +3,7 @@ import { s } from '../dom';
 import { toReduced } from './gumbel';
 import { CLASSES, PERIODS } from './rarity';
 import type { DepthCurve } from './rarity';
-import { millimetres, numeral } from './words';
+import { millimetres, numeral, typedDepth } from './words';
 
 // Everything is in the units of the drawing, which is about as wide as a phone, so the text stays readable there.
 const WIDTH = 348;
@@ -71,7 +71,7 @@ export function createGauge(container: Element, onDepth: (mm: number) => void): 
     s('path', { d: `M${TUBE.left - 18} 24q64 -26 128 0l-14 19v106q-3.5 7 -7 0V40H${TUBE.left}v146q-3.5 7 -7 0V43z` }),
     s('path', { d: `M${TUBE.left - 3.5} 204q6 10 0 14q-6 -4 0 -14zM${TUBE.right + 3.5} 167q6 10 0 14q-6 -4 0 -14z` }),
   );
-  const reading = s('text', { x: 40, y: 5 });
+  const reading = s('text', { x: 40, y: 5, lengthAdjust: 'spacingAndGlyphs' });
   const flag = s(
     'g',
     { class: 'gauge-flag' },
@@ -138,7 +138,7 @@ export function createGauge(container: Element, onDepth: (mm: number) => void): 
   }
 
   const describe = (curve: DepthCurve | null, depth: number | null): string => (curve
-    ? `Rain gauge ${depth === null ? 'with no water' : `filled to ${millimetres(depth)}`}. Marks: ${listed}.`
+    ? `Rain gauge ${depth === null ? 'with no water' : `filled to ${typedDepth(depth)}`}. Marks: ${listed}.`
     : 'An empty rain gauge.');
 
   // The flag can be dragged, and a tap on the tube fills it to that height. The number field does the same by keyboard.
@@ -186,7 +186,10 @@ export function createGauge(container: Element, onDepth: (mm: number) => void): 
       // Past the rim the flag sits above it, pointing at the overflow.
       const flagY = over ? 4 : level;
       flag.style.transform = `translateY(${flagY}px)`;
-      reading.textContent = millimetres(depth);
+      reading.textContent = typedDepth(depth);
+      // Squeeze a long number into the flag: "1,234.5 mm".
+      if (reading.textContent.length > 7) reading.setAttribute('textLength', '70');
+      else reading.removeAttribute('textLength');
       // A scale number behind the flag would only be half visible.
       for (const tick of ticks.querySelectorAll<SVGGElement>('g')) {
         tick.classList.toggle('is-covered', Math.abs(Number(tick.dataset['y']) - flagY) < 24);

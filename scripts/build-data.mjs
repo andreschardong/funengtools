@@ -43,6 +43,7 @@ const EULER = 0.5772;
 const reduced = (years) => -Math.log(-Math.log(1 - 1 / years));
 
 // ---------------------------------------------------------------- ECCC's flat tables, used only as a check
+/** The rows of a table by climate ID: one for each station, except where ECCC lists a station twice. */
 function readFlatTable(kind) {
   const file = readdirSync(options.tables).find((name) => name.endsWith(`_return_period_${kind}.txt`));
   if (!file) throw new Error(`No ..._return_period_${kind}.txt in ${options.tables}`);
@@ -51,9 +52,21 @@ function readFlatTable(kind) {
     const cells = line.split(',').map((cell) => cell.trim());
     if (cells.length < 64) continue;
     const numbers = cells.slice(1, 64).map(Number);
-    table.set(cells[0], DURATIONS.map((_, d) => numbers.slice(7 * d, 7 * d + 7).map((v) => (v <= -99 ? null : v))));
+    const row = DURATIONS.map((_, d) => numbers.slice(7 * d, 7 * d + 7).map((v) => (v <= -99 ? null : v)));
+    table.set(cells[0], [...(table.get(cells[0]) ?? []), row]);
   }
   return table;
+}
+
+/**
+ * The row that says the same as the station's own file, which prints one decimal. Ste-Clotilde (7027039) is in the
+ * tables with records to 2021 and to 2024, and its own file, with the yearly maxima used here, is the one to 2021.
+ */
+function rowOf(table, id, own) {
+  const same = (value, printed) => (value === null || printed === null ? value === printed : Math.abs(value - printed) < 0.0501);
+  const rows = (table.get(id) ?? []).filter((row) => row.every((values, d) => values.every((value, p) => same(value, own[d]?.[p] ?? null))));
+  if (rows.length !== 1) throw new Error(`${id}: ${rows.length} rows of ECCC's table say the same as the station's own file.`);
+  return rows[0];
 }
 const amounts = readFlatTable('amounts');
 const limits = readFlatTable('conf_interval');
@@ -73,6 +86,8 @@ const published = {};
 
 for (const summary of index) {
   const detail = readJson(join(options.stations, 'stations', `${summary.id}.json`));
+  const officialAmounts = rowOf(amounts, summary.id, detail.depths);
+  const officialLimits = rowOf(limits, summary.id, detail.confidence);
   // A yearly maximum cannot be negative. ECCC marks a missing one with -99.9, but in one file typed -99.0,
   // which reads as a number; ECCC's own fit leaves those years out too.
   const maxima = DURATIONS.map((_, d) => detail.annualMaxDepths.map((row) => {
@@ -82,7 +97,7 @@ for (const summary of index) {
   }));
 
   const fits = maxima.map((column, d) => {
-    const official = amounts.get(summary.id)[d];
+    const official = officialAmounts[d];
     if (official[0] === null) return null;
     const known = column.filter((value) => value !== null);
     const count = known.length;
@@ -102,12 +117,12 @@ for (const summary of index) {
       const k = (Math.sqrt(6) / Math.PI) * (reduced(years) - EULER);
       const limit = (1.96 * sigma * Math.sqrt(1 + 1.14 * k + 1.1 * k * k)) / Math.sqrt(count) / (DURATIONS[d] / 60);
       checkedLimits += 1;
-      if (Math.abs(limit - limits.get(summary.id)[d][p]) > 0.0052) problems.push(`${summary.id} ${DURATIONS[d]} min ${years} yr limit: ${limit}, ECCC ${limits.get(summary.id)[d][p]}`);
+      if (Math.abs(limit - officialLimits[d][p]) > 0.0052) problems.push(`${summary.id} ${DURATIONS[d]} min ${years} yr limit: ${limit}, ECCC ${officialLimits[d][p]}`);
     });
     return fit;
   });
 
-  published[summary.id] = amounts.get(summary.id).map((row) => (row[0] === null ? 0 : row));
+  published[summary.id] = officialAmounts.map((row) => (row[0] === null ? 0 : row));
   records.set(summary.id, {
     years: detail.annualMaxYears,
     maxima: maxima.map((column, d) => (fits[d] ? column : null)),
@@ -206,9 +221,11 @@ for (const line of readFileSync(options.towns, 'utf8').split('\n')) {
   const province = GEONAMES_PROVINCES[cells[10]];
   const population = Number(cells[14]);
   if (!province || !(population >= 1000)) continue;
-  const key = `${cells[1]}|${province}`;
+  // In English the city needs its second word, or it is the province.
+  const name = cells[1] === 'Québec' ? 'Québec City' : cells[1];
+  const key = `${name}|${province}`;
   if ((towns.get(key)?.population ?? -1) < population) {
-    towns.set(key, { name: cells[1], province, lat: Number(cells[4]), lon: Number(cells[5]), population });
+    towns.set(key, { name, province, lat: Number(cells[4]), lon: Number(cells[5]), population });
   }
 }
 const townRows = [...towns.values()]
@@ -236,4 +253,6 @@ rmSync(join(root, 'public/data/years'), { recursive: true, force: true });
 for (const [id, record] of records) write(`public/data/years/${id}.json`, JSON.stringify(record));
 
 console.log(`${stations.length} stations. ${checkedAmounts} amounts and ${checkedLimits} confidence limits match ECCC's tables; ${dropped} negative yearly maxima treated as missing.`);
+const listedTwice = [...amounts].filter(([, list]) => list.length > 1).map(([id]) => id);
+console.log(`In ECCC's tables more than once, and matched to its own file: ${listedTwice.join(', ') || 'none'}.`);
 console.log(`${townRows.length} towns. Map ${WIDTH} x ${height}.`);

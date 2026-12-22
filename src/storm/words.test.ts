@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { shownYears } from './rarity';
 import {
-  durationAdjective, durationName, headline, kilometres, millimetres, oneYear, overMortgage, percent, rangeSentence,
-  rankIn, rankSentence, readDepth, shortAnswer, shownYears,
+  durationAdjective, durationName, headline, kilometres, mapSummary, millimetres, oneYear, overMortgage, percent, rangeSentence,
+  rankIn, rankSentence, readDepth, shortAnswer, typedDepth,
 } from './words';
 
 /** Non-breaking spaces read as plain ones here. */
@@ -113,8 +114,25 @@ describe('units', () => {
 });
 
 describe('readDepth', () => {
-  it.each([['60', 60], [' 60.5 ', 60.5], ['60,5', 60.5], ['60 mm', 60], ['60MM', 60], ['.5', 0.5], ['7.', 7], ['1825', 1825]])('reads "%s"', (text, mm) => {
+  it.each([
+    ['60', 60], [' 60.5 ', 60.5], ['60 mm', 60], ['60MM', 60], ['60 mm.', 60], ['.5', 0.5], ['7.', 7], ['1825', 1825],
+    // A decimal comma, as in French.
+    ['60,5', 60.5], ['60,25 mm', 60.25], ['0,125', 0.13], ['1,00', 1],
+    // A thousand, the English and the French way.
+    ['1,000', 1000], ['1,825 mm', 1825], ['1,234.5', 1234.5], ['1 000', 1000], ['1\u202f000', 1000], ['1\u00a0234.5', 1234.5],
+    // To a hundredth of a millimetre, which is all the page shows.
+    ['60.25', 60.25], ['60.254', 60.25], ['0.04', 0.04],
+  ])('reads "%s" as %d', (text, mm) => {
     expect(readDepth(text)).toEqual({ ok: true, mm });
+  });
+
+  it('shows every digit it calculates with', () => {
+    for (const text of ['60', '60.5', '60.25', '60.254', '0.04', '1,234.56']) {
+      const read = readDepth(text);
+      if (!read.ok) throw new Error(read.problem);
+      expect(Number(plain(typedDepth(read.mm)).replace(' mm', '').replace(',', '')), text).toBe(read.mm);
+    }
+    expect(plain(mapSummary(60.25, 120, [1, 0, 0, 0, 0, 2]))).toMatch(/^60\.25 mm in 2 hours /);
   });
 
   it.each([
@@ -123,10 +141,14 @@ describe('readDepth', () => {
     ['abc', 'isn’t a number'],
     ['1e3', 'isn’t a number'],
     ['-5', 'isn’t a number'],
-    ['1,000,000', 'isn’t a number'],
+    ['1,00,000', 'isn’t a number'],
+    ['1,000,5', 'isn’t a number'],
+    ['60 5', 'isn’t a number'],
     ['.', 'isn’t a number'],
     ['0', 'above 0'],
+    ['0.004', 'above 0'],
     ['1826', 'No place on Earth'],
+    ['1,000,000', 'No place on Earth'],
   ])('explains what is wrong with "%s"', (text, expected) => {
     const read = readDepth(text);
     expect(read.ok).toBe(false);

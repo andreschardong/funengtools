@@ -14,6 +14,12 @@ describe('the address', () => {
     expect(writeStorm({ ...EXAMPLE, depth: '60,5' })).toContain('mm=60.5&');
   });
 
+  it('writes a thousand without its comma, and reads it either way', () => {
+    expect(writeStorm({ ...EXAMPLE, depth: '1,000' })).toContain('mm=1000&');
+    expect(readStorm('?mm=1,000', known).depth).toBe('1000');
+    expect(readStorm('?mm=1000', known).depth).toBe('1000');
+  });
+
   it('is not written while the depth is not a number', () => {
     expect(writeStorm({ ...EXAMPLE, depth: '' })).toBeNull();
     expect(writeStorm({ ...EXAMPLE, depth: 'abc' })).toBeNull();

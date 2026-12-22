@@ -36,10 +36,18 @@ export const unbroken = (text: string): Child[] => text
 /** Selects the whole field when it is entered, so that typing replaces what it says. */
 export function selectOnEntry(input: HTMLInputElement): void {
   let entering = false;
+  let returning = false;
   input.addEventListener('pointerdown', () => {
     entering = document.activeElement !== input;
   });
-  input.addEventListener('focus', () => input.select());
+  // Behind another window the field is still the active one, and coming back must not select half-typed text.
+  input.addEventListener('blur', () => {
+    returning = document.activeElement === input;
+  });
+  input.addEventListener('focus', () => {
+    if (!returning) input.select();
+    returning = false;
+  });
   // Safari would now drop the selection and put the cursor where the press was. A part chosen by dragging stays.
   input.addEventListener('mouseup', (event) => {
     if (entering && input.selectionStart === 0 && input.selectionEnd === input.value.length) event.preventDefault();

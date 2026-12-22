@@ -1,4 +1,5 @@
-// The station field: type part of a name, choose from the list (ARIA combobox with a list of suggestions).
+// The station field: type part of a name, choose from the list. An ARIA combobox with a list that selects its first
+// suggestion by itself, so Enter, Tab or simply moving on takes the highlighted place, and Escape drops it.
 import { h, selectOnEntry } from '../dom';
 
 export interface Suggestion {
@@ -12,12 +13,15 @@ export interface Combobox {
   show: (text: string) => void;
 }
 
-export function createCombobox({ input, list, suggest, onOpen }: {
+export function createCombobox({
+  input, list, suggest, onOpen, onType,
+}: {
   input: HTMLInputElement;
   list: HTMLElement;
   suggest: (text: string) => Suggestion[];
   /** Runs when the field is first used, so that anything it needs can load. */
   onOpen: () => Promise<void>;
+  onType: () => void;
 }): Combobox {
   let settled = input.value;
   let suggestions: Suggestion[] = [];
@@ -51,12 +55,14 @@ export function createCombobox({ input, list, suggest, onOpen }: {
     if (matchMedia('(pointer: coarse)').matches) input.blur();
   }
 
-  function open(): void {
+  /** `sameText` when the list only grew: then the place highlighted so far stays highlighted. */
+  function open(sameText = false): void {
     const typed = input.value;
     if (typed.trim() === '') {
       close();
       return;
     }
+    const before = sameText ? suggestions[active] : undefined;
     suggestions = suggest(typed);
     list.replaceChildren(...suggestions.map(({ title, detail }, i) => {
       // A new id each time, so that a screen reader hears that the active option has changed.
@@ -68,7 +74,8 @@ export function createCombobox({ input, list, suggest, onOpen }: {
     if (!suggestions.length) list.append(h('li', { class: 'option-none', role: 'option', 'aria-disabled': 'true', 'aria-selected': 'false' }, 'No station or town by that name. Try a bigger town nearby.'));
     list.hidden = false;
     input.setAttribute('aria-expanded', 'true');
-    if (suggestions.length) activate(0);
+    const kept = suggestions.findIndex(({ title, detail }) => title === before?.title && detail === before.detail);
+    if (suggestions.length) activate(Math.max(kept, 0));
     else input.removeAttribute('aria-activedescendant');
   }
 
@@ -78,11 +85,17 @@ export function createCombobox({ input, list, suggest, onOpen }: {
   selectOnEntry(input);
   input.addEventListener('focus', () => {
     void onOpen().then(() => {
-      if (!list.hidden) open();
+      if (!list.hidden) open(true);
     });
   });
-  input.addEventListener('input', open);
+  input.addEventListener('input', () => {
+    onType();
+    open();
+  });
   input.addEventListener('blur', () => {
+    // Another window may only be in front for a moment. The field is still the one in use then.
+    if (document.activeElement === input) return;
+    if (!list.hidden) pick(active);
     close();
     input.value = settled;
   });

@@ -81,7 +81,8 @@ export function createMap(
   function point(target: { station: Station; period: Period } | null): void {
     tip.hidden = target === null;
     svg.classList.toggle('is-pointing', target !== null);
-    pointed.setAttribute('d', target ? dot(target.station) : '');
+    // The chosen station already stands out, and covering it would hide its colour.
+    pointed.setAttribute('d', target && target.station !== current ? dot(target.station) : '');
     if (!target) return;
     tip.replaceChildren(h('strong', null, labelOf(target.station)), shortAnswer(target.period));
     const matrix = svg.getScreenCTM();

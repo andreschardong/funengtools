@@ -23,7 +23,7 @@ describe('the numbers written in the pages', () => {
     const [year, month] = data.processed.split('-');
     const monthName = new Date(Number(year), Number(month) - 1).toLocaleString('en-CA', { month: 'long' });
     expect(storm).toContain(`IDF release ${data.release} of ${monthName} ${year}`);
-    expect(storm).toContain(`checked against all ${data.checkedValues.toLocaleString('en-CA')} rainfall depths`);
+    expect(storm).toContain(`Its ${data.checkedValues.toLocaleString('en-CA')} rainfall depths, one for each station, duration and return period,`);
   });
 
   it('use the same mortgage as the calculation', () => {

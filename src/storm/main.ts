@@ -21,7 +21,7 @@ import type { Nearest, Station } from './stations';
 import { readStorm, writeStorm } from './state';
 import type { Storm } from './state';
 import {
-  PROVINCES, durationAdjective, durationName, headline, kilometres, millimetres, oneYear, overMortgage, rangeSentence,
+  PROVINCES, WORLD_RECORD_MM, durationAdjective, durationName, headline, kilometres, millimetres, oneYear, overMortgage, rangeSentence,
   rankIn, rankSentence, readDepth,
 } from './words';
 
@@ -63,7 +63,7 @@ function loadRecord(id: string): void {
     })
     .then((record) => records.set(id, record), () => records.set(id, 'failed'))
     .then(() => {
-      if (id === storm.station) render();
+      if (id === storm.station) showRecord();
     });
 }
 
@@ -76,14 +76,19 @@ function recordFact(station: Station, minutes: number, depth: number): Child[] {
     const retry = h('button', { type: 'button', class: 'text-button' }, 'Try again');
     retry.addEventListener('click', () => {
       loadRecord(station.id);
-      render();
+      showRecord();
+      goToAnswer();
     });
     return ['the yearly record didn’t load. ', retry];
   }
   const rank = rankIn({ years: record.years, maxima: record.maxima[index] ?? [] }, depth);
   if (!rank) return ['there are no yearly values for this duration.'];
   const most = h('button', { type: 'button', class: 'text-button' }, millimetres(rank.most));
-  most.addEventListener('click', () => setDepth(rank.most));
+  most.addEventListener('click', () => {
+    setDepth(rank.most);
+    render();
+    goToAnswer();
+  });
   return [`${rankSentence(rank, depth)} `, rank.most === depth ? millimetres(rank.most) : most, ` in ${rank.mostYear}.`];
 }
 
@@ -91,6 +96,15 @@ function recordFact(station: Station, minutes: number, depth: number): Child[] {
 const facts = {
   oneYear: byId('fact-one-year'), mortgage: byId('fact-mortgage'), record: byId('fact-record'), range: byId('fact-range'),
 };
+
+/** The button just used is gone from the page. Without a new place, the keyboard would start again from the top. */
+const goToAnswer = (): void => verdict.focus({ preventScroll: true });
+
+/** Fills in the yearly record when it arrives, and touches nothing else the reader may be using. */
+function showRecord(): void {
+  const read = readDepth(storm.depth);
+  if (read.ok && curve !== null) say(facts.record, ...recordFact(stationOf(storm), storm.minutes, read.mm));
+}
 
 function showAnswer(station: Station, minutes: number, depth: number, curve: DepthCurve, period: Period): void {
   say(verdict, headline(period));
@@ -115,7 +129,10 @@ function showMissing(station: Station, minutes: number): void {
     return;
   }
   const button = h('button', { type: 'button', class: 'text-button' }, `Use ${labelOf(next.station)}`);
-  button.addEventListener('click', () => setStation(next.station));
+  button.addEventListener('click', () => {
+    setStation(next.station);
+    goToAnswer();
+  });
   say(missing, coverage, button, ` instead, ${kilometres(next.km)} away, or choose another duration.`);
 }
 
@@ -123,12 +140,14 @@ let map: StormMap | null = null;
 let mapInView = false;
 let curve: DepthCurve | null = null;
 let curveIsFor = '';
+let frame = 0;
 let resting = 0;
 let announcing = 0;
 let addressing = 0;
 
 /** `moving` while the depth is being typed or dragged: what is off the screen then waits for a pause, so slow phones keep up. */
 function render(moving = false): void {
+  window.cancelAnimationFrame(frame);
   const station = stationOf(storm);
   const { minutes } = storm;
   const read = readDepth(storm.depth);
@@ -143,15 +162,15 @@ function render(moving = false): void {
     }
   }
   const answered = curve !== null && depth !== null;
-  depthField.setAttribute('aria-invalid', String(!read.ok));
+  depthField.setAttribute('aria-invalid', String(!read.ok && curve !== null));
 
   document.body.classList.toggle('has-answer', answered);
   meaning.hidden = !answered;
   missing.hidden = curve !== null;
   missing.replaceChildren();
   byId('how').hidden = !answered;
-  if (!read.ok) say(verdict, read.problem);
   if (curve === null) showMissing(station, minutes);
+  else if (!read.ok) say(verdict, read.problem);
   if (curve !== null && depth !== null) showAnswer(station, minutes, depth, curve, periodOf(curve, depth));
   gauge.update(curve, depth);
 
@@ -184,7 +203,6 @@ function render(moving = false): void {
   }, 300);
 }
 
-let frame = 0;
 function renderSoon(): void {
   window.cancelAnimationFrame(frame);
   frame = window.requestAnimationFrame(() => render(true));
@@ -201,7 +219,11 @@ function setDepth(mm: number): void {
   renderSoon();
 }
 
+/** Counts the places asked for, so that a location that arrives late can tell that it is no longer wanted. */
+let placeRequests = 0;
+
 function setStation(station: Station, note = ''): void {
+  placeRequests += 1;
   storm.station = station.id;
   picker.show(labelOf(station));
   placeNote.textContent = note;
@@ -225,7 +247,7 @@ depthField.addEventListener('keydown', (event) => {
   if (!read.ok) return;
   event.preventDefault();
   const step = (event.key === 'ArrowUp' ? 1 : -1) * (event.shiftKey ? 10 : 1);
-  setDepth(Number(Math.max(read.mm + step, 0.1).toFixed(3)));
+  setDepth(Number(Math.min(Math.max(read.mm + step, 0.1), WORLD_RECORD_MM).toFixed(2)));
 });
 
 minutesField.replaceChildren(...OFFERED_DURATIONS.map((minutes) => h('option', { value: minutes }, durationName(minutes))));
@@ -266,7 +288,14 @@ const suggest = (text: string): Suggestion[] => search.find(text).map((match) =>
   };
 });
 const picker = createCombobox({
-  input: stationField, list: byId('station-list'), suggest, onOpen: loadTowns,
+  input: stationField,
+  list: byId('station-list'),
+  suggest,
+  onOpen: loadTowns,
+  onType: () => {
+    placeRequests += 1;
+    placeNote.textContent = '';
+  },
 });
 picker.show(labelOf(stationOf(storm)));
 
@@ -280,10 +309,14 @@ const locate = byId<HTMLButtonElement>('locate');
 locate.hidden = !('geolocation' in navigator);
 locate.addEventListener('click', () => {
   placeNote.textContent = 'Finding the closest station…';
+  placeRequests += 1;
+  const request = placeRequests;
   navigator.geolocation.getCurrentPosition(({ coords }) => {
+    if (request !== placeRequests) return;
     const nearest = nearestStation(stations, { lat: coords.latitude, lon: coords.longitude });
     if (nearest) setStation(nearest.station, closestNote('you', nearest));
   }, ({ code, PERMISSION_DENIED }) => {
+    if (request !== placeRequests) return;
     placeNote.textContent = code === PERMISSION_DENIED
       ? 'Your browser is keeping your location private. Type a town or station instead.'
       : 'Your location isn’t available right now. Type a town or station instead.';

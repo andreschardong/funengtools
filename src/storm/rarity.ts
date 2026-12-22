@@ -96,6 +96,20 @@ export const rangeOf = (curve: DepthCurve, depth: number): [Period, Period] => [
   periodOn(curve.upper, depth), periodOn(curve.lower, depth),
 ];
 
+/** Under 5 years a whole number of years is too coarse: 2.4 is neither 2 nor 3. */
+export const isFrequent = (years: number): boolean => years < 4.9;
+
+/** The return period as the page shows it: whole years, and tens of years from 100 up, where more digits would be false precision. */
+export const shownYears = (years: number): number => (Math.round(years) >= 100
+  ? Math.min(LONGEST_PERIOD, Math.round(years / 10) * 10)
+  : Math.round(years));
+
+/**
+ * The number behind everything the page says about a storm. The headline, the odds and the colour on the map all use it,
+ * so that they agree when the reader checks: 99.9 years is "1 in 100" in all three.
+ */
+export const spokenYears = (years: number): number => (isFrequent(years) ? years : shownYears(years));
+
 /** The rarity classes the gauge and the map share. The first is an ordinary storm. */
 export const CLASSES = [
   { from: 0, label: 'Under 2 years' },
@@ -109,11 +123,8 @@ export const CLASSES = [
 export function classOf(period: Period): number {
   if (period === 'under') return 0;
   if (period === 'over') return CLASSES.length - 1;
-  let index = 0;
-  CLASSES.forEach((entry, i) => {
-    if (period >= entry.from) index = i;
-  });
-  return index;
+  const years = spokenYears(period);
+  return CLASSES.findLastIndex(({ from }) => years >= from);
 }
 
 /** The chance, from 0 to 1, of at least one such storm in a number of years. */

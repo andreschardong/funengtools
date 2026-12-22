@@ -51,6 +51,8 @@ describe('search', () => {
     ['quebec jean', 'Quebec Jean Lesage Intl, QC'],
     ['montréal mirabel', 'Montreal Mirabel Intl A, QC'],
     ['6158355', 'Toronto City, ON'],
+    ['quebec city', 'Québec City, QC > Quebec, QC'],
+    ['Québec City, QC', 'Québec City, QC > Quebec, QC'],
     ['mcgee', undefined],
   ])('"%s" finds %s first', (text, expected) => {
     expect(find(text)[0]).toBe(expected);

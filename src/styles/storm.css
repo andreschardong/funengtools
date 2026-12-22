@@ -209,7 +209,7 @@ body:not(.has-answer) .verdict h2 { font-size: clamp(1.7rem, 4vw, 2.6rem); line-
 .area .select::after { color: var(--field-ink); }
 .legend { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); gap: 4px 24px; }
 .legend li { display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 10px; }
-.legend-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--rarity); }
+.legend-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--rarity); forced-color-adjust: none; }
 .legend-count { font-weight: 700; font-variant-numeric: tabular-nums; }
 .hint { color: var(--muted); font-size: 1rem; }
 
@@ -230,17 +230,25 @@ tbody th { font-weight: 650; }
 .reading p + p { margin-top: 14px; }
 .reading section > p { max-width: 66ch; }
 
-#how-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; }
-.steps { padding-left: 1.3em; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 66ch; }
+/* Side by side where there is room for both, measured in text size, so that enlarged text stacks them again. */
+#how-body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 36px 72px; }
+.steps { flex: 1 1 28rem; min-width: 0; padding-left: 1.3em; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 66ch; }
 .steps li::marker { font-weight: 750; }
 .steps li { padding-left: 0.3em; }
 .formula { padding: 6px 14px; border-left: 4px solid var(--water); }
 .reading p.formula { margin-top: 10px; }
 .exp sup { font-size: 0.86em; line-height: 1; }
 var { font-style: italic; font-weight: 600; margin-right: 0.06em; }
-.marks-block { overflow-x: auto; max-width: 25.5rem; }
+.marks-block { flex: 0 1 25.5rem; min-width: 0; overflow-x: auto; }
+.marks { width: 100%; }
+.marks :is(th, td) { padding-inline: 0 8px; }
+.marks :is(th, td):last-child { padding-right: 0; }
 .marks-block p { margin-top: 16px; }
 .limits { padding: 0; list-style: none; display: grid; gap: 18px; max-width: 66ch; }
+
+@media (max-width: 359px) {
+  .formula { padding-inline: 10px 0; }
+}
 
 @media (min-width: 740px) and (max-width: 999px) {
   .answer { grid-template: 'verdict verdict' auto 'facts gauge' auto / minmax(0, 1fr) 372px; gap: 32px 40px; }
@@ -270,5 +278,4 @@ var { font-style: italic; font-weight: 600; margin-right: 0.06em; }
   .map-rims { stroke-width: 9.5; }
   .map-dots { stroke-width: 7; }
   .map-chosen .map-dots { stroke-width: 10; }
-  #how-body { grid-template-columns: minmax(0, 1fr) auto; gap: 48px 72px; align-items: start; }
 }

@@ -1,0 +1,15 @@
+// Sends www.funengtools.com and plain http to https://funengtools.com. Deploy with `npm run deploy:redirects`,
+// after the site itself, because the second route needs the address to exist.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "funengtools-redirects",
+  "main": "redirect.js",
+  "compatibility_date": "2026-12-01",
+  "routes": [
+    { "pattern": "www.funengtools.com", "custom_domain": true },
+    // Only plain http: https requests go to the site.
+    { "pattern": "http://funengtools.com/*", "zone_name": "funengtools.com" }
+  ],
+  "workers_dev": false,
+  "preview_urls": false
+}
