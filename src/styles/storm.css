@@ -159,6 +159,7 @@ body:not(.has-answer) .verdict h2 { font-size: clamp(1.7rem, 4vw, 2.6rem); line-
 /* ---------------------------------------------------------------- the map */
 .across { border-top: 1px solid var(--line); padding-block: 56px 64px; }
 .across .wrap { display: grid; gap: 24px; }
+.no-map .across :is(.area, .map, .key, .by-province) { display: none; }
 .lead { margin-top: 12px; max-width: 58ch; min-height: 3.1em; }
 
 .map { position: relative; aspect-ratio: 1000 / 861; }

@@ -68,6 +68,7 @@ node scripts/build-data.mjs --stations <folder> --tables <folder> --provinces <f
 
 ```sh
 npm run deploy             # funengtools.com
+npm run test:live          # the browser tests again, on the published site
 npm run deploy:redirects   # www and plain http, only when they change
 ```
 

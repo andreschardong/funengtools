@@ -70,6 +70,8 @@ test('links the home page to both tools', { tag: '@engines' }, async ({ page }) 
   await page.getByRole('link', { name: 'How rare was that storm?' }).click();
   // The page soon adds the storm it shows to its address.
   await expect(page).toHaveURL(new RegExp(`${STORM}(\\?|$)`));
+  // Firefox complains about files that are still on their way when the page is left.
+  await expect(page.locator('body')).toHaveClass(/has-map/);
   await page.getByRole('link', { name: 'Fun Eng Tools' }).click();
   await expect(page).toHaveURL(/\/$/);
 });
@@ -90,6 +92,16 @@ test('sends the security headers', async ({ request }) => {
   expect(headers['content-security-policy']).not.toContain('unsafe');
   expect(headers['x-content-type-options']).toBe('nosniff');
   expect(headers['permissions-policy']).toContain('geolocation=(self)');
+});
+
+test('lets nothing be added to its pages on the way', async ({ page, request }) => {
+  const caching = async (path: string) => (await request.get(path)).headers()['cache-control'];
+  for (const path of ['/', STORM, '/no-such-tool']) expect(await caching(path), path).toBe('public, max-age=0, must-revalidate, no-transform');
+  // Scripts and data have nothing to add to, and need to be compressed.
+  expect(await caching('/data/years/6158355.json')).toBe('public, max-age=0, must-revalidate');
+  await openStorm(page);
+  const script = await page.locator('script[src^="/assets/"]').first().getAttribute('src');
+  expect(await caching(script ?? '')).toBe('public, max-age=31536000, immutable');
 });
 
 test('talks to no other site', async ({ page }) => {

@@ -425,3 +425,19 @@ test('recovers when the yearly record does not load', async ({ page, quiet }) =>
   // The failed request above is the point of this test.
   quiet.length = 0;
 });
+
+test('says so when the map does not load, and brings it back', async ({ page, quiet }) => {
+  let failing = true;
+  await page.route('**/assets/canada-*.js', (route) => (failing ? route.abort() : route.continue()));
+  await openStorm(page, '?mm=87&min=60&station=6158355');
+  await expect(page.locator('#map-summary')).toHaveText('The map didn’t load. Reload the page to try again.');
+  for (const part of ['#map', '.area', '.key', '.by-province']) await expect(page.locator(part)).toBeHidden();
+  await expect(page.locator('#facts')).toBeVisible();
+  failing = false;
+  await page.getByRole('button', { name: 'Reload the page' }).click();
+  await expect(page.locator('#map svg')).toBeVisible();
+  await expect(page.locator('#map-summary')).toContainText('87');
+  await expect(page.locator('#depth')).toHaveValue('87');
+  // The failed request above is the point of this test.
+  quiet.length = 0;
+});

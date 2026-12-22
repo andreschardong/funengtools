@@ -160,17 +160,17 @@ function render(moving = false): void {
       const value = Number(option.value);
       option.disabled = value !== minutes && curveFor(station.fits, value) === null;
     }
+    missing.hidden = curve !== null;
+    missing.replaceChildren();
+    if (curve === null) showMissing(station, minutes);
   }
   const answered = curve !== null && depth !== null;
   depthField.setAttribute('aria-invalid', String(!read.ok && curve !== null));
 
   document.body.classList.toggle('has-answer', answered);
   meaning.hidden = !answered;
-  missing.hidden = curve !== null;
-  missing.replaceChildren();
   byId('how').hidden = !answered;
-  if (curve === null) showMissing(station, minutes);
-  else if (!read.ok) say(verdict, read.problem);
+  if (curve !== null && !read.ok) say(verdict, read.problem);
   if (curve !== null && depth !== null) showAnswer(station, minutes, depth, curve, periodOf(curve, depth));
   gauge.update(curve, depth);
 
@@ -352,4 +352,10 @@ void import('../data/canada.json').then(({ default: canada }) => {
   }).observe(byId('map'));
   const read = readDepth(storm.depth);
   map.update(read.ok ? read.mm : null, storm.minutes, stationOf(storm));
+}, () => {
+  // Some browsers never ask again for a file that failed, so only a reload helps. The address brings the storm back.
+  const reload = h('button', { type: 'button', class: 'text-button' }, 'Reload the page');
+  reload.addEventListener('click', () => location.reload());
+  say(byId('map-summary'), 'The map didn’t load. ', reload, ' to try again.');
+  document.body.classList.add('no-map');
 });
