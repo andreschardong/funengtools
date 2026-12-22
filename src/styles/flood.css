@@ -4,17 +4,11 @@
 #street:empty { padding-bottom: calc(24px + 62px); }
 #street .button { display: block; margin: 14px auto 0; }
 
-.street { --asphalt: #56666f; --soil: #dfd6c8; --boot: #d9432f; --boot-behind: #b33222; --grass: #4c8b2b; }
+.street { --boot: #d9432f; --boot-behind: #b33222; }
 .street text { text-anchor: middle; pointer-events: none; }
 .street .street-reading { font-size: 21px; font-weight: 750; }
 .street .street-label.is-first { font-weight: 700; }
 .street .street-caption { fill: var(--muted); }
-
-.rain path { fill: none; stroke: var(--water); stroke-width: 1.8; stroke-linecap: round; opacity: 0.55; }
-.is-raining .rain { animation: rain 520ms linear infinite; }
-@keyframes rain {
-  to { transform: translate(-40px, 240px); }
-}
 
 .street-water { fill: var(--water); }
 .street-front rect { fill-opacity: 0.5; }
@@ -22,20 +16,13 @@
 .street-water, .street .duck, .drain-water { transition: transform 800ms cubic-bezier(0.22, 0.8, 0.3, 1); }
 .is-raining :is(.street-water, .duck, .drain-water) { transition: none; }
 
-.staff-board { fill: #fff; stroke: #13212b; stroke-width: 1.5; }
-.staff-marks { fill: none; stroke: #13212b; stroke-width: 1.4; }
-.street .staff-numbers text { font-size: 14px; font-weight: 650; text-anchor: start; }
-
 .boot-body, .boot-sole, .boot-band { stroke: #13212b; stroke-width: 2.5; stroke-linejoin: round; }
 .boot-body { fill: var(--boot); }
 .is-behind .boot-body { fill: var(--boot-behind); }
 .boot-band { fill: #ffcf2e; }
 .boot-sole { fill: #13212b; }
 
-.soil { fill: var(--soil); }
 .curb { fill: var(--concrete); stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
-.asphalt { fill: var(--asphalt); }
-.grass { fill: none; stroke: var(--grass); stroke-width: 3; stroke-linecap: round; }
 .grate { fill: none; stroke: #13212b; stroke-width: 2.6; }
 .drain-air { fill: var(--glass); }
 .drain-water { fill: var(--water); }
@@ -43,10 +30,6 @@
 .drain-line { fill: none; stroke: var(--ink); stroke-width: 2; }
 .break-gap { fill: var(--paper); }
 .break-line { fill: none; stroke: var(--ink); stroke-width: 1.5; }
-
-@media (prefers-color-scheme: dark) {
-  .street { --asphalt: #46565f; --soil: #2c2a27; }
-}
 
 /* ---------------------------------------------------------------- the row of storms */
 #storms svg { width: var(--largest); border-radius: 4px; }

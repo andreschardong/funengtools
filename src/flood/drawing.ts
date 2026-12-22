@@ -4,6 +4,7 @@ import {
   DUCK_ABOVE, DUCK_BELOW, DUCK_MM, duck,
 } from '../shared/duck';
 import type { Fill } from '../shared/manning';
+import { rainfall } from '../shared/rain';
 import { flowName, percent, sizeName } from '../shared/words';
 import type { Outcome } from './outcome';
 import { SIZES } from './state';
@@ -73,18 +74,6 @@ function staffGauge(): SVGGElement {
 /** Its numbers, in front of the water. */
 const staffNumbers = (): SVGGElement => s('g', { class: 'staff-numbers' }, ...[10, 20, 30, 40, 50].map((cm) => s('text', { x: GUTTER.x + 25, y: GUTTER.y - (cm / 100) * METRE + 5 }, String(cm))));
 
-/** Streaks spread evenly but not in rows. Sheets of them, one above the other, let the rain fall without an end. */
-function rainfall(): SVGGElement {
-  const streaks = Array.from({ length: 30 }, (_, i) => {
-    // The steps of a sequence that never lines up: the two irrational numbers that fill a square most evenly.
-    const [x, y] = [((i * 0.7549) % 1) * WIDTH, ((i * 0.5698) % 1) * 240];
-    // While the rain stands still, none of it is behind the gauge's numbers or cut off by the top of the sky.
-    if (x > GUTTER.x + 18 && x < GUTTER.x + 52) return '';
-    return `M${Math.round(x)} ${Math.round(y > SKY - 16 && y < SKY ? y - 16 : y)}l-3 15`;
-  }).join('');
-  return s('g', { class: 'rain' }, ...[[0, 0], [40, -240], [WIDTH, 0], [WIDTH + 40, -240]].map(([x, y]) => s('path', { d: streaks, transform: `translate(${x} ${y})` })));
-}
-
 export function createStreetDrawing(container: Element): StreetDrawing {
   const wave = `M-60 0${'q15 4 30 0t30 0'.repeat(8)}`;
   const water = s('g', { class: 'street-water' }, s('rect', { x: 0, y: 0, width: WIDTH, height: HEIGHT }));
@@ -107,9 +96,10 @@ export function createStreetDrawing(container: Element): StreetDrawing {
   const blades = Array.from({ length: 8 }, (_, i) => `M${2 + i * 5.4} ${CURB_TOP}l${i % 2 ? 1.5 : -1.5} -${5 + ((i * 3) % 4)}`).join('');
   const svg = s(
     'svg',
-    { class: 'drawing street', viewBox: `0 0 ${WIDTH} ${HEIGHT}`, role: 'img' },
+    { class: 'drawing scene street', viewBox: `0 0 ${WIDTH} ${HEIGHT}`, role: 'img' },
     s('defs', null, s('clipPath', { id: 'inside-drain' }, inside), s('clipPath', { id: 'above-ground' }, s('rect', { x: 0, y: SKY, width: WIDTH, height: GUTTER.y + ASPHALT - SKY }))),
-    s('g', { 'clip-path': 'url(#above-ground)' }, rainfall(), water),
+    // The rain keeps clear of the gauge's numbers.
+    s('g', { 'clip-path': 'url(#above-ground)' }, rainfall(WIDTH, SKY, (x) => x <= GUTTER.x + 18 || x >= GUTTER.x + 52), water),
     staffGauge(),
     s('g', { transform: `translate(${BOOTS_X + 27} ${roadAt(BOOTS_X + 70)})` }, boot('is-behind')),
     s('g', { transform: `translate(${BOOTS_X} ${roadAt(BOOTS_X + 45)})` }, boot('is-near')),

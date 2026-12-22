@@ -136,6 +136,34 @@ body:not(.has-answer) .verdict h2 { font-size: clamp(1.7rem, 4vw, 2.6rem); line-
 .duck-eye { fill: #13212b; }
 .duck-wing { fill: none; stroke: #13212b; stroke-width: 3; stroke-linecap: round; }
 
+/* A drawing of the outdoors, with rain. */
+.scene { --asphalt: #56666f; --soil: #dfd6c8; --grass: #4c8b2b; }
+.soil { fill: var(--soil); }
+.asphalt { fill: var(--asphalt); }
+.grass { fill: none; stroke: var(--grass); stroke-width: 3; stroke-linecap: round; }
+.rain path { fill: none; stroke: var(--water); stroke-width: 1.8; stroke-linecap: round; opacity: 0.55; }
+.is-raining .rain { animation: rain 520ms linear infinite; }
+@keyframes rain {
+  to { transform: translate(-40px, 240px); }
+}
+
+.staff-board { fill: #fff; stroke: #13212b; stroke-width: 1.5; }
+.staff-marks { fill: none; stroke: #13212b; stroke-width: 1.4; }
+.scene .staff-numbers text {
+  font-size: 14px;
+  font-weight: 650;
+  text-anchor: start;
+  /* They stand in front of water and sky. */
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+@media (prefers-color-scheme: dark) {
+  .scene { --asphalt: #46565f; --soil: #2c2a27; }
+}
+
 /* ---------------------------------------------------------------- the rest */
 .band { border-top: 1px solid var(--line); padding-block: 56px 64px; }
 .lead { margin-top: 12px; max-width: 36.5em; }
@@ -199,6 +227,8 @@ tbody th { font-weight: 650; }
 .reading p.formula { margin-top: 10px; }
 .exp sup { font-size: 0.86em; line-height: 1; }
 var { font-style: italic; font-weight: 600; margin-right: 0.06em; }
+/* Without this it pushes the lines apart. */
+sub { line-height: 0; }
 .marks-block { flex: 0 1 25.5rem; min-width: 0; overflow-x: auto; }
 .marks { width: 100%; }
 .marks :is(th, td) { padding-inline: 0 8px; }

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { NB, flowName } from '../shared/words';
 import type { Peak } from '../shared/runoff';
+import { readCoefficient } from '../shared/runoff-words';
 import type { Surface } from '../shared/surfaces';
 import { SURFACES } from '../shared/surfaces';
 import {
-  headline, picture, rainSentence, raiseSentence, rangeSentence, readArea, readCoefficient, readMetres, readMinutes, readSlope,
-  shareSentence,
+  headline, picture, rainSentence, raiseSentence, rangeSentence, readArea, readMetres, readMinutes, readSlope, shareSentence,
 } from './words';
 
 const plain = (text: string): string => text.replaceAll(NB, ' ');

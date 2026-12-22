@@ -1,7 +1,4 @@
-// "Let it rain": plays the storm from its first drop to its worst moment.
-
-/** How long the page takes for it, in ms. */
-const LENGTH = 6500;
+// "Let it rain": plays a storm on a drawing.
 
 export interface Play {
   /** Ends it at once, for example because the question changed. */
@@ -9,11 +6,13 @@ export interface Play {
 }
 
 /**
- * Makes a button play the storm. `onShare` gets how far the flow has come on its way to the peak, from 0 to 1: with the
- * rational method, a storm as long as the inlet time makes it grow evenly. `onEnd` is called when it has played, or was stopped
- * with the button.
+ * Makes a button play the storm in `length` ms. `onShare` gets how much of that has passed, from 0 to 1. `onEnd` is called when
+ * it has played, or was stopped with the button.
  */
-export function createPlay(button: HTMLButtonElement, { onStart, onShare, onEnd }: {
+export function createPlay(button: HTMLButtonElement, {
+  length, onStart, onShare, onEnd,
+}: {
+  length: number;
   onStart: () => void;
   onShare: (share: number) => void;
   onEnd: () => void;
@@ -29,12 +28,12 @@ export function createPlay(button: HTMLButtonElement, { onStart, onShare, onEnd 
   }
   function start(): void {
     playing = true;
-    button.textContent = 'Stop the rain';
+    button.textContent = 'Stop the storm';
     onStart();
     let began = 0;
     const next = (now: number): void => {
       began ||= now;
-      const share = (now - began) / LENGTH;
+      const share = (now - began) / length;
       if (share >= 1) {
         stop();
         onEnd();

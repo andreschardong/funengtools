@@ -47,10 +47,12 @@ export function createNumberField(input: HTMLInputElement, {
   read: (text: string) => number | null;
   /** How far one press of an arrow key goes from a number. */
   step: (from: number) => number;
-  min: number;
-  max: number;
+  /** How far the arrow keys go. A function, where another blank decides that. */
+  min: number | (() => number);
+  max: number | (() => number);
   onChange: (text: string) => void;
 }): NumberField {
+  const limit = (end: number | (() => number)): number => (typeof end === 'number' ? end : end());
   const show = (shown: string): void => {
     input.value = shown;
     input.style.width = `calc(${Math.max(2, shown.length) + 0.9} * var(--zero))`;
@@ -68,7 +70,7 @@ export function createNumberField(input: HTMLInputElement, {
     event.preventDefault();
     const by = (event.key === 'ArrowUp' ? 1 : -1) * (event.shiftKey ? 10 : 1) * step(from);
     // Seven digits hide the leftovers of binary arithmetic: 0.1 + 0.2 is 0.3.
-    const to = String(Number(Math.min(Math.max(from + by, min), max).toPrecision(7)));
+    const to = String(Number(Math.min(Math.max(from + by, limit(min)), limit(max)).toPrecision(7)));
     show(to);
     onChange(to);
   });

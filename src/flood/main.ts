@@ -9,6 +9,7 @@ import { fill, smallestFor } from '../shared/manning';
 import type { Pipe } from '../shared/manning';
 import { whatIsMissing } from '../shared/missing';
 import { createPlacePicker } from '../shared/place';
+import { createPlay } from '../shared/play';
 import { peaksFor } from '../shared/runoff';
 import { labelOf, parseStations } from '../shared/stations';
 import type { Station } from '../shared/stations';
@@ -21,7 +22,6 @@ import {
   INLET_MINUTES, PIPE_ROUGHNESS, outcomeOf, outcomesOf,
 } from './outcome';
 import type { StormOutcome } from './outcome';
-import { createPlay } from './play';
 import {
   NEIGHBOURS, SIZES, readQuestion, writeQuestion,
 } from './state';
@@ -230,7 +230,9 @@ const street = createStreetDrawing(byId('street'));
 byId('street').append(rainButton);
 const row = createStormRow(byId('storms'), setYears);
 const play = createPlay(rainButton, {
+  length: 6500,
   onStart: () => street.rain(true),
+  // With the rational method, a storm as long as the inlet time makes the flow grow evenly until its worst moment.
   onShare: (share) => {
     if (answer) draw(answer, share, Math.floor(share * INLET_MINUTES));
   },

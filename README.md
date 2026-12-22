@@ -51,6 +51,21 @@ How deep a storm runs along the curbs once the pipe under the street is full. Th
 - The page compares the depth with Toronto's rule for new local streets, and the depth and speed with what a child of
   20 kg can withstand (Toronto's Design Criteria for Sewers and Watermains, July 2026).
 
+## How big a pond does it need?
+
+[funengtools.com/how-big-a-pond](https://funengtools.com/how-big-a-pond/)
+
+The room that holds a storm back, in a pond, a tank or on a parking lot, so that the site lets out no more than it may. Five
+hectares of townhouses at Toronto City that may let out what a field did in a 2-year storm need about 1,690 m³ for the
+100-year storm: an NHL rink, filled to the top of its boards. "Let it rain" fills the pond and empties it again.
+
+- What comes in is the runoff of the tool above, for every length of rain from 10 minutes to a day. The one that needs the
+  most room counts.
+- The hole at the bottom lets out less while the water is low, so the pond is a little bigger than the modified rational
+  method says. On a parking lot, where the hole is far below the water, that method is used as it is.
+- The release rules, the runoff of a field, the smallest hole, the slopes and the depths are those of Toronto (July 2026),
+  Mississauga (2025) and Ontario's Stormwater Management Planning and Design Manual (March 2003).
+
 ## Can you spot a 100-year storm?
 
 [funengtools.com/can-you-spot-a-100-year-storm](https://funengtools.com/can-you-spot-a-100-year-storm/)
@@ -73,6 +88,9 @@ again. The answers stay in the player's browser.
 - `src/shared/runoff.test.ts`, `src/shared/manning.test.ts` and `src/flood/street.test.ts` work through the examples
   printed in the U.S. Federal Highway Administration's Urban Drainage Design Manual (HEC-22, 2024), Ontario's charts and
   an Ontario drainage report.
+- `src/pond/storage.test.ts` follows the water into and out of ponds, tanks and parking lots in small steps of time, and
+  compares the quick rule with two Ottawa site reports and the time to empty with the formula in Ontario's manual.
+  `src/pond/need.test.ts` tries every minute of rain without the shortcut that the page takes.
 - `src/quiz/rounds.test.ts` looks up all 1,830 storms of the quiz in the yearly records, and works out again what the page
   says about them.
 - `src/pages.test.ts` keeps the numbers written in the pages in step with the data.
@@ -96,8 +114,8 @@ real ones.
 | Path | What it holds |
 |---|---|
 | `index.html`, `404.html` | The home page and the page for wrong addresses |
-| `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/`, `will-the-street-flood/`, `can-you-spot-a-100-year-storm/` | The page of each tool |
-| `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`) |
+| `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/`, `will-the-street-flood/`, `how-big-a-pond/`, `can-you-spot-a-100-year-storm/` | The page of each tool |
+| `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`) |
 | `src/quiz/` | The quiz: the round of a day (`rounds.ts`), the points, what the browser remembers (`memory.ts`) and every sentence |
 | `src/shared/` | What tools share: ECCC's rainfall (`idf.ts`, `gumbel.ts`), how rare a storm is (`rarity.ts`, `gauge.ts`), runoff (`runoff.ts`, `surfaces.ts`), pipes (`manning.ts`), the station search, the blanks in the sentence, numbers and units |
 | `src/styles/` | `base.css` for every page, `tool.css` for every tool, and one file for each page |

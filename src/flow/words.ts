@@ -84,14 +84,6 @@ export function readArea(text: string, largest: number, unit: string): Reading {
   return typed;
 }
 
-export function readCoefficient(text: string): Reading {
-  const typed = readNumber(text);
-  if (!typed.ok) return problem(typed.empty ? 'Type a runoff coefficient from 0.01 to 1.' : 'That isn’t a runoff coefficient. Try something like 0.4.');
-  if (typed.value > 1) return problem('A runoff coefficient can’t be more than 1: no more water runs off than falls.');
-  if (typed.value < 0.01) return problem('Type a runoff coefficient from 0.01 to 1.');
-  return typed;
-}
-
 export function readMinutes(text: string): Reading {
   const typed = readNumber(text, /\s*min(utes?)?\.?$/i);
   if (!typed.ok) return problem(typed.empty ? 'Type how many minutes the far corner takes to drain.' : 'That isn’t a number of minutes. Try something like 10.');

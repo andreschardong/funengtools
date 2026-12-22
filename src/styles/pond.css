@@ -1,0 +1,86 @@
+/* ---------------------------------------------------------------- the question */
+#coefficient { width: calc(4.9 * var(--zero)); }
+#depth, #flow { width: calc(3.9 * var(--zero)); }
+
+/* ---------------------------------------------------------------- the pond */
+#pond { --drawing: 348 / 484; }
+/* Room for the button under the drawing, before the script has put it there. */
+#pond:empty { padding-bottom: calc(24px + 62px); }
+#pond .button { display: block; margin: 14px auto 0; }
+
+.pond text { text-anchor: middle; pointer-events: none; }
+.pond .pond-reading { font-size: 21px; font-weight: 750; }
+.pond .pond-size { font-weight: 700; }
+.pond .pond-caption { fill: var(--muted); }
+.pond .staff-numbers text { text-anchor: end; }
+
+.pond-water { fill: var(--water); }
+.pond-front rect { fill-opacity: 0.5; }
+.pond-front path { fill: var(--water-top); }
+.pond-water, .goose, .pipe-water { transition: transform 800ms cubic-bezier(0.22, 0.8, 0.3, 1); }
+.is-playing :is(.pond-water, .goose, .pipe-water) { transition: none; }
+/* The water goes on falling after the last drop. */
+.pond .rain { transition: opacity 500ms; }
+.is-playing:not(.is-raining) .rain { opacity: 0; }
+
+.concrete { fill: var(--concrete); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+.pipe-wall { fill: var(--concrete); stroke: var(--ink); stroke-width: 1.6; }
+.pipe-air, .tank-air { fill: var(--glass); }
+.pipe-water { fill: var(--water); }
+.plate-steel { fill: none; stroke: var(--ink); stroke-width: 4; }
+.lid, .grate { fill: none; stroke: #13212b; stroke-width: 3; }
+.grate { stroke-width: 2.4; }
+
+.goose { pointer-events: none; }
+.goose-body { fill: #a08a74; }
+.goose-breast { fill: #d9cbbb; }
+.goose-white { fill: #fff; }
+.goose-dark { fill: #13212b; }
+.goose-wing { fill: #7d6956; stroke: #13212b; stroke-width: 1.4; stroke-linejoin: round; }
+.goose-feathers { fill: none; stroke: #cbb9a6; stroke-width: 1.2; stroke-linecap: round; }
+.goose-edge { fill: none; stroke: #13212b; stroke-width: 1.8; stroke-linejoin: round; }
+
+.cattail-leaf, .cattail-stem { fill: none; stroke: #5f9f3a; stroke-width: 4; stroke-linecap: round; }
+.cattail-stem { stroke: var(--grass); stroke-width: 3; }
+.cattail-head { fill: #7a4a24; stroke: #13212b; stroke-width: 1.4; }
+
+.car-body { fill: #d9432f; stroke: #13212b; stroke-width: 4; stroke-linejoin: round; }
+.car-glass { fill: #cfe6f0; stroke: #13212b; stroke-width: 3; stroke-linejoin: round; }
+.car-line { fill: none; stroke: #13212b; stroke-width: 2.6; stroke-linecap: round; }
+.car-light { fill: #ffcf2e; stroke: #13212b; stroke-width: 2.6; }
+.car-tail { fill: #8c1f12; stroke: #13212b; stroke-width: 2.6; }
+.car-tire { fill: #13212b; }
+.car-rim { fill: #cbd4d8; stroke: #13212b; stroke-width: 3; }
+
+/* From above. */
+.plan-edge { fill: var(--soil); }
+.plan-water { fill: var(--water); }
+.plan-tank { fill: var(--water); stroke: var(--concrete); stroke-width: 4; }
+.plan-line { fill: none; stroke: var(--water-top); stroke-width: 1.2; }
+.plan-basin { fill: #13212b; }
+.rink-boards { fill: none; stroke: var(--ink); stroke-width: 2.4; }
+.rink-circle { fill: none; stroke: var(--rink-blue); stroke-width: 1.6; }
+.rink-blue { fill: none; stroke: var(--rink-blue); stroke-width: 2.6; }
+.rink-red { fill: none; stroke: var(--rink-red); stroke-width: 1.8; }
+.pond { --rink-blue: #1d4f9e; --rink-red: #c4202f; }
+
+@media (prefers-color-scheme: dark) {
+  .pond { --rink-blue: #8db4f0; --rink-red: #ff8d92; }
+  /* A black neck would be lost in the night. */
+  .goose-dark { stroke: #c5d2d9; stroke-width: 1.6; }
+}
+
+/* ---------------------------------------------------------------- the row of storms */
+#storms svg { width: var(--largest); border-radius: 4px; }
+@media (max-width: 359px) {
+  #storms { grid-template-columns: repeat(3, 1fr); }
+  /* Two columns of six digits, side by side. */
+  .marks { font-size: 0.94em; }
+}
+@media (min-width: 1000px) {
+  #storms { --largest: min(112px, 9vw); }
+}
+.storm-site { fill: var(--land); }
+.storm-water { fill: var(--water); }
+
+.is-worst :is(th, td) { font-weight: 750; }

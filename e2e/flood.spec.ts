@@ -82,7 +82,7 @@ test('lets it rain', { tag: '@engines' }, async ({ page }) => {
   // It can be stopped, and stops by itself when the question changes.
   await page.getByRole('button', { name: 'Let it rain' }).click();
   await expect(reading).toHaveText(/^Minute/);
-  await page.getByRole('button', { name: 'Stop the rain' }).click();
+  await page.getByRole('button', { name: 'Stop the storm' }).click();
   await expect(reading).toHaveText('9 cm deep');
   await page.getByRole('button', { name: 'Let it rain' }).click();
   await expect(reading).toHaveText(/^Minute/);

@@ -66,6 +66,13 @@
 .duck .neck { stroke: none; }
 .duck .beak { fill: #e8701a; }
 .duck .eye { fill: #13212b; stroke: none; }
+.goose-body { fill: #a08a74; }
+.goose-breast { fill: #d9cbbb; }
+.goose-white { fill: #fff; }
+.goose-dark { fill: #13212b; }
+.goose-wing { fill: #7d6956; stroke: #13212b; stroke-width: 1.4; stroke-linejoin: round; }
+.goose-feathers { fill: none; stroke: #cbb9a6; stroke-width: 1.2; stroke-linecap: round; }
+.goose-edge { fill: none; stroke: #13212b; stroke-width: 1.8; stroke-linejoin: round; }
 .tick { fill: none; stroke: var(--muted); stroke-width: 1.6; }
 .grid { fill: none; stroke: var(--line); stroke-width: 1.2; }
 .curve { fill: none; stroke: var(--rarity); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
@@ -87,10 +94,14 @@
   .board { --clip: #a9bac3; }
   .soil { fill: #2c2a27; }
   .asphalt { fill: #46565f; }
+  /* A black neck would be lost in the night. */
+  .goose-dark { stroke: #c5d2d9; stroke-width: 1.6; }
 }
 
 @media (min-width: 640px) {
   .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px 36px; }
+  /* Six plates fill the rows of two and of three, so the chart gets a row of its own. */
+  .sheet { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 40px; padding: 50px 40px 34px; }
 }
 @media (min-width: 1000px) {
   .tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }

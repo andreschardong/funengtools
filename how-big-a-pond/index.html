@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How big a pond does it need? Stormwater storage for Canada</title>
+  <meta name="description" content="Size a stormwater pond, tank or parking lot for any storm, with the rain of 751 rain gauges across Canada built in. Shows every step. Free, no login.">
+  <link rel="canonical" href="https://funengtools.com/how-big-a-pond/">
+  <meta name="theme-color" content="#ffcf2e" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c2b35" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Fun Eng Tools">
+  <meta property="og:title" content="How big a pond does it need?">
+  <meta property="og:description" content="Pick a storm and a site, and see the pond that holds the water back. With the rain of 751 rain gauges across Canada built in.">
+  <meta property="og:url" content="https://funengtools.com/how-big-a-pond/">
+  <meta property="og:image" content="https://funengtools.com/og-pond.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A pond cut across at its outlet, with a Canada goose on it, next to the words: How big a pond does it need?">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "How big a pond does it need?",
+    "url": "https://funengtools.com/how-big-a-pond/",
+    "description": "Finds the volume and size of a stormwater pond, tank or parking lot by the modified rational method, with the rainfall data of Environment and Climate Change Canada for 751 Canadian stations.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript",
+    "isAccessibleForFree": true,
+    "inLanguage": "en-CA",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CAD" },
+    "isPartOf": { "@type": "WebSite", "name": "Fun Eng Tools", "url": "https://funengtools.com/" }
+  }
+  </script>
+  <link rel="preload" href="/node_modules/@fontsource-variable/national-park/files/national-park-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/src/styles/base.css">
+  <link rel="stylesheet" href="/src/styles/tool.css">
+  <link rel="stylesheet" href="/src/styles/pond.css">
+  <script type="module" src="/src/pond/main.ts"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the tool</a>
+  <header class="bar board">
+    <div class="wrap"><a class="brand" href="/">Fun Eng Tools</a></div>
+  </header>
+  <main id="main">
+    <section class="ask board">
+      <div class="wrap">
+        <h1>How big a pond does it need?</h1>
+        <noscript><p class="noscript">This tool works out its answers in your browser, so it needs JavaScript turned on.</p></noscript>
+        <form id="question" class="sentence is-long" autocomplete="off">
+          <span class="phrase">A <span class="select"><select id="years" class="blank" aria-label="Storm"><option>100-year</option></select></span> storm hits</span>
+          <span class="phrase"><span class="piece"><input id="area" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="5" aria-label="Area" aria-describedby="verdict"><span class="select"><select id="unit" class="blank" aria-label="Unit of area"><option>ha</option></select></span> of</span> <span class="select"><select id="surface" class="blank" aria-label="Surface"><option>townhouses</option></select></span> <span class="piece">C <input id="coefficient" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="0.68" aria-label="Runoff coefficient" aria-describedby="verdict"></span></span>
+          <span class="phrase phrase-place">at <span class="combo"><input id="station" class="blank" type="text" role="combobox" aria-expanded="false" aria-controls="station-list" aria-autocomplete="list" aria-describedby="place-note" aria-label="Station or town" enterkeyhint="search" spellcheck="false" autocapitalize="words" value="Toronto City, ON"><ul id="station-list" class="options" role="listbox" aria-label="Stations and towns" hidden></ul></span></span>
+          <span class="phrase">Hold the water <span class="select"><select id="kind" class="blank" aria-label="Where to hold the water"><option>in a pond</option></select></span> <span class="piece"><input id="depth" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="1.5" aria-label="Depth of the water in metres" aria-describedby="verdict"> <span id="depth-unit">m</span> deep</span></span>
+          <span class="phrase">and let out no more than <span class="select"><select id="release" class="blank" aria-label="What may leave"><option>a field in a 2-year storm</option></select></span> <span id="flow-piece" class="piece" hidden><input id="flow" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="100" aria-label="Litres a second" aria-describedby="verdict"> L/s</span></span>
+        </form>
+        <p class="place"><button id="locate" class="text-button" type="button" hidden>Use my location</button> <span id="place-note" role="status"></span></p>
+      </div>
+    </section>
+
+    <div class="wrap answer">
+      <section class="verdict" aria-labelledby="verdict">
+        <h2 id="verdict" tabindex="-1"></h2>
+        <p id="missing" hidden></p>
+      </section>
+      <div id="pond" class="plate"></div>
+      <section id="facts" class="facts" aria-label="What that means" hidden>
+        <p><strong>To picture it,</strong> <span id="fact-picture"></span></p>
+        <p><strong>What may leave?</strong> <span id="fact-leave"></span></p>
+        <p><strong>How much land does it take?</strong> <span id="fact-land"></span></p>
+        <p><strong>Which rain fills it?</strong> <span id="fact-rain"></span></p>
+        <p><strong>How big a hole lets it out?</strong> <span id="fact-hole"></span></p>
+        <p><strong>When is it empty again?</strong> <span id="fact-empty"></span></p>
+        <p><strong>May it be that deep?</strong> <span id="fact-deep"></span></p>
+        <p><strong>How sure is that?</strong> <span id="fact-range"></span></p>
+        <p class="actions"><button id="copy" class="button" type="button">Copy link to this answer</button> <a id="pipe" class="button is-quiet" href="/how-big-a-pipe/">Find a pipe for what leaves</a></p>
+      </section>
+      <p id="announcement" class="visually-hidden" role="status"></p>
+    </div>
+
+    <section id="others" class="band" aria-labelledby="others-title">
+      <div class="wrap">
+        <h2 id="others-title">The same site in every storm</h2>
+        <p class="lead">Each square is the whole site from above, with its water to scale. The years are those between storms like it, on average. Pick one to size for it.</p>
+        <ul id="storms" class="others"></ul>
+      </div>
+    </section>
+
+    <div class="wrap reading">
+      <section id="how" aria-labelledby="how-title" hidden>
+        <h2 id="how-title">How it’s worked out</h2>
+        <div id="how-body" class="working"></div>
+      </section>
+
+      <section aria-labelledby="limits-title">
+        <h2 id="limits-title">What it can’t tell you</h2>
+        <ul class="limits">
+          <li><strong>What your city lets out.</strong> Some want no more than a field in a <span class="nowrap">2-year</span> storm, some set a flow for each hectare, and the sewer or creek downstream may take even less. Ask first, because this number decides the size.</li>
+          <li><strong>What the field really did.</strong> The page gives the field the same 10&nbsp;minutes to drain as the new site. A long, flat field takes longer, so it sent off less, and the pond would have to be bigger.</li>
+          <li><strong>How a real storm falls.</strong> The rain here is even from start to end. Real storms swell and fade, or come in two waves. A design uses a computer model for that.</li>
+          <li><strong>What happens in a bigger storm.</strong> Every pond needs a safe way for more water than it holds, such as a spillway. It takes land too.</li>
+          <li><strong>How clean the water gets.</strong> A pond that also has to settle dirt, or let the water out over a day or two, needs more room and often a pool that never dries.</li>
+          <li><strong>Whether a design is safe.</strong> Banks, fences, soil and groundwater matter as much as size. This is for learning and quick checks. A design needs your city’s rules and an engineer’s judgment.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="sources-title">
+        <h2 id="sources-title">Where the numbers come from</h2>
+        <p>The rain is in the <a href="https://climate.weather.gc.ca/prods_servs/engineering_e.html">Engineering Climate Datasets</a> of Environment and Climate Change Canada (ECCC), IDF release 3.40 of December 2025. It contains information licensed under the <a href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence – Canada</a>. This site is independent: ECCC doesn’t run or endorse it.</p>
+        <p>The rule that a <span class="nowrap">100-year</span> storm may let out no more than the <span class="nowrap">2-year</span> storm did before, the 10&nbsp;minutes and the 40&nbsp;ha limit are Toronto’s, from its <a href="https://www.toronto.ca/wp-content/uploads/2026/07/8eaa-ecs-specs-dcm-design-criteria-sewers-watermains-July2026compressed.pdf">Design Criteria for Sewers and Watermains</a> (July 2026). So is the hole 1.2&nbsp;m under a parking lot: that’s the least cover Toronto wants on the pipe from a catch basin beside a road. Under a road it’s 1.5&nbsp;m. The 0.25 for a field, the 0.6 for a hole in a plate, its smallest size and the 25&nbsp;cm on parking lots are from <a href="https://www.mississauga.ca/wp-content/uploads/2020/08/25164600/Section-8-Storm-Drainage-Design-Requirements-2025.pdf">Mississauga’s rules</a> of 2025. Both cities name the modified rational method, which is the quick rule on this page.</p>
+        <p>“Ontario’s guide” is the province’s <a href="https://www.ontario.ca/document/stormwater-management-planning-and-design-manual/stormwater-management-plan-and-swmp-design">Stormwater Management Planning and Design Manual</a> (March 2003). The slope of the sides, the length of the pond, its dry edge, the depths and the hour on parking lots come from there.</p>
+        <p>The share of the rain that runs off, and the extra for rare storms, are Ontario’s, from chart 1.07 of the <a href="https://tcp.mto.gov.on.ca/sites/default/files/2023-04/MTO%20Hydrotechnical%20Design%20Charts.pdf">MTO Hydrotechnical Design Charts</a> (January 2023). The rink is the one in the <a href="https://media.nhl.com/site/asset/public/ext/2024-25/2024-25Rules.pdf">NHL’s rules</a>: 200 by 85&nbsp;feet, with boards 42&nbsp;inches high.</p>
+        <p>Towns come from <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p>
+      </section>
+    </div>
+  </main>
+  <footer class="foot">
+    <div class="wrap"><p><a href="/">All tools</a></p><p>Made by <a href="https://andreschardong.com/">Andre Schardong</a></p></div>
+  </footer>
+</body>
+</html>

@@ -3,9 +3,10 @@ import { h } from '../shared/dom';
 import { createNumberField, stepFor } from '../shared/fields';
 import { MOST_PATCHES, largestArea } from './state';
 import type { Patch, Site } from './state';
+import { readCoefficient } from '../shared/runoff-words';
 import { SURFACES, SURFACE_GROUPS, UNITS } from '../shared/surfaces';
 import type { Unit } from '../shared/surfaces';
-import { readArea, readCoefficient } from './words';
+import { readArea } from './words';
 
 export interface PatchFields {
   /** The fields of each surface, in the order of `site.patches`, so that the page can mark what it cannot read. */

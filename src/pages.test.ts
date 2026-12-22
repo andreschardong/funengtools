@@ -7,7 +7,7 @@ import { MORTGAGE_YEARS } from './storm/words';
 const SITE = 'https://funengtools.com';
 const file = (path: string): URL => new URL(`../${path}`, import.meta.url);
 const read = (path: string): string => readFileSync(file(path), 'utf8');
-const tools = ['how-rare-was-that-storm', 'how-much-water-runs-off', 'how-big-a-pipe', 'will-the-street-flood', 'can-you-spot-a-100-year-storm'];
+const tools = ['how-rare-was-that-storm', 'how-much-water-runs-off', 'how-big-a-pipe', 'will-the-street-flood', 'how-big-a-pond', 'can-you-spot-a-100-year-storm'];
 const pages: Record<string, string> = { '/': read('index.html'), ...Object.fromEntries(tools.map((tool) => [`/${tool}/`, read(`${tool}/index.html`)])) };
 const storm = pages['/how-rare-was-that-storm/'] as string;
 const sitemap = read('public/sitemap.xml');
@@ -16,14 +16,14 @@ const meta = (html: string, name: string): string | undefined => new RegExp(`<me
 describe('the numbers written in the pages', () => {
   it('count the stations in the data', () => {
     const counted = [...Object.values(pages).join('').matchAll(/(\d+) (?:rain gauges|Canadian stations)/g)].map(([, count]) => Number(count));
-    expect(counted.length).toBeGreaterThanOrEqual(7);
+    expect(counted.length).toBeGreaterThanOrEqual(10);
     expect(new Set(counted)).toEqual(new Set([data.stations.length]));
   });
 
   it('name the release and the number of values it was checked against', () => {
     const [year, month] = data.processed.split('-');
     const monthName = new Date(Number(year), Number(month) - 1).toLocaleString('en-CA', { month: 'long' });
-    for (const page of [storm, pages['/how-much-water-runs-off/'], pages['/will-the-street-flood/'], pages['/can-you-spot-a-100-year-storm/']]) expect(page).toContain(`IDF release ${data.release} of ${monthName} ${year}`);
+    for (const page of [storm, pages['/how-much-water-runs-off/'], pages['/will-the-street-flood/'], pages['/how-big-a-pond/'], pages['/can-you-spot-a-100-year-storm/']]) expect(page).toContain(`IDF release ${data.release} of ${monthName} ${year}`);
     expect(storm).toContain(`Its ${data.checkedValues.toLocaleString('en-CA')} rainfall depths, one for each station, duration and return period,`);
   });
 

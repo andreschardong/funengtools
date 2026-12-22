@@ -11,6 +11,7 @@ export default defineConfig({
     flow: page('how-much-water-runs-off/index.html'),
     pipe: page('how-big-a-pipe/index.html'),
     flood: page('will-the-street-flood/index.html'),
+    pond: page('how-big-a-pond/index.html'),
     quiz: page('can-you-spot-a-100-year-storm/index.html'),
     notFound: page('404.html'),
   },

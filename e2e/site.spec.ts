@@ -1,11 +1,11 @@
 import AxeBuilder from '@axe-core/playwright';
 import {
-  FLOOD, FLOW, PIPE, QUIZ, STORM, expect, open, openStorm, suggestions, test,
+  FLOOD, FLOW, PIPE, POND, QUIZ, STORM, expect, open, openStorm, suggestions, test,
 } from './helpers';
 
-const TOOLS = [STORM, FLOW, PIPE, FLOOD, QUIZ];
+const TOOLS = [STORM, FLOW, PIPE, FLOOD, POND, QUIZ];
 /** The tools whose question names a place. */
-const PLACES = [STORM, FLOW, FLOOD];
+const PLACES = [STORM, FLOW, FLOOD, POND];
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 900 };
 
@@ -40,13 +40,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
         const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
         expect(violations.map(({ id, nodes }) => `${path} ${id}: ${nodes.map(({ target }) => target.join(' ')).join(', ')}`)).toEqual([]);
       };
-      // A site of several surfaces in a rare storm, one without data, a pipe that fits, one that does not, and a wet and a dry street.
+      // A site of several surfaces in a rare storm, one without data, a pipe that fits, one that does not, a wet and a dry street,
+      // and a pond, a parking lot with a flow of its own, and a site that needs neither.
       await check(`${FLOW}?s=1200_roof_0.9&s=800_clay-flat_0.15&unit=m2&years=100&min=7&station=6158355`);
       await check(`${FLOW}?s=2_homes_0.4&min=5&station=1012055`);
       await check(PIPE);
       await check(`${PIPE}?flow=254&mm=375`);
       await check(FLOOD);
       await check(`${FLOOD}?years=2&mm=900`);
+      await check(POND);
+      await check(`${POND}?area=0.5&of=mix&c=0.8&in=lot&deep=25&out=flow&flow=20`);
+      await check(`${POND}?years=2&of=park&c=0.18`);
       // The quiz asked, answered, and at its end.
       await check(`${QUIZ}?round=1`);
       await page.locator('.choice').nth(2).click();
@@ -62,13 +66,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
 }
 
 test('fits every screen without sideways scrolling', { tag: '@engines' }, async ({ page }) => {
-  // Sixteen pages at eleven widths each.
-  test.setTimeout(180_000);
+  // Twenty pages at eleven widths each.
+  test.setTimeout(240_000);
   const extra = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   for (const path of ['/', '/404', STORM, `${STORM}?mm=100&min=120&station=6158355`, `${STORM}?mm=45&min=180&station=8103201`, `${STORM}?mm=9&min=5&station=1012055`,
     `${FLOW}?s=2_homes_0.4&years=10&min=10&station=6158355`, `${FLOW}?s=12345678_field-rolling_0.45&s=450_pavement_0.88&unit=m2&years=200&min=1440&station=6158355`, `${FLOW}?s=2_duplexes_0.5&min=5&station=1012055`,
     `${PIPE}?flow=254`, `${PIPE}?flow=254&mm=375`, `${PIPE}?flow=12345.67&unit=m3&pipe=paved&n=0.0225&slope=12.25`,
-    FLOOD, `${FLOOD}?years=200&station=10551R8&ha=9.75&of=duplexes&mm=250&slope=0.125`, `${FLOOD}?station=1012055`, `${QUIZ}?round=1`]) {
+    FLOOD, `${FLOOD}?years=200&station=10551R8&ha=9.75&of=duplexes&mm=250&slope=0.125`, `${FLOOD}?station=1012055`, `${QUIZ}?round=1`,
+    POND, `${POND}?years=200&station=10551R8&area=98.5&unit=ac&of=duplexes&c=0.68&in=lot&deep=22.5&out=rate&flow=123.45`, `${POND}?area=350000&unit=m2&of=downtown&c=0.83&in=tank&deep=1.25&out=flow&flow=1234.5`, `${POND}?station=1012055`]) {
     await page.goto(path);
     for (const width of [320, 360, 390, 600, 740, 820, 999, 1000, 1024, 1280, 1920]) {
       await page.setViewportSize({ width, height: 800 });
@@ -87,9 +92,10 @@ test('shows the working whole on the smallest phones', { tag: '@engines' }, asyn
   await page.setViewportSize({ width: 320, height: 640 });
   // Moresby Island has the deepest rain in the country, and so the longest numbers.
   for (const path of [STORM, `${STORM}?mm=312.25&min=1440&station=10551R8`, FLOW, `${FLOW}?s=1234_plants_0.75&s=2345_field-hilly_0.65&years=100&min=1440&station=10551R8`, PIPE, `${PIPE}?flow=12.34&unit=m3&pipe=steel&n=0.0225&slope=0.125`,
-    FLOOD, `${FLOOD}?years=200&station=10551R8&ha=9.75&of=downtown&mm=250&slope=12.25`]) {
+    FLOOD, `${FLOOD}?years=200&station=10551R8&ha=9.75&of=downtown&mm=250&slope=12.25`,
+    POND, `${POND}?years=200&station=10551R8&area=350000&unit=m2&of=downtown&c=0.83&deep=2.25`, `${POND}?years=200&station=10551R8&area=39.75&in=tank&deep=1.25&out=rate&flow=1.25`, `${POND}?area=98.5&unit=ac&in=lot&deep=22.5`]) {
     await open(page, path);
-    await expect(page.locator('.marks tbody tr')).toHaveCount(7);
+    await expect(page.locator('.marks tbody tr').nth(6)).toBeVisible();
     const cut = await page.locator('.marks-block, .formula').evaluateAll((boxes) => boxes.filter((box) => {
       const right = Math.max(...[...box.querySelectorAll('.nowrap, table')].map((part) => part.getBoundingClientRect().right));
       return right > box.getBoundingClientRect().right + 0.5;
@@ -108,7 +114,7 @@ test('links the home page to every tool', { tag: '@engines' }, async ({ page }) 
   await expect(page.locator('body')).toHaveClass(/has-map/);
   await page.getByRole('link', { name: 'Fun Eng Tools' }).click();
   await expect(page).toHaveURL(/\/$/);
-  for (const [name, path] of [['How much water runs off?', FLOW], ['How big a pipe does it need?', PIPE], ['Will the street flood?', FLOOD], ['Can you spot a 100-year storm?', QUIZ]] as const) {
+  for (const [name, path] of [['How much water runs off?', FLOW], ['How big a pipe does it need?', PIPE], ['Will the street flood?', FLOOD], ['How big a pond does it need?', POND], ['Can you spot a 100-year storm?', QUIZ]] as const) {
     await page.getByRole('link', { name }).click();
     await expect(page).toHaveURL(new RegExp(`${path}(\\?|$)`));
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);

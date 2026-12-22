@@ -1,8 +1,9 @@
 // The site on the page, kept in the address so a link opens the same one.
 import { PERIODS } from '../shared/idf';
+import { readCoefficient } from '../shared/runoff-words';
 import { SURFACES, UNITS } from '../shared/surfaces';
 import type { Unit } from '../shared/surfaces';
-import { readArea, readCoefficient, readMinutes } from './words';
+import { readArea, readMinutes } from './words';
 
 export interface Patch {
   /** Which surface, by its id in SURFACES. */

@@ -5,7 +5,7 @@ import { createEcho } from '../shared/echo';
 import { createNumberField } from '../shared/fields';
 import { PERIODS, curveFor } from '../shared/idf';
 import type { DepthCurve } from '../shared/idf';
-import { pipeFor } from '../shared/links';
+import { pipeFor, pondFor } from '../shared/links';
 import { whatIsMissing } from '../shared/missing';
 import { createPlacePicker } from '../shared/place';
 import { labelOf, parseStations } from '../shared/stations';
@@ -18,12 +18,13 @@ import {
   LARGEST_SITE, peaksFor, raiseFor, siteOf,
 } from '../shared/runoff';
 import type { Part, Peak } from '../shared/runoff';
+import { readCoefficient } from '../shared/runoff-words';
 import { largestArea, readSite, writeSite } from './state';
 import { SURFACES, UNITS } from '../shared/surfaces';
 import type { Surface } from '../shared/surfaces';
 import { createTimeHelper } from './time';
 import {
-  headline, picture, rainSentence, raiseSentence, rangeSentence, readArea, readCoefficient, readMinutes, shareSentence,
+  headline, picture, rainSentence, raiseSentence, rangeSentence, readArea, readMinutes, shareSentence,
 } from './words';
 
 const stations = parseStations(data);
@@ -36,7 +37,7 @@ const missing = byId('missing');
 const minutesInput = byId<HTMLInputElement>('minutes');
 const yearsField = byId<HTMLSelectElement>('years');
 const raise = byId<HTMLButtonElement>('raise');
-const pipe = byId<HTMLAnchorElement>('pipe');
+const [pipe, pond] = [byId<HTMLAnchorElement>('pipe'), byId<HTMLAnchorElement>('pond')];
 const echo = createEcho(byId('announcement'));
 const facts = {
   big: byId('fact-big'), picture: byId('fact-picture'), rain: byId('fact-rain'), share: byId('fact-share'), raise: byId('fact-raise'), range: byId('fact-range'),
@@ -73,6 +74,14 @@ function showAnswer(station: Station, minutes: number, curve: DepthCurve, parts:
   raise.textContent = site.raise ? 'Leave that out' : 'Add the usual extra for a storm this rare';
   say(facts.range, rangeSentence(peak, curve.years));
   pipe.href = pipeFor(peak.flow);
+  // The pond tool adds the extra for a rare storm itself.
+  const { hectares, coefficient } = siteOf(parts);
+  const [first, ...others] = site.patches;
+  const address = pondFor({
+    hectares, coefficient, surface: first && !others.length ? first.surface : 'mix', station: station.id, years: site.years,
+  });
+  pond.hidden = address === null;
+  if (address) pond.href = address;
 }
 
 let frame = 0;
