@@ -18,13 +18,36 @@ record, the 95% range, the same storm at 751 stations across Canada, and the wor
 - ECCC's tables run from 2 to 200 years, so the page says "an ordinary storm" below that and "rarer than 1 in 200
   years" above it instead of inventing a number.
 
-### How the numbers are checked
+## How much water runs off?
+
+[funengtools.com/how-much-water-runs-off](https://funengtools.com/how-much-water-runs-off/)
+
+The peak flow off a site by the rational method, `Q = CiA / 0.36`, with the rain of any ECCC station built in. A site can
+have up to six surfaces. Two hectares of single-family homes at Toronto City send off about 254 L/s in a 10-year storm.
+
+- The runoff coefficients, the typical times of concentration, the Airport and Bransby Williams formulas and the extra
+  for rare storms are those of Ontario's MTO Hydrotechnical Design Charts (January 2023).
+- Above 80 ha the page says the method no longer fits.
+
+## How big a pipe does it need?
+
+[funengtools.com/how-big-a-pipe](https://funengtools.com/how-big-a-pipe/)
+
+The smallest standard round pipe that carries a flow on a slope, by Manning's formula, with how deep and how fast the
+water runs in it. The drawing is to scale, down to the rubber duck. 254 L/s on a 1% slope needs a 450 mm pipe.
+
+- The roughness, the smallest sizes and the limits on speed are those of Ontario's sewer design criteria (May 2023).
+  The sizes are the ones made in Canada.
+
+## How the numbers are checked
 
 - `scripts/build-data.mjs` repeats ECCC's fit at every station and duration. It stops, writing nothing, unless all of
   its 45,535 depths and 45,535 confidence limits match ECCC's tables to 0.01 mm, and the tables match each station's own
   file. ECCC's tables list Ste-Clotilde (7027039) twice, with records to 2021 and to 2024. The site uses the first, as
   the station's own file does.
 - `src/storm/rarity.test.ts` compares what the site ships with those tables again on every run.
+- `src/flow/runoff.test.ts` and `src/pipe/manning.test.ts` work through the examples printed in the U.S. Federal Highway
+  Administration's Urban Drainage Design Manual (HEC-22, 2024), Ontario's charts and an Ontario drainage report.
 - `src/pages.test.ts` keeps the numbers written in the pages in step with the data.
 
 ## Run it
@@ -46,8 +69,10 @@ real ones.
 | Path | What it holds |
 |---|---|
 | `index.html`, `404.html` | The home page and the page for wrong addresses |
-| `how-rare-was-that-storm/` | The storm tool's page |
-| `src/storm/` | Its code: the arithmetic (`gumbel.ts`, `rarity.ts`), every sentence (`words.ts`), search, gauge, map and working |
+| `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/` | The page of each tool |
+| `src/storm/`, `src/flow/`, `src/pipe/` | The code of each tool: the arithmetic (`rarity.ts`, `runoff.ts`, `manning.ts`), every sentence (`words.ts`), the address (`state.ts`), the drawing and the working (`how.ts`) |
+| `src/shared/` | What tools share: ECCC's rainfall (`idf.ts`, `gumbel.ts`), the station search, the blanks in the sentence, numbers and units |
+| `src/styles/` | `base.css` for every page, `tool.css` for every tool, and one file for each page |
 | `src/data/` | Stations, towns and map outlines, built by `scripts/build-data.mjs` |
 | `public/data/years/` | The yearly record of each station, loaded when the station is opened |
 | `redirects/` | A small Worker that sends `www.funengtools.com` and plain `http` to the main address |
@@ -74,8 +99,9 @@ npm run deploy:redirects   # www and plain http, only when they change
 
 ## Add a tool
 
-1. Make a folder with an `index.html`, and add it to `input` in `vite.config.ts`.
+1. Make a folder with an `index.html`, starting from another tool's, and add it to `input` in `vite.config.ts`.
 2. Hang it on the board in `index.html`.
-3. Add its address to `public/sitemap.xml` and to `src/pages.test.ts`.
+3. Add its address to `public/sitemap.xml`, `src/pages.test.ts` and `TOOLS` in `e2e/site.spec.ts`.
+4. Add its preview picture to `scripts/make-images.mjs`, and run that.
 
 Data and font licences are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

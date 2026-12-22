@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import data from '../data/stations.json';
+import { toReduced } from '../shared/gumbel';
+import { PERIODS, curveFor } from '../shared/idf';
+import { parseStations } from '../shared/stations';
 import { dragStep, spread, tickStep } from './gauge';
-import { toReduced } from './gumbel';
-import { OFFERED_DURATIONS, PERIODS, curveFor } from './rarity';
-import { parseStations } from './stations';
+import { OFFERED_DURATIONS } from './rarity';
 
 describe('spread', () => {
   it('leaves labels alone when they already fit', () => {
@@ -15,6 +16,8 @@ describe('spread', () => {
   });
 
   it('keeps the order and the gap for any station and duration', () => {
+    // One list of problems at the end is much faster than an expectation for every label at every station.
+    const problems: string[] = [];
     for (const { id, fits } of parseStations(data)) {
       for (const minutes of OFFERED_DURATIONS) {
         const curve = curveFor(fits, minutes);
@@ -24,12 +27,13 @@ describe('spread', () => {
         const wanted = depths.map((depth) => 508 - (depth / top) * 434);
         const placed = spread(wanted, 19);
         placed.forEach((y, i) => {
-          if (i > 0) expect((placed[i - 1] as number) - y, `${id} ${minutes}`).toBeGreaterThanOrEqual(19 - 1e-9);
-          expect(Math.abs(y - (wanted[i] as number)), `${id} ${minutes}`).toBeLessThan(40);
+          if (i > 0 && !((placed[i - 1] as number) - y >= 19 - 1e-9)) problems.push(`${id}, ${minutes} minutes: label ${i} is too close`);
+          if (!(Math.abs(y - (wanted[i] as number)) < 40)) problems.push(`${id}, ${minutes} minutes: label ${i} is far from its mark`);
         });
-        expect(Math.min(...placed), `${id} ${minutes}`).toBeGreaterThan(20);
+        if (!(Math.min(...placed) > 20)) problems.push(`${id}, ${minutes} minutes: a label is off the drawing`);
       }
     }
+    expect(problems).toEqual([]);
   });
 });
 

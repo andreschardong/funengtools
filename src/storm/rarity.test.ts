@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import data from '../data/stations.json';
-import published from './fixtures/eccc-amounts.json';
 import {
   confidenceAt, depthAt, deviationOf, meanOf, toReduced, toYears,
-} from './gumbel';
-import type { Fit } from './gumbel';
+} from '../shared/gumbel';
+import type { Fit } from '../shared/gumbel';
+import { DURATIONS, PERIODS, curveFor } from '../shared/idf';
+import { parseStations } from '../shared/stations';
+import published from './fixtures/eccc-amounts.json';
 import {
-  CLASSES, DURATIONS, OFFERED_DURATIONS, PERIODS, chanceWithin, classOf, curveFor, periodOf, rangeOf, shownYears, spokenYears,
+  CLASSES, OFFERED_DURATIONS, chanceWithin, classOf, periodOf, rangeOf, shownYears, spokenYears,
 } from './rarity';
-import { parseStations } from './stations';
 
 const stations = parseStations(data);
 const byId = new Map(stations.map((station) => [station.id, station]));

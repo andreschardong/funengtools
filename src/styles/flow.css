@@ -1,0 +1,66 @@
+/* ---------------------------------------------------------------- the question */
+.patches { display: contents; }
+.coefficient { width: calc(3.9 * var(--zero)); }
+
+.remove {
+  align-self: center;
+  width: 40px;
+  height: 40px;
+  margin-block: -3px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font-weight: 700;
+  line-height: 1;
+}
+.remove::before { content: '×'; }
+.remove:hover { background: var(--peg); }
+
+/* ---------------------------------------------------------------- the rack of test tubes */
+#rack { --drawing: 348 / 462; }
+.rack text { font-size: 14px; font-variant-numeric: tabular-nums; text-anchor: middle; pointer-events: none; }
+.rack .rack-caption { fill: var(--muted); font-size: 15px; }
+.rack-bar { fill: none; stroke: var(--ink); stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
+.rack-base { fill: var(--ink); }
+.rack-tube { cursor: pointer; }
+.rack-touch { fill: transparent; }
+.rack-glass { fill: var(--glass); }
+.rack-water { fill: var(--water); opacity: 0.5; transition: transform 900ms cubic-bezier(0.22, 0.8, 0.3, 1), opacity 200ms; }
+.rack-surface { fill: var(--water-top); }
+.rack-outline { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rack .rack-years { fill: var(--paper); font-size: 15px; font-weight: 650; }
+.rack-flag { fill: var(--ink); visibility: hidden; }
+.rack-chosen { fill: var(--paper); visibility: hidden; }
+.is-chosen .rack-water { opacity: 1; }
+.is-chosen .rack-outline { stroke-width: 3.5; }
+.is-chosen text { fill: var(--paper); font-weight: 700; }
+.rack .is-chosen .rack-years { fill: var(--ink); }
+.is-chosen :is(.rack-flag, .rack-chosen) { visibility: visible; }
+.rack-tube:hover .rack-water { opacity: 1; }
+.rack.is-empty :is(.rack-flag, .rack-water) { visibility: hidden; }
+
+/* ---------------------------------------------------------------- the time of concentration */
+.time { scroll-margin-top: 0; }
+.time .wrap { display: grid; gap: 36px; }
+.times { list-style: none; margin-top: 16px; padding: 0; display: grid; gap: 14px; }
+.times li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 20px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.times li > :first-child { flex: 1 1 15em; }
+.choices { display: flex; gap: 8px; }
+.choice {
+  min-width: 5.2em;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: none;
+  font-weight: 650;
+}
+.choice[aria-pressed='true'] { background: var(--button); border-color: var(--button); color: var(--button-ink); }
+#metres { width: calc(3.9 * var(--zero)); }
+
+@media (min-width: 1000px) {
+  .time .wrap { grid-template-columns: 1fr 1fr; gap: 40px 64px; }
+  .time-head { grid-column: 1 / -1; }
+}

@@ -1,9 +1,13 @@
 // The rain gauge: the typed depth as water in a measuring tube, next to the station's own return-period marks.
-import { s } from '../dom';
-import { toReduced } from './gumbel';
-import { CLASSES, PERIODS } from './rarity';
-import type { DepthCurve } from './rarity';
-import { millimetres, numeral, typedDepth } from './words';
+import { s } from '../shared/dom';
+import { makeDraggable } from '../shared/drag';
+import { toReduced } from '../shared/gumbel';
+import { PERIODS } from '../shared/idf';
+import type { DepthCurve } from '../shared/idf';
+import { numeral } from '../shared/numbers';
+import { millimetres } from '../shared/words';
+import { CLASSES } from './rarity';
+import { typedDepth } from './words';
 
 // Everything is in the units of the drawing, which is about as wide as a phone, so the text stays readable there.
 const WIDTH = 348;
@@ -72,19 +76,20 @@ export function createGauge(container: Element, onDepth: (mm: number) => void): 
     s('path', { d: `M${TUBE.left - 3.5} 204q6 10 0 14q-6 -4 0 -14zM${TUBE.right + 3.5} 167q6 10 0 14q-6 -4 0 -14z` }),
   );
   const reading = s('text', { x: 40, y: 5, lengthAdjust: 'spacingAndGlyphs' });
+  const tag = s('path', { class: 'gauge-tag', d: 'M2 -16h72q4 0 6 3l10 13l-10 13q-2 3 -6 3h-72q-6 0 -6 -6v-20q0 -6 6 -6z' });
   const flag = s(
     'g',
     { class: 'gauge-flag' },
     s('rect', { class: 'gauge-grab', x: -6, y: -24, width: TUBE.left + 6, height: 48 }),
     s('path', { class: 'gauge-level', d: `M${TUBE.left} 0H${STRIP.right + 4}` }),
-    s('path', { class: 'gauge-tag', d: 'M2 -16h72q4 0 6 3l10 13l-10 13q-2 3 -6 3h-72q-6 0 -6 -6v-20q0 -6 6 -6z' }),
+    tag,
     reading,
   );
   const shape = `M${TUBE.left - 16} 22l16 18V${TUBE.foot}H${TUBE.right}V40l16 -18`;
   const glass = s('path', { class: 'gauge-glass', d: `${shape}z` });
   const svg = s(
     'svg',
-    { class: 'gauge-drawing', viewBox: `0 0 ${WIDTH} ${HEIGHT}`, role: 'img' },
+    { class: 'drawing', viewBox: `0 0 ${WIDTH} ${HEIGHT}`, role: 'img' },
     s('defs', null, s('clipPath', { id: 'inside-tube' }, s('path', {
       d: `M${TUBE.left} ${TUBE.rim - 20}H${TUBE.right}V${TUBE.foot - 8}q0 8 -8 8H${TUBE.left + 8}q-8 0 -8 -8z`,
     }))),
@@ -141,33 +146,14 @@ export function createGauge(container: Element, onDepth: (mm: number) => void): 
     ? `Rain gauge ${depth === null ? 'with no water' : `filled to ${typedDepth(depth)}`}. Marks: ${listed}.`
     : 'An empty rain gauge.');
 
-  // The flag can be dragged, and a tap on the tube fills it to that height. The number field does the same by keyboard.
-  const depthAtPointer = (event: MouseEvent): number => {
-    const matrix = svg.getScreenCTM();
-    const y = matrix ? new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse()).y : ZERO;
+  const depthAt = (y: number): number => {
     const step = dragStep(top);
     const depth = ((ZERO - y) / (ZERO - FULL)) * top;
     return Number((Math.round(Math.min(Math.max(depth, step), top * 1.04) / step) * step).toFixed(1));
   };
-  let grabbedAt = 0;
-  flag.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    flag.setPointerCapture(event.pointerId);
-    svg.classList.add('is-dragging');
-    // Keep the flag under the finger where it was grabbed instead of jumping its centre there.
-    const box = flag.querySelector('.gauge-tag')?.getBoundingClientRect();
-    grabbedAt = box ? event.clientY - (box.top + box.height / 2) : 0;
+  makeDraggable(svg, {
+    handle: flag, tag, taps: [glass, water], onMove: (y) => onDepth(depthAt(y)),
   });
-  flag.addEventListener('pointermove', (event) => {
-    if (!flag.hasPointerCapture(event.pointerId)) return;
-    onDepth(depthAtPointer(new MouseEvent('move', { clientX: event.clientX, clientY: event.clientY - grabbedAt })));
-  });
-  const release = (): void => svg.classList.remove('is-dragging');
-  flag.addEventListener('pointerup', release);
-  flag.addEventListener('pointercancel', release);
-  glass.addEventListener('click', (event) => onDepth(depthAtPointer(event)));
-  water.addEventListener('click', (event) => onDepth(depthAtPointer(event)));
 
   let drawn: DepthCurve | null = null;
   return {

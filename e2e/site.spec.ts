@@ -1,8 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import {
-  STORM, expect, openStorm, suggestions, test,
+  FLOW, PIPE, STORM, expect, open, openStorm, suggestions, test,
 } from './helpers';
 
+const TOOLS = [STORM, FLOW, PIPE];
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 900 };
 
@@ -28,19 +29,36 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.fill('#depth', 'x');
       await check();
     });
+
+    test(`has no accessibility problems in the newer tools, ${colorScheme}, ${device}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await page.setViewportSize(viewport);
+      const check = async (path: string): Promise<void> => {
+        await open(page, path);
+        const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
+        expect(violations.map(({ id, nodes }) => `${path} ${id}: ${nodes.map(({ target }) => target.join(' ')).join(', ')}`)).toEqual([]);
+      };
+      // A site of several surfaces in a rare storm, a site that cannot be read, a pipe that fits and one that does not.
+      await check(`${FLOW}?s=1200_roof_0.9&s=800_clay-flat_0.15&unit=m2&years=100&min=7&station=6158355`);
+      await check(`${FLOW}?s=2_homes_0.4&min=5&station=1012055`);
+      await check(PIPE);
+      await check(`${PIPE}?flow=254&mm=375`);
+    });
   }
 }
 
 test('fits every screen without sideways scrolling', { tag: '@engines' }, async ({ page }) => {
-  // Six pages at eleven widths each.
-  test.slow();
+  // A dozen pages at eleven widths each.
+  test.setTimeout(150_000);
   const extra = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  for (const path of ['/', '/404', STORM, `${STORM}?mm=100&min=120&station=6158355`, `${STORM}?mm=45&min=180&station=8103201`, `${STORM}?mm=9&min=5&station=1012055`]) {
+  for (const path of ['/', '/404', STORM, `${STORM}?mm=100&min=120&station=6158355`, `${STORM}?mm=45&min=180&station=8103201`, `${STORM}?mm=9&min=5&station=1012055`,
+    `${FLOW}?s=2_homes_0.4&years=10&min=10&station=6158355`, `${FLOW}?s=12345678_field-rolling_0.45&s=450_pavement_0.88&unit=m2&years=200&min=1440&station=6158355`, `${FLOW}?s=2_duplexes_0.5&min=5&station=1012055`,
+    `${PIPE}?flow=254`, `${PIPE}?flow=254&mm=375`, `${PIPE}?flow=12345.67&unit=m3&pipe=paved&n=0.0225&slope=12.25`]) {
     await page.goto(path);
     for (const width of [320, 360, 390, 600, 740, 820, 999, 1000, 1024, 1280, 1920]) {
       await page.setViewportSize({ width, height: 800 });
       expect(await extra(), `${path} at ${width}`).toBeLessThanOrEqual(0);
-      if (!path.startsWith(STORM)) continue;
+      if (!path.startsWith(STORM) && !path.startsWith(FLOW)) continue;
       // The suggestions hang below a field that can be anywhere on the line.
       await page.locator('#station').fill('wa');
       await expect(suggestions(page).first()).toBeVisible();
@@ -53,8 +71,8 @@ test('fits every screen without sideways scrolling', { tag: '@engines' }, async 
 test('shows the working whole on the smallest phones', { tag: '@engines' }, async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   // Moresby Island has the deepest rain in the country, and so the longest numbers.
-  for (const query of ['', '?mm=312.25&min=1440&station=10551R8']) {
-    await openStorm(page, query);
+  for (const path of [STORM, `${STORM}?mm=312.25&min=1440&station=10551R8`, FLOW, `${FLOW}?s=1234_plants_0.75&s=2345_field-hilly_0.65&years=100&min=1440&station=10551R8`, PIPE, `${PIPE}?flow=12.34&unit=m3&pipe=steel&n=0.0225&slope=0.125`]) {
+    await open(page, path);
     await expect(page.locator('.marks tbody tr')).toHaveCount(7);
     const cut = await page.locator('.marks-block, .formula').evaluateAll((boxes) => boxes.filter((box) => {
       const right = Math.max(...[...box.querySelectorAll('.nowrap, table')].map((part) => part.getBoundingClientRect().right));
@@ -64,7 +82,7 @@ test('shows the working whole on the smallest phones', { tag: '@engines' }, asyn
   }
 });
 
-test('links the home page to both tools', { tag: '@engines' }, async ({ page }) => {
+test('links the home page to every tool', { tag: '@engines' }, async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'ECCC Rainfall IDF Explorer' })).toHaveAttribute('href', 'https://eccc-idf-explorer.andreschardong.com/');
   await page.getByRole('link', { name: 'How rare was that storm?' }).click();
@@ -74,6 +92,14 @@ test('links the home page to both tools', { tag: '@engines' }, async ({ page }) 
   await expect(page.locator('body')).toHaveClass(/has-map/);
   await page.getByRole('link', { name: 'Fun Eng Tools' }).click();
   await expect(page).toHaveURL(/\/$/);
+  for (const [name, path] of [['How much water runs off?', FLOW], ['How big a pipe does it need?', PIPE]] as const) {
+    await page.getByRole('link', { name }).click();
+    await expect(page).toHaveURL(new RegExp(`${path}(\\?|$)`));
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+    await expect(page.locator('#how-body')).not.toBeEmpty();
+    await page.getByRole('link', { name: 'All tools' }).click();
+    await expect(page).toHaveURL(/\/$/);
+  }
 });
 
 test('answers a wrong address with a real 404 and a way back', async ({ page, quiet }) => {
@@ -96,7 +122,7 @@ test('moves nothing while a page loads', async ({ page }) => {
   await late('**/assets/*.woff2', 900);
   for (const [width, height] of [[412, 839], [1280, 800]] as const) {
     await page.setViewportSize({ width, height });
-    for (const path of ['/', STORM]) {
+    for (const path of ['/', ...TOOLS]) {
       await page.goto(path);
       if (path === STORM) await expect(page.locator('body')).toHaveClass(/has-map/);
       const moved = await page.evaluate(async () => {
@@ -109,23 +135,25 @@ test('moves nothing while a page loads', async ({ page }) => {
         await new Promise((resolve) => setTimeout(resolve, 300));
         return total;
       });
-      // Google calls less than 0.1 good. Without the measures in base.css and storm.css this is up to 0.8.
+      // Google calls less than 0.1 good. Without the measures in base.css and tool.css this is up to 0.8.
       expect(moved, `${path} at ${width} pixels`).toBeLessThan(0.02);
     }
   }
 });
 
 test('sends the security headers', async ({ request }) => {
-  const headers = (await request.get(STORM)).headers();
-  expect(headers['content-security-policy']).toContain("default-src 'none'");
-  expect(headers['content-security-policy']).not.toContain('unsafe');
-  expect(headers['x-content-type-options']).toBe('nosniff');
-  expect(headers['permissions-policy']).toContain('geolocation=(self)');
+  for (const path of ['/', ...TOOLS]) {
+    const headers = (await request.get(path)).headers();
+    expect(headers['content-security-policy'], path).toContain("default-src 'none'");
+    expect(headers['content-security-policy'], path).not.toContain('unsafe');
+    expect(headers['x-content-type-options'], path).toBe('nosniff');
+    expect(headers['permissions-policy'], path).toContain('geolocation=(self)');
+  }
 });
 
 test('lets nothing be added to its pages on the way', async ({ page, request }) => {
   const caching = async (path: string) => (await request.get(path)).headers()['cache-control'];
-  for (const path of ['/', STORM, '/no-such-tool']) expect(await caching(path), path).toBe('public, max-age=0, must-revalidate, no-transform');
+  for (const path of ['/', ...TOOLS, '/no-such-tool']) expect(await caching(path), path).toBe('public, max-age=0, must-revalidate, no-transform');
   // Scripts and data have nothing to add to, and need to be compressed.
   expect(await caching('/data/years/6158355.json')).toBe('public, max-age=0, must-revalidate');
   await openStorm(page);
@@ -138,11 +166,15 @@ test('talks to no other site', async ({ page }) => {
   page.on('request', (request) => {
     if (new URL(request.url()).host !== new URL(page.url() === 'about:blank' ? request.url() : page.url()).host) elsewhere.push(request.url());
   });
-  await openStorm(page);
-  await page.locator('#station').click();
-  await page.keyboard.type('calgary');
-  await page.keyboard.press('Enter');
-  await expect(page.locator('#station')).toHaveValue(/^Calgary/);
+  for (const tool of [STORM, FLOW]) {
+    await open(page, tool);
+    await page.locator('#station').click();
+    await page.keyboard.type('calgary');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#station')).toHaveValue(/^Calgary/);
+  }
+  await open(page, PIPE);
+  await expect(page.locator('#how-body')).not.toBeEmpty();
   expect(elsewhere).toEqual([]);
   expect(await page.context().cookies()).toEqual([]);
 });

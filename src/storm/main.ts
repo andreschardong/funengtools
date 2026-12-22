@@ -1,28 +1,26 @@
 import data from '../data/stations.json';
-import {
-  byId, h, selectOnEntry, unbroken,
-} from '../dom';
-import type { Child } from '../dom';
-import { createCombobox } from './combobox';
-import type { Suggestion } from './combobox';
+import { createCopyButton } from '../shared/copy';
+import { byId, h, say } from '../shared/dom';
+import type { Child } from '../shared/dom';
+import { createEcho } from '../shared/echo';
+import { createNumberField } from '../shared/fields';
+import { DURATIONS, curveFor } from '../shared/idf';
+import type { DepthCurve } from '../shared/idf';
+import { whatIsMissing } from '../shared/missing';
+import { createPlacePicker } from '../shared/place';
+import { labelOf, parseStations } from '../shared/stations';
+import type { Station } from '../shared/stations';
+import { durationAdjective, durationName, millimetres } from '../shared/words';
 import { createGauge } from './gauge';
 import { explain } from './how';
 import { createMap } from './map';
 import type { StormMap } from './map';
-import {
-  DURATIONS, OFFERED_DURATIONS, curveFor, periodOf, rangeOf,
-} from './rarity';
-import type { DepthCurve, Period } from './rarity';
-import { createPlaceSearch } from './search';
-import {
-  labelOf, nearestStation, parseStations, parseTowns, recordLength,
-} from './stations';
-import type { Nearest, Station } from './stations';
+import { OFFERED_DURATIONS, periodOf, rangeOf } from './rarity';
+import type { Period } from './rarity';
 import { readStorm, writeStorm } from './state';
 import type { Storm } from './state';
 import {
-  PROVINCES, WORLD_RECORD_MM, durationAdjective, durationName, headline, kilometres, millimetres, oneYear, overMortgage, rangeSentence,
-  rankIn, rankSentence, readDepth,
+  WORLD_RECORD_MM, headline, oneYear, overMortgage, rangeSentence, rankIn, rankSentence, readDepth,
 } from './words';
 
 const stations = parseStations(data);
@@ -32,19 +30,13 @@ const stationOf = (storm: Storm): Station => stationById.get(storm.station) as S
 const storm = readStorm(location.search, (id) => stationById.has(id));
 
 const form = byId<HTMLFormElement>('storm');
-const depthField = byId<HTMLInputElement>('depth');
+const depthInput = byId<HTMLInputElement>('depth');
 const minutesField = byId<HTMLSelectElement>('minutes');
-const stationField = byId<HTMLInputElement>('station');
 const verdict = byId('verdict');
 const missing = byId('missing');
 const meaning = byId('facts');
-const announcement = byId('announcement');
-const placeNote = byId('place-note');
+const echo = createEcho(byId('announcement'));
 const how = byId('how-body');
-/** Replaces what an element says. */
-const say = (element: Element, ...parts: Child[]): void => {
-  element.replaceChildren(...parts.flatMap((part) => (typeof part === 'string' ? unbroken(part) : [part])).filter((part) => part !== null && part !== undefined && part !== false).map((part) => (part instanceof Node ? part : String(part))));
-};
 
 // ---------------------------------------------------------------- yearly records, one small file for each station
 interface YearlyRecord {
@@ -117,23 +109,16 @@ function showAnswer(station: Station, minutes: number, depth: number, curve: Dep
 /** The station has no data for this duration: say what it does have, and offer the closest station that can answer. */
 function showMissing(station: Station, minutes: number): void {
   say(verdict, `No ${durationAdjective(minutes)} data at ${station.name}`);
-  const has = OFFERED_DURATIONS.filter((offered) => curveFor(station.fits, offered));
-  const shortest = has[0];
-  const all = has.length === OFFERED_DURATIONS.filter((offered) => offered >= (shortest ?? 0)).length;
-  const coverage = shortest !== undefined && all && shortest > minutes
-    ? `ECCC’s analysis there starts at ${durationName(shortest)}. `
-    : 'ECCC’s analysis there skips this duration. ';
-  const next = nearestStation(stations, station, (other) => curveFor(other.fits, minutes) !== null);
-  if (!next) {
-    say(missing, coverage);
-    return;
-  }
-  const button = h('button', { type: 'button', class: 'text-button' }, `Use ${labelOf(next.station)}`);
-  button.addEventListener('click', () => {
-    setStation(next.station);
-    goToAnswer();
-  });
-  say(missing, coverage, button, ` instead, ${kilometres(next.km)} away, or choose another duration.`);
+  say(missing, ...whatIsMissing({
+    station,
+    minutes,
+    stations,
+    otherwise: 'choose another duration',
+    onUse: (other) => {
+      place.pick(other);
+      goToAnswer();
+    },
+  }));
 }
 
 let map: StormMap | null = null;
@@ -142,8 +127,6 @@ let curve: DepthCurve | null = null;
 let curveIsFor = '';
 let frame = 0;
 let resting = 0;
-let announcing = 0;
-let addressing = 0;
 
 /** `moving` while the depth is being typed or dragged: what is off the screen then waits for a pause, so slow phones keep up. */
 function render(moving = false): void {
@@ -165,7 +148,7 @@ function render(moving = false): void {
     if (curve === null) showMissing(station, minutes);
   }
   const answered = curve !== null && depth !== null;
-  depthField.setAttribute('aria-invalid', String(!read.ok && curve !== null));
+  depthInput.setAttribute('aria-invalid', String(!read.ok && curve !== null));
 
   document.body.classList.toggle('has-answer', answered);
   meaning.hidden = !answered;
@@ -187,20 +170,10 @@ function render(moving = false): void {
   }
   if (!records.has(station.id)) loadRecord(station.id);
 
-  // Dragging and typing change the answer many times a second. Say and save only where it settles.
-  window.clearTimeout(announcing);
-  announcing = window.setTimeout(() => {
-    const text = answered ? `${verdict.textContent} at ${labelOf(station)}.` : `${verdict.textContent} ${missing.textContent}`.trim();
-    if (announcement.textContent !== text) announcement.textContent = text;
-  }, 700);
-  window.clearTimeout(addressing);
-  addressing = window.setTimeout(() => {
-    const address = writeStorm(storm);
-    // Browsers limit how often a page may do this, and refusing is harmless.
-    try {
-      if (address && address !== location.search) history.replaceState(null, '', address);
-    } catch { /* keep the old address */ }
-  }, 300);
+  echo(
+    () => (answered ? `${verdict.textContent} at ${labelOf(station)}.` : `${verdict.textContent} ${missing.textContent}`.trim()),
+    () => writeStorm(storm),
+  );
 }
 
 function renderSoon(): void {
@@ -208,46 +181,28 @@ function renderSoon(): void {
   frame = window.requestAnimationFrame(() => render(true));
 }
 
-function fitDepthField(): void {
-  depthField.style.width = `${Math.max(2, depthField.value.length) + 0.9}ch`;
-}
-
 function setDepth(mm: number): void {
   storm.depth = String(mm);
-  depthField.value = storm.depth;
-  fitDepthField();
+  depthField.show(storm.depth);
   renderSoon();
-}
-
-/** Counts the places asked for, so that a location that arrives late can tell that it is no longer wanted. */
-let placeRequests = 0;
-
-function setStation(station: Station, note = ''): void {
-  placeRequests += 1;
-  storm.station = station.id;
-  picker.show(labelOf(station));
-  placeNote.textContent = note;
-  render();
 }
 
 // ---------------------------------------------------------------- the sentence
 const gauge = createGauge(byId('gauge'), setDepth);
 
-depthField.value = storm.depth;
-fitDepthField();
-depthField.addEventListener('input', () => {
-  storm.depth = depthField.value;
-  fitDepthField();
-  renderSoon();
-});
-selectOnEntry(depthField);
-depthField.addEventListener('keydown', (event) => {
-  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-  const read = readDepth(storm.depth);
-  if (!read.ok) return;
-  event.preventDefault();
-  const step = (event.key === 'ArrowUp' ? 1 : -1) * (event.shiftKey ? 10 : 1);
-  setDepth(Number(Math.min(Math.max(read.mm + step, 0.1), WORLD_RECORD_MM).toFixed(2)));
+const depthField = createNumberField(depthInput, {
+  text: storm.depth,
+  read: (text) => {
+    const read = readDepth(text);
+    return read.ok ? read.mm : null;
+  },
+  step: () => 1,
+  min: 0.1,
+  max: WORLD_RECORD_MM,
+  onChange: (text) => {
+    storm.depth = text;
+    renderSoon();
+  },
 });
 
 minutesField.replaceChildren(...OFFERED_DURATIONS.map((minutes) => h('option', { value: minutes }, durationName(minutes))));
@@ -257,87 +212,21 @@ minutesField.addEventListener('change', () => {
   render();
 });
 
-const search = createPlaceSearch(stations);
-let townsLoading: Promise<void> | null = null;
-const loadTowns = (): Promise<void> => {
-  townsLoading ??= import('../data/towns.json').then((towns) => search.addTowns(parseTowns(towns.default)), () => {
-    // Stations still work without towns; try again the next time the field is used.
-    townsLoading = null;
-  });
-  return townsLoading;
-};
-
-/** Beyond this the closest gauge says little about the place. */
-const FAR_KM = 50;
-const closestNote = (place: string, { km }: Nearest): string => (km > FAR_KM
-  ? `The closest station to ${place} is ${kilometres(km)} away. Storms can be very different that far apart.`
-  : `The closest station to ${place}, ${kilometres(km)} away.`);
-
-const suggest = (text: string): Suggestion[] => search.find(text).map((match) => {
-  if (match.kind === 'station') {
-    const { station } = match;
-    return {
-      title: station.name, detail: `${PROVINCES[station.province]}, ${recordLength(station)} years of data`, pick: () => setStation(station),
-    };
-  }
-  const { town, nearest } = match;
-  return {
-    title: town.name,
-    detail: `${PROVINCES[town.province]}, ${kilometres(nearest.km)} from ${nearest.station.name}`,
-    pick: () => setStation(nearest.station, closestNote(labelOf(town), nearest)),
-  };
-});
-const picker = createCombobox({
-  input: stationField,
-  list: byId('station-list'),
-  suggest,
-  onOpen: loadTowns,
-  onType: () => {
-    placeRequests += 1;
-    placeNote.textContent = '';
+const place = createPlacePicker({
+  stations,
+  start: stationOf(storm),
+  onPick: (station) => {
+    storm.station = station.id;
+    render();
   },
 });
-picker.show(labelOf(stationOf(storm)));
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
-  if (matchMedia('(pointer: coarse)').matches) depthField.blur();
+  if (matchMedia('(pointer: coarse)').matches) depthInput.blur();
 });
 
-// ---------------------------------------------------------------- location and link
-const locate = byId<HTMLButtonElement>('locate');
-locate.hidden = !('geolocation' in navigator);
-locate.addEventListener('click', () => {
-  placeNote.textContent = 'Finding the closest station…';
-  placeRequests += 1;
-  const request = placeRequests;
-  navigator.geolocation.getCurrentPosition(({ coords }) => {
-    if (request !== placeRequests) return;
-    const nearest = nearestStation(stations, { lat: coords.latitude, lon: coords.longitude });
-    if (nearest) setStation(nearest.station, closestNote('you', nearest));
-  }, ({ code, PERMISSION_DENIED }) => {
-    if (request !== placeRequests) return;
-    placeNote.textContent = code === PERMISSION_DENIED
-      ? 'Your browser is keeping your location private. Type a town or station instead.'
-      : 'Your location isn’t available right now. Type a town or station instead.';
-  }, { timeout: 12_000, maximumAge: 600_000 });
-});
-
-const copy = byId<HTMLButtonElement>('copy');
-let copied = 0;
-copy.addEventListener('click', () => {
-  const address = new URL(writeStorm(storm) ?? '', location.href.split(/[?#]/)[0]).href;
-  const show = (text: string): void => {
-    copy.textContent = text;
-    window.clearTimeout(copied);
-    copied = window.setTimeout(() => {
-      copy.textContent = 'Copy link to this storm';
-    }, 2500);
-  };
-  const failed = (): void => show('Copying is blocked. Use the address bar.');
-  if (navigator.clipboard) navigator.clipboard.writeText(address).then(() => show('Link copied'), failed);
-  else failed();
-});
+createCopyButton(byId<HTMLButtonElement>('copy'), () => writeStorm(storm));
 
 render();
 
@@ -345,7 +234,7 @@ render();
 void import('../data/canada.json').then(({ default: canada }) => {
   map = createMap({
     frame: byId('map'), legend: byId('legend'), summary: byId('map-summary'), area: byId<HTMLSelectElement>('area'), table: byId('map-table'),
-  }, stations, canada, (station) => setStation(station));
+  }, stations, canada, (station) => place.pick(station));
   document.body.classList.add('has-map');
   new IntersectionObserver((entries) => {
     mapInView = entries.some((entry) => entry.isIntersecting);

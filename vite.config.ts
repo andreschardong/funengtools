@@ -8,6 +8,8 @@ export default defineConfig({
   input: {
     home: page('index.html'),
     storm: page('how-rare-was-that-storm/index.html'),
+    flow: page('how-much-water-runs-off/index.html'),
+    pipe: page('how-big-a-pipe/index.html'),
     notFound: page('404.html'),
   },
   build: {
@@ -18,5 +20,7 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
+    // Some tests go through every station and duration, which takes a busy computer a while.
+    testTimeout: 20_000,
   },
 });

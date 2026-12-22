@@ -25,18 +25,21 @@ async function picture(path, file, css) {
   await page.screenshot({ path: join(output, file) });
   await page.close();
 }
-await picture('/how-rare-was-that-storm/', 'og-storm.png', `
+// A tool shows its question, its drawing and its answer. The drawing may run off the bottom.
+const question = (h1, sentence) => `
   .wrap { width: 1064px; }
-  .place, .facts, .across, .reading, .foot { display: none !important; }
+  .place, .facts, .band, .reading, .foot { display: none !important; }
   .ask { height: 546px; }
-  .ask h1 { font-size: 88px !important; }
-  .sentence { font-size: 36px; margin-top: 34px; }
+  .ask h1 { font-size: ${h1}px !important; }
+  .sentence { font-size: ${sentence}px !important; margin-top: 30px; }
   .verdict { position: absolute; left: 68px; bottom: 50px; }
   .verdict h2 { font-size: 46px; max-width: none; }
-  .answer { padding: 0; }
-  .gauge { margin-top: -594px !important; }
-  .gauge-flag, .gauge-water { transition: none !important; }
-`);
+  .plate { margin-top: -48px !important; }
+  .drawing * { transition: none !important; }
+`;
+await picture('/how-rare-was-that-storm/', 'og-storm.png', question(88, 36));
+await picture('/how-much-water-runs-off/', 'og-flow.png', question(80, 28));
+await picture('/how-big-a-pipe/', 'og-pipe.png', question(84, 31));
 await picture('/', 'og-home.png', `
   .home { padding-top: 58px; gap: 44px; }
   .intro h1 { font-size: 158px; }

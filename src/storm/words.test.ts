@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import {
+  durationAdjective, durationName, kilometres, millimetres, percent,
+} from '../shared/words';
 import { shownYears } from './rarity';
 import {
-  durationAdjective, durationName, headline, kilometres, mapSummary, millimetres, oneYear, overMortgage, percent, rangeSentence,
-  rankIn, rankSentence, readDepth, shortAnswer, typedDepth,
+  headline, mapSummary, oneYear, overMortgage, rangeSentence, rankIn, rankSentence, readDepth, shortAnswer, typedDepth,
 } from './words';
 
 /** Non-breaking spaces read as plain ones here. */

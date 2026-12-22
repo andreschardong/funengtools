@@ -1,6 +1,7 @@
 // The station field: type part of a name, choose from the list. An ARIA combobox with a list that selects its first
 // suggestion by itself, so Enter, Tab or simply moving on takes the highlighted place, and Escape drops it.
-import { h, selectOnEntry } from '../dom';
+import { h } from './dom';
+import { selectOnEntry } from './fields';
 
 export interface Suggestion {
   title: string;

@@ -33,34 +33,12 @@ export const unbroken = (text: string): Child[] => text
   .split(/(\S+-[^\s.,:]+)/)
   .map((part, i) => (i % 2 === 1 ? h('span', { class: 'nowrap' }, part) : part));
 
-/** Selects the whole field when it is entered, so that typing replaces what it says. */
-export function selectOnEntry(input: HTMLInputElement): void {
-  let entering = false;
-  let returning = false;
-  input.addEventListener('pointerdown', () => {
-    entering = document.activeElement !== input;
-  });
-  // Behind another window the field is still the active one, and coming back must not select half-typed text.
-  input.addEventListener('blur', () => {
-    returning = document.activeElement === input;
-  });
-  input.addEventListener('focus', () => {
-    if (!returning) input.select();
-    returning = false;
-  });
-  // Safari would now drop the selection and put the cursor where the press was. A part chosen by dragging stays.
-  input.addEventListener('mouseup', (event) => {
-    if (entering && input.selectionStart === 0 && input.selectionEnd === input.value.length) event.preventDefault();
-  });
-  // Phones place the cursor in their own time, so look once more after the tap, unless typing has begun.
-  input.addEventListener('click', () => {
-    if (!entering) return;
-    entering = false;
-    const before = input.value;
-    setTimeout(() => {
-      if (document.activeElement === input && input.value === before && input.selectionStart === input.selectionEnd) input.select();
-    });
-  });
+/** Replaces what an element says. */
+export function say(element: Element, ...parts: Child[]): void {
+  element.replaceChildren(...parts
+    .flatMap((part) => (typeof part === 'string' ? unbroken(part) : [part]))
+    .filter((part) => part !== null && part !== undefined && part !== false)
+    .map((part) => (part instanceof Node ? part : String(part))));
 }
 
 export function byId<T extends Element = HTMLElement>(id: string): T {

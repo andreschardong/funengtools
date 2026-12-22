@@ -40,6 +40,7 @@
   </script>
   <link rel="preload" href="/node_modules/@fontsource-variable/national-park/files/national-park-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/src/styles/base.css">
+  <link rel="stylesheet" href="/src/styles/tool.css">
   <link rel="stylesheet" href="/src/styles/storm.css">
   <script type="module" src="/src/storm/main.ts"></script>
 </head>
@@ -54,7 +55,7 @@
         <h1>How rare was that storm?</h1>
         <noscript><p class="noscript">This tool works out its answers in your browser, so it needs JavaScript turned on.</p></noscript>
         <form id="storm" class="sentence" autocomplete="off">
-          <span class="phrase">It rained <input id="depth" class="blank" type="text" inputmode="decimal" enterkeyhint="done" value="60" aria-label="Rain in millimetres" aria-describedby="verdict"> mm</span>
+          <span class="phrase">It rained <input id="depth" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="60" aria-label="Rain in millimetres" aria-describedby="verdict"> mm</span>
           <span class="phrase">in <span class="select"><select id="minutes" class="blank" aria-label="Duration"><option>2 hours</option></select></span></span>
           <span class="phrase phrase-place">at <span class="combo"><input id="station" class="blank" type="text" role="combobox" aria-expanded="false" aria-controls="station-list" aria-autocomplete="list" aria-describedby="place-note" aria-label="Station or town" enterkeyhint="search" spellcheck="false" autocapitalize="words" value="Toronto City, ON"><ul id="station-list" class="options" role="listbox" aria-label="Stations and towns" hidden></ul></span></span>
         </form>
@@ -67,7 +68,7 @@
         <h2 id="verdict" tabindex="-1"></h2>
         <p id="missing" hidden></p>
       </section>
-      <div id="gauge" class="gauge"></div>
+      <div id="gauge" class="plate gauge"></div>
       <section id="facts" class="facts" aria-label="What that means" hidden>
         <p><strong>In any one year,</strong> <span id="fact-one-year"></span></p>
         <p><strong>Over a 25-year mortgage,</strong> <span id="fact-mortgage"></span></p>
@@ -78,7 +79,7 @@
       <p id="announcement" class="visually-hidden" role="status"></p>
     </div>
 
-    <section class="across" aria-labelledby="across-title">
+    <section class="band across" aria-labelledby="across-title">
       <div class="wrap">
         <div class="across-head">
           <h2 id="across-title">The same storm across Canada</h2>
@@ -101,7 +102,7 @@
     <div class="wrap reading">
       <section id="how" aria-labelledby="how-title" hidden>
         <h2 id="how-title">How it’s worked out</h2>
-        <div id="how-body"></div>
+        <div id="how-body" class="working"></div>
       </section>
 
       <section aria-labelledby="limits-title">

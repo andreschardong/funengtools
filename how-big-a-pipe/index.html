@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How big a pipe does it need? Manning pipe size calculator</title>
+  <meta name="description" content="Find the smallest storm pipe that carries a flow, with Manning’s formula and the metric sizes sold in Canada. See how full it runs and how fast. Free, no login.">
+  <link rel="canonical" href="https://funengtools.com/how-big-a-pipe/">
+  <meta name="theme-color" content="#ffcf2e" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c2b35" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Fun Eng Tools">
+  <meta property="og:title" content="How big a pipe does it need?">
+  <meta property="og:description" content="Type a flow and a slope. Get the smallest storm pipe that carries it, and see how full it runs.">
+  <meta property="og:url" content="https://funengtools.com/how-big-a-pipe/">
+  <meta property="og:image" content="https://funengtools.com/og-pipe.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A pipe cut across, three quarters full of water, with a rubber duck floating in it, next to the words: How big a pipe does it need?">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "How big a pipe does it need?",
+    "url": "https://funengtools.com/how-big-a-pipe/",
+    "description": "Finds the smallest round storm pipe that carries a flow on a slope, with Manning’s formula and the metric sizes sold in Canada.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript",
+    "isAccessibleForFree": true,
+    "inLanguage": "en-CA",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CAD" },
+    "isPartOf": { "@type": "WebSite", "name": "Fun Eng Tools", "url": "https://funengtools.com/" }
+  }
+  </script>
+  <link rel="preload" href="/node_modules/@fontsource-variable/national-park/files/national-park-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/src/styles/base.css">
+  <link rel="stylesheet" href="/src/styles/tool.css">
+  <link rel="stylesheet" href="/src/styles/pipe.css">
+  <script type="module" src="/src/pipe/main.ts"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the tool</a>
+  <header class="bar board">
+    <div class="wrap"><a class="brand" href="/">Fun Eng Tools</a></div>
+  </header>
+  <main id="main">
+    <section class="ask board">
+      <div class="wrap">
+        <h1>How big a pipe does it need?</h1>
+        <noscript><p class="noscript">This tool works out its answers in your browser, so it needs JavaScript turned on.</p></noscript>
+        <form id="question" class="sentence is-long" autocomplete="off">
+          <span class="phrase"><input id="flow" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="254" aria-label="Flow" aria-describedby="verdict"> <span class="select"><select id="unit" class="blank" aria-label="Unit of flow"><option>L/s</option></select></span> of water</span>
+          <span class="phrase">through <span class="select"><select id="material" class="blank" aria-label="Pipe material"><option>concrete or plastic</option></select></span> <span class="piece">pipe, n <input id="roughness" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="0.013" aria-label="Roughness, Manning’s n" aria-describedby="verdict"></span></span>
+          <span class="phrase">on a <span class="piece"><input id="slope" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="1" aria-label="Slope in percent" aria-describedby="verdict"> % slope.</span></span>
+        </form>
+        <p class="place"><a class="text-button" href="/how-much-water-runs-off/">Work out the flow</a> <a class="text-button" href="#from-drop">Work out the slope</a></p>
+      </div>
+    </section>
+
+    <div class="wrap answer">
+      <section class="verdict" aria-labelledby="verdict">
+        <h2 id="verdict" tabindex="-1"></h2>
+        <p id="more" hidden></p>
+      </section>
+      <div id="pipe" class="plate"></div>
+      <section id="facts" class="facts" aria-label="What that means" hidden>
+        <p><strong id="fact-full-title">How full?</strong> <span id="fact-full"></span></p>
+        <p><strong>How fast?</strong> <span id="fact-speed"></span> <span id="fact-limit"></span></p>
+        <p><strong>Room to spare?</strong> <span id="fact-room"></span></p>
+        <p><strong id="fact-other-title">One size smaller?</strong> <span id="fact-other"></span></p>
+        <p id="fact-street" hidden><strong>Under a street?</strong> Ontario asks for at least 250&nbsp;mm, and cities such as Mississauga for 300&nbsp;mm, whatever the flow.</p>
+        <p class="actions"><button id="copy" class="button" type="button">Copy link to this pipe</button></p>
+      </section>
+      <p id="announcement" class="visually-hidden" role="status"></p>
+    </div>
+
+    <section id="others" class="band" aria-labelledby="others-title">
+      <div class="wrap">
+        <h2 id="others-title">The same water in other sizes</h2>
+        <p class="lead">Drawn to scale. Pick one to try it.</p>
+        <ul id="sizes" class="sizes"></ul>
+      </div>
+    </section>
+
+    <section id="from-drop" class="band" aria-labelledby="from-drop-title">
+      <div class="wrap">
+        <h2 id="from-drop-title">Work out the slope</h2>
+        <form id="slope-form" class="small-sentence" autocomplete="off">The pipe drops <span class="nowrap"><input id="drop" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="0.5" aria-label="Drop in metres" aria-describedby="slope-answer"> m</span> over <span class="nowrap"><input id="length" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="80" aria-label="Length in metres" aria-describedby="slope-answer"> m.</span></form>
+        <p id="slope-answer" class="small-answer"></p>
+        <p><button id="slope-use" class="button is-quiet" type="button" hidden></button></p>
+        <p id="slope-clean" class="slope-clean" hidden></p>
+      </div>
+    </section>
+
+    <div class="wrap reading">
+      <section id="how" aria-labelledby="how-title" hidden>
+        <h2 id="how-title">How it’s worked out</h2>
+        <div id="how-body" class="working"></div>
+      </section>
+
+      <section aria-labelledby="limits-title">
+        <h2 id="limits-title">What it can’t tell you</h2>
+        <ul class="limits">
+          <li><strong>How a culvert behaves.</strong> Under a road, the pipe’s entrance often holds back more water than the pipe itself. A culvert needs a program that checks both, such as HY-8.</li>
+          <li><strong>What the rest of the system does.</strong> The formula is for a long, straight pipe with a free outlet. Bends, maintenance holes and a high river downstream all push the water higher.</li>
+          <li><strong>Whether the pipe is strong enough.</strong> That depends on the soil, the depth, the traffic and how the pipe is laid.</li>
+          <li><strong>The exact inside diameter.</strong> The page uses the size a pipe is sold as. Real ones differ by a few millimetres, so check the maker’s table.</li>
+          <li><strong>Whether a design is safe.</strong> Cities set their own sizes, slopes and speeds. This is for learning and quick checks. A design needs those rules and an engineer’s judgment.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="sources-title">
+        <h2 id="sources-title">Where the numbers come from</h2>
+        <p>The roughness of new pipe, the smallest size and the speeds are from Ontario’s <a href="https://www.cityofkingston.ca/media/apfaaoks/clieca_designcriteriaforecas.pdf">Design Criteria for Sanitary Sewers, Storm Sewers and Forcemains</a>, version 2.0 (May 2023). The 300&nbsp;mm is from <a href="https://www.mississauga.ca/wp-content/uploads/2020/08/25164600/Section-8-Storm-Drainage-Design-Requirements-2025.pdf">Mississauga’s rules</a> of 2025.</p>
+        <p>The sizes are the ones made in Canada: <a href="https://www.rinkerpipe.com/wp-content/uploads/CircularPipePage.pdf">concrete</a> from 300&nbsp;mm, with the usual smaller plastic pipes added, and <a href="https://soleno.com/wp-content/uploads/2022/06/data_sheet_steel_pipe.pdf">corrugated steel</a>. For steel pipe with spiral corrugations, makers give lower values of n, from 0.013 at 300&nbsp;mm to 0.025 at 2000&nbsp;mm. Type yours if you know it.</p>
+        <p>Manning’s formula is the usual one for sewers, and the tool gives the same answers as the worked examples in the <a href="https://transportation.ky.gov/Highway-Design/Drainage%20Manual/HEC-22(2024-02).pdf">Urban Drainage Design Manual</a> (HEC-22, 2024) of the U.S. Federal Highway Administration.</p>
+      </section>
+    </div>
+  </main>
+  <footer class="foot">
+    <div class="wrap"><p><a href="/">All tools</a></p><p>Made by <a href="https://andreschardong.com/">Andre Schardong</a></p></div>
+  </footer>
+</body>
+</html>

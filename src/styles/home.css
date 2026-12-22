@@ -17,20 +17,8 @@
 .tool p { margin-top: 10px; }
 .tool svg { display: block; width: 100%; height: auto; }
 
-/* The gauge's enamel plate. */
-.plate { padding: 34px 26px 26px; border: 3px solid var(--ink); border-radius: 18px; display: grid; gap: 18px; }
-.plate::before, .plate::after {
-  content: '';
-  position: absolute;
-  top: 12px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: linear-gradient(45deg, var(--ink) 43%, var(--paper) 43% 57%, var(--ink) 57%);
-}
-.plate::before { left: 13px; }
-.plate::after { right: 13px; }
-.plate svg { width: min(190px, 52vw); margin-inline: auto; }
+.tool.plate { padding: 34px 24px 26px; display: grid; gap: 18px; }
+.plate svg { width: min(176px, 48vw); margin-inline: auto; }
 
 /* The chart's sheet, held by a clip. */
 .sheet { padding: 46px 28px 28px; display: grid; gap: 18px; margin-top: 16px; }
@@ -50,9 +38,17 @@
 .glass { fill: var(--glass); }
 .water { fill: var(--water); transition: transform 700ms cubic-bezier(0.22, 0.8, 0.3, 1); }
 .water-top { fill: var(--water-top); }
-.tool:hover .water { transform: translateY(-42px); }
+.tool:hover .water { transform: translateY(-26px); }
 .line { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .ink { fill: var(--ink); }
+.bar { fill: none; stroke: var(--ink); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.notch { stroke: var(--paper); stroke-width: 3; stroke-linecap: round; }
+.wall { fill: none; stroke: var(--concrete); stroke-width: 9; }
+.front { fill-opacity: 0.55; }
+.duck > * { fill: #ffcf2e; stroke: #13212b; stroke-width: 3; stroke-linejoin: round; }
+.duck .neck { stroke: none; }
+.duck .beak { fill: #e8701a; }
+.duck .eye { fill: #13212b; stroke: none; }
 .tick { fill: none; stroke: var(--muted); stroke-width: 1.6; }
 .grid { fill: none; stroke: var(--line); stroke-width: 1.2; }
 .curve { fill: none; stroke: var(--rarity); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
@@ -74,8 +70,10 @@
   .board { --clip: #a9bac3; }
 }
 
-@media (min-width: 760px) {
-  .tools { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; }
-  .plate { grid-template-columns: 1fr; }
-  .sheet { margin-top: 44px; }
+@media (min-width: 640px) {
+  .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px 36px; }
+}
+@media (min-width: 1000px) {
+  .tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sheet { grid-column: 1 / -1; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; gap: 48px; padding: 52px 44px 40px; }
 }

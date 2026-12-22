@@ -1,0 +1,71 @@
+#flow { width: calc(3.9 * var(--zero)); }
+#roughness { width: calc(5.9 * var(--zero)); }
+
+/* ---------------------------------------------------------------- the pipe */
+#pipe { --drawing: 348 / 436; }
+.pipe text { text-anchor: middle; pointer-events: none; }
+.pipe .pipe-reading { font-size: 21px; font-weight: 750; }
+.pipe .pipe-caption { fill: var(--muted); }
+.pipe-air { fill: var(--glass); cursor: pointer; }
+.pipe-thick { fill: none; stroke: var(--concrete); }
+.pipe-line { fill: none; stroke: var(--ink); stroke-width: 2.5; }
+.pipe-fold { fill: none; stroke: var(--ink); stroke-width: 1; }
+.pipe-paving { fill: none; stroke: var(--ink); stroke-width: 9; }
+.pipe-water { fill: var(--water); cursor: pointer; }
+.pipe-front { fill: var(--water); cursor: pointer; }
+.pipe-front rect { fill-opacity: 0.55; }
+.pipe-front path { fill: var(--water-top); }
+.pipe-water, .pipe-front, .pipe-handle, .duck { transition: transform 700ms cubic-bezier(0.22, 0.8, 0.3, 1); }
+.is-dragging :is(.pipe-water, .pipe-front, .pipe-handle, .duck) { transition: none; }
+
+.duck { pointer-events: none; }
+.duck-body, .duck-neck { fill: #ffcf2e; }
+.duck-body { stroke: #13212b; stroke-width: 3; }
+.duck-beak { fill: #e8701a; stroke: #13212b; stroke-width: 2.5; stroke-linejoin: round; }
+.duck-eye { fill: #13212b; }
+.duck-wing { fill: none; stroke: #13212b; stroke-width: 3; stroke-linecap: round; }
+
+.pipe-handle { cursor: ns-resize; touch-action: none; }
+.pipe-grab { fill: transparent; }
+.pipe-tag { fill: var(--ink); }
+.pipe-needed { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-dasharray: 7 7; visibility: hidden; }
+.pipe-needed.is-shown { visibility: visible; }
+.pipe-across path { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.pipe-across text { font-weight: 700; }
+.pipe.is-empty :is(.pipe-water, .pipe-front, .duck, .pipe-handle) { visibility: hidden; }
+
+/* ---------------------------------------------------------------- other sizes */
+.sizes { --largest: min(84px, 20vw); list-style: none; margin-top: 28px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); align-items: end; gap: 14px 4px; }
+/* Room for the sizes before the script has drawn them. */
+.sizes:empty { min-height: calc(var(--largest) + 79px); }
+.sizes li { display: grid; justify-items: center; }
+.size {
+  display: grid;
+  justify-items: center;
+  min-width: 100%;
+  padding: 10px 0 8px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: none;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+.size svg { display: block; height: auto; margin-bottom: 8px; }
+.size:hover { background: var(--glass); }
+.size[aria-pressed='true'] { border-color: var(--ink); }
+.size-air { fill: var(--glass); }
+.size-water { fill: var(--water); }
+.size-wall { fill: none; stroke: var(--ink); stroke-width: 0.09; }
+.size.is-over { color: var(--muted); }
+.size.is-over :is(.size-water, .size-wall) { opacity: 0.45; }
+
+.slope-clean { margin-top: 20px; max-width: 34em; color: var(--muted); }
+
+@media (min-width: 740px) {
+  .sizes { --largest: 9.5vw; grid-template-columns: repeat(7, auto); justify-content: space-between; }
+  .size { padding-inline: 6px; font-size: inherit; }
+}
+@media (min-width: 1000px) {
+  .sizes { --largest: 124px; }
+  .size { padding-inline: 12px; }
+}

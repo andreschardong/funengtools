@@ -1,6 +1,6 @@
 // The stations and towns that ship with the tool, and the distances between them.
 import type { Fit } from './gumbel';
-import { DURATIONS } from './rarity';
+import { DURATIONS } from './idf';
 
 export interface Place {
   name: string;

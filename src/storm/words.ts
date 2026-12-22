@@ -1,58 +1,16 @@
 // Every sentence that depends on the numbers. Kept apart from the page so the wording can be tested on its own.
-import { LONGEST_PERIOD, SHORTEST_PERIOD } from './gumbel';
+import { LONGEST_PERIOD, SHORTEST_PERIOD } from '../shared/gumbel';
+import { numeral, readNumber } from '../shared/numbers';
+import {
+  NB, durationAdjective, durationName, millimetres, percent,
+} from '../shared/words';
 import {
   chanceWithin, isFrequent, shownYears, spokenYears,
 } from './rarity';
 import type { Period } from './rarity';
 
-export const PROVINCES: Readonly<Record<string, string>> = {
-  AB: 'Alberta',
-  BC: 'British Columbia',
-  MB: 'Manitoba',
-  NB: 'New Brunswick',
-  NL: 'Newfoundland and Labrador',
-  NS: 'Nova Scotia',
-  NT: 'Northwest Territories',
-  NU: 'Nunavut',
-  ON: 'Ontario',
-  PE: 'Prince Edward Island',
-  QC: 'Quebec',
-  SK: 'Saskatchewan',
-  YT: 'Yukon',
-};
-
-/** A space that does not break across lines, between a number and its unit. */
-const NB = '\u00a0';
-
-/** Making a number format takes far longer than using it, and dragging the gauge writes dozens of numbers a frame. */
-const formats = new Map<number, Intl.NumberFormat>();
-
-/** A number with at most `digits` decimals: "61.3", "1,825". */
-export function numeral(value: number, digits = 1): string {
-  let format = formats.get(digits);
-  if (!format) {
-    format = new Intl.NumberFormat('en-CA', { maximumFractionDigits: digits });
-    formats.set(digits, format);
-  }
-  return format.format(value);
-}
-
-/** "61.3 mm" */
-export const millimetres = (value: number, digits = 1): string => `${numeral(value, digits)}${NB}mm`;
-
 /** The reader's own depth, with every digit the page calculates with: "60.25 mm" */
 export const typedDepth = (mm: number): string => millimetres(mm, 2);
-
-const inHours = (minutes: number): string => String(Math.round((minutes / 60) * 100) / 100);
-
-/** "15 minutes", "1 hour", "1.5 hours" */
-export function durationName(minutes: number): string {
-  if (minutes < 60) return `${minutes}${NB}minutes`;
-  return minutes === 60 ? `1${NB}hour` : `${inHours(minutes)}${NB}hours`;
-}
-
-/** "15-minute", "1-hour", "1.5-hour" */
-export const durationAdjective = (minutes: number): string => (minutes < 60 ? `${minutes}-minute` : `${inHours(minutes)}-hour`);
 
 /** The one or two whole numbers of years around a frequent storm: "3", "2 to 3" */
 function aroundYears(years: number): string {
@@ -73,13 +31,6 @@ export function shortAnswer(period: Period): string {
   if (period === 'under') return `Under ${SHORTEST_PERIOD} years`;
   if (period === 'over') return `Over ${LONGEST_PERIOD} years`;
   return `About 1 in ${isFrequent(period) ? aroundYears(period) : shownYears(period)} years`;
-}
-
-/** A share from 0 to 1 as a percentage, with a decimal only below 10 %. */
-export function percent(share: number): string {
-  const value = share * 100;
-  if (value > 99) return 'over 99%';
-  return `${numeral(value, value < 9.95 ? 1 : 0)}%`;
 }
 
 /** What the answer means in one year. */
@@ -152,25 +103,17 @@ export function mapSummary(depth: number, minutes: number, counts: readonly numb
     + ` with ${durationAdjective(minutes)} data, and a 100-year storm or rarer at ${some(counts[counts.length - 1])}.`;
 }
 
-/** A distance as people say it: "3 km", "120 km" */
-export const kilometres = (km: number): string => `${km < 1 ? 'less than 1' : numeral(km, 0)}${NB}km`;
-
 export type Depth = { ok: true; mm: number } | { ok: false; problem: string };
 
 /** The most rain ever measured in 24 hours, anywhere (Réunion, January 1966, World Meteorological Organization). */
 export const WORLD_RECORD_MM = 1825;
 
-/** "1,000" and "1 000" are a thousand, but "60,5" is sixty and a half and "0,125" an eighth. */
-const THOUSANDS = /^[1-9]\d{0,2}([,\s]\d{3})+(\.\d*)?$/;
-
 /** Reads what was typed as a depth, the English or the French way. A trailing "mm" is fine. */
 export function readDepth(text: string): Depth {
-  const typed = text.trim().replace(/\s*mm\.?$/i, '');
-  const cleaned = THOUSANDS.test(typed) ? typed.replace(/[,\s]/g, '') : typed.replace(',', '.');
-  if (cleaned === '') return { ok: false, problem: 'Type how much it rained, in millimetres.' };
-  if (!/^(\d+(\.\d*)?|\.\d+)$/.test(cleaned)) return { ok: false, problem: 'That isn’t a number of millimetres. Try something like 60.' };
+  const typed = readNumber(text, /\s*mm\.?$/i);
+  if (!typed.ok) return { ok: false, problem: typed.empty ? 'Type how much it rained, in millimetres.' : 'That isn’t a number of millimetres. Try something like 60.' };
   // Rain gauges read to 0.1 or 0.2 mm, so a hundredth is fine enough, and it is what the page can show.
-  const mm = Math.round(Number(cleaned) * 100) / 100;
+  const mm = Math.round(typed.value * 100) / 100;
   if (mm <= 0) return { ok: false, problem: 'Type a number of millimetres above 0.' };
   if (mm > WORLD_RECORD_MM) {
     return { ok: false, problem: `No place on Earth has measured that much rain in 24 hours. The record is ${millimetres(WORLD_RECORD_MM)}.` };

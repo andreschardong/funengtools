@@ -49,6 +49,7 @@
   --water: #0a93d1;
   --water-top: #5dbfe9;
   --glass: #eef4f6;
+  --concrete: #cbd4d8;
   --land: #e4eaec;
   --land-line: #fff;
   --rarity-0: #7f929b;
@@ -58,6 +59,8 @@
   --rarity-4: #7a1045;
   --rarity-5: #420424;
   --peg-gap: 28px;
+  /* The width of a zero in the bold National Park of the blanks: what 1ch is there, once the font has loaded. */
+  --zero: 0.667em;
   --focus: #00629b;
 }
 
@@ -80,6 +83,7 @@
     --water: #1c9fd9;
     --water-top: #7bd0f3;
     --glass: #1a2831;
+    --concrete: #4b5d68;
     --land: #22323c;
     --land-line: #101b23;
     --rarity-0: #768b96;
@@ -162,6 +166,20 @@ button { touch-action: manipulation; }
   color: var(--board-text);
 }
 
+/* An enamel plate, screwed to the board like an old garden thermometer. */
+.plate { position: relative; border: 3px solid var(--ink); border-radius: 18px; background: var(--paper); }
+.plate::before, .plate::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: linear-gradient(45deg, var(--ink) 43%, var(--paper) 43% 57%, var(--ink) 57%);
+}
+.plate::before { left: 13px; }
+.plate::after { right: 13px; }
+
 .bar { height: calc(3 * var(--peg-gap)); display: grid; align-items: center; }
 
 .brand {
@@ -194,6 +212,10 @@ button { touch-action: manipulation; }
   font-weight: 650;
 }
 .button:active { transform: translateY(1px); }
+a.button { display: inline-grid; align-items: center; text-decoration: none; }
+.button.is-quiet { border: 2px solid var(--ink); background: none; color: var(--ink); }
+.button:disabled { border-color: var(--line); color: var(--muted); cursor: default; }
+.button:disabled:active { transform: none; }
 
 .text-button {
   padding: 4px 0;

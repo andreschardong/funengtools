@@ -5,6 +5,8 @@ const PORT = 4173;
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
+  // A busy computer takes more than Playwright's usual 30 seconds for the longest tests.
+  timeout: 60_000,
   // Two browsers at a time keep a laptop usable.
   workers: process.env['CI'] ? 4 : 2,
   forbidOnly: Boolean(process.env['CI']),

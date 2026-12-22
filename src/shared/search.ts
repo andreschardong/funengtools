@@ -1,9 +1,9 @@
 // Finding a station or a town by typing part of its name.
-import { PROVINCES } from './words';
 import {
   labelOf, nearestStation, recordLength,
 } from './stations';
 import type { Nearest, Place, Station } from './stations';
+import { PROVINCES } from './words';
 
 /** Lower case, no accents, no apostrophes, single spaces: "St. John's" -> "st johns" */
 export const fold = (text: string): string => text

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How much water runs off? Rational method calculator for Canada</title>
+  <meta name="description" content="Peak flow off a site by the rational method, Q = 2.78 CiA, with the rain of 751 rain gauges across Canada built in. Shows every step. Free, no login.">
+  <link rel="canonical" href="https://funengtools.com/how-much-water-runs-off/">
+  <meta name="theme-color" content="#ffcf2e" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c2b35" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Fun Eng Tools">
+  <meta property="og:title" content="How much water runs off?">
+  <meta property="og:description" content="Type a site and pick a storm. Get its peak flow, with the rain of 751 rain gauges across Canada built in.">
+  <meta property="og:url" content="https://funengtools.com/how-much-water-runs-off/">
+  <meta property="og:image" content="https://funengtools.com/og-flow.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A rack of seven test tubes, fuller for rarer storms, next to the words: How much water runs off?">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "How much water runs off?",
+    "url": "https://funengtools.com/how-much-water-runs-off/",
+    "description": "Finds the peak flow off a site by the rational method, with the rainfall data of Environment and Climate Change Canada for 751 Canadian stations.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript",
+    "isAccessibleForFree": true,
+    "inLanguage": "en-CA",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CAD" },
+    "isPartOf": { "@type": "WebSite", "name": "Fun Eng Tools", "url": "https://funengtools.com/" }
+  }
+  </script>
+  <link rel="preload" href="/node_modules/@fontsource-variable/national-park/files/national-park-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/src/styles/base.css">
+  <link rel="stylesheet" href="/src/styles/tool.css">
+  <link rel="stylesheet" href="/src/styles/flow.css">
+  <script type="module" src="/src/flow/main.ts"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the tool</a>
+  <header class="bar board">
+    <div class="wrap"><a class="brand" href="/">Fun Eng Tools</a></div>
+  </header>
+  <main id="main">
+    <section class="ask board">
+      <div class="wrap">
+        <h1>How much water runs off?</h1>
+        <noscript><p class="noscript">This tool works out its answers in your browser, so it needs JavaScript turned on.</p></noscript>
+        <form id="site" class="sentence is-long" autocomplete="off">
+          <span id="patches" class="patches"><span class="phrase patch"><span class="piece"><input class="blank number" type="text" inputmode="decimal" value="2" aria-label="Area"><span class="select patch-unit"><select class="blank" aria-label="Unit of area"><option>ha</option></select></span> of</span><span class="select"><select class="blank" aria-label="Surface"><option>single-family homes</option></select></span><span class="piece">C <input class="blank number coefficient" type="text" inputmode="decimal" value="0.4" aria-label="Runoff coefficient"></span></span></span>
+          <span class="phrase phrase-place">at <span class="combo"><input id="station" class="blank" type="text" role="combobox" aria-expanded="false" aria-controls="station-list" aria-autocomplete="list" aria-describedby="place-note" aria-label="Station or town" enterkeyhint="search" spellcheck="false" autocapitalize="words" value="Toronto City, ON"><ul id="station-list" class="options" role="listbox" aria-label="Stations and towns" hidden></ul></span></span>
+          <span class="phrase">in a <span class="select"><select id="years" class="blank" aria-label="Storm"><option>10-year</option></select></span> storm.</span>
+          <span class="phrase">Its far corner drains in <span class="piece"><input id="minutes" class="blank number" type="text" inputmode="numeric" enterkeyhint="done" value="10" aria-label="Minutes for the far corner to drain" aria-describedby="verdict"> min.</span></span>
+        </form>
+        <p class="place"><button id="add" class="text-button" type="button" hidden>Add a surface</button> <button id="locate" class="text-button" type="button" hidden>Use my location</button> <a class="text-button" href="#time">Work out the minutes</a> <span id="place-note" role="status"></span></p>
+      </div>
+    </section>
+
+    <div class="wrap answer">
+      <section class="verdict" aria-labelledby="verdict">
+        <h2 id="verdict" tabindex="-1"></h2>
+        <p id="missing" hidden></p>
+      </section>
+      <div id="rack" class="plate"></div>
+      <section id="facts" class="facts" aria-label="What that means" hidden>
+        <p id="fact-big" hidden><strong>This site is too big for the method.</strong> The rational method is meant for sites under 80&nbsp;ha. Take the number as a rough guess, and use a model with a hydrograph instead.</p>
+        <p><strong>To picture it,</strong> <span id="fact-picture"></span></p>
+        <p><strong>The rain</strong> <span id="fact-rain"></span></p>
+        <p><strong>Of that rain,</strong> <span id="fact-share"></span> <span id="fact-raise" hidden></span> <button id="raise" class="text-button" type="button" hidden></button></p>
+        <p><strong>How sure is that?</strong> <span id="fact-range"></span></p>
+        <p class="actions"><a id="pipe" class="button" href="/how-big-a-pipe/">Find a pipe for it</a> <button id="copy" class="button is-quiet" type="button">Copy link to this site</button></p>
+      </section>
+      <p id="announcement" class="visually-hidden" role="status"></p>
+    </div>
+
+    <section id="time" class="band time" aria-labelledby="time-title">
+      <div class="wrap">
+        <div class="time-head">
+          <h2 id="time-title">How long does the far corner take?</h2>
+          <p class="lead">A site’s flow peaks when a storm lasts just long enough for water from the farthest point to reach the outlet. Engineers call that the time of concentration.</p>
+        </div>
+        <div>
+          <h3>Pick a typical time</h3>
+          <ul class="times">
+            <li><span>Paved, with catch basins close together</span> <span class="choices"><button class="choice" type="button" value="5">5 min</button> <button class="choice" type="button" value="10">10 min</button></span></li>
+            <li><span>Mostly hard, with some green and fairly flat</span> <span class="choices"><button class="choice" type="button" value="10">10 min</button> <button class="choice" type="button" value="15">15 min</button></span></li>
+            <li><span>Hard and green mixed, flat, with catch basins far apart</span> <span class="choices"><button class="choice" type="button" value="20">20 min</button> <button class="choice" type="button" value="30">30 min</button></span></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Or work it out</h3>
+          <form id="time-form" class="small-sentence" autocomplete="off">The water runs <span class="nowrap"><input id="metres" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="150" aria-label="Longest path in metres" aria-describedby="time-answer"> m</span> to the outlet, on a <span class="nowrap"><input id="slope" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="2" aria-label="Slope in percent" aria-describedby="time-answer"> %</span> slope.</form>
+          <p id="time-answer" class="small-answer"></p>
+          <p><button id="time-use" class="button is-quiet" type="button" hidden></button></p>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap reading">
+      <section id="how" aria-labelledby="how-title" hidden>
+        <h2 id="how-title">How it’s worked out</h2>
+        <div id="how-body" class="working"></div>
+      </section>
+
+      <section aria-labelledby="limits-title">
+        <h2 id="limits-title">What it can’t tell you</h2>
+        <ul class="limits">
+          <li><strong>What a big site does.</strong> The rational method treats the site as one patch under one even storm. That works for sites under 80&nbsp;ha.</li>
+          <li><strong>How much water to store.</strong> This is the highest flow, reached for a moment. A pond needs the volume of the whole storm.</li>
+          <li><strong>What rain does on frozen ground or snow.</strong> The coefficients are for ground that isn’t frozen. In a thaw, much more can run off.</li>
+          <li><strong>What comes next.</strong> These storms come from past records and assume the climate stays as it was. For future rainfall, use the <a href="https://www.idf-cc-uwo.ca/">IDF_CC Tool</a>.</li>
+          <li><strong>Whether a design is safe.</strong> Cities set their own coefficients, times and storms. This is for learning and quick checks. A design needs those rules and an engineer’s judgment.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="sources-title">
+        <h2 id="sources-title">Where the numbers come from</h2>
+        <p>The rain is in the <a href="https://climate.weather.gc.ca/prods_servs/engineering_e.html">Engineering Climate Datasets</a> of Environment and Climate Change Canada (ECCC), IDF release 3.40 of December 2025. It contains information licensed under the <a href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence – Canada</a>. This site is independent: ECCC doesn’t run or endorse it.</p>
+        <p>The runoff coefficients, the typical times and both formulas for the far corner are Ontario’s, from charts 1.07, 1.11, 1.12 and 4.01 of the <a href="https://tcp.mto.gov.on.ca/sites/default/files/2023-04/MTO%20Hydrotechnical%20Design%20Charts.pdf">MTO Hydrotechnical Design Charts</a> (January 2023). So is the extra for rare storms, which cities such as <a href="https://www.mississauga.ca/wp-content/uploads/2020/08/25164600/Section-8-Storm-Drainage-Design-Requirements-2025.pdf">Mississauga</a> use too. The advice to switch formulas at a coefficient of 0.4 is from the <a href="https://www.manula.com/manuals/smart-city-water/voswmm/6/en/topic/1-3-3-airport-method">VOSWMM manual</a>.</p>
+        <p>The 80&nbsp;ha limit is from the <a href="https://transportation.ky.gov/Highway-Design/Drainage%20Manual/HEC-22(2024-02).pdf">Urban Drainage Design Manual</a> (HEC-22, 2024) of the U.S. Federal Highway Administration. The tool gives the same answers as that manual’s worked examples. The manual doesn’t recommend the extra for rare storms, so the page lets you leave it out.</p>
+        <p>Towns come from <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p>
+      </section>
+    </div>
+  </main>
+  <footer class="foot">
+    <div class="wrap"><p><a href="/">All tools</a></p><p>Made by <a href="https://andreschardong.com/">Andre Schardong</a></p></div>
+  </footer>
+</body>
+</html>

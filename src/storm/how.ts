@@ -1,28 +1,27 @@
 // "How it's worked out": ECCC's method with this station's own numbers in it.
-import { h, unbroken } from '../dom';
-import type { Child } from '../dom';
+import { h, unbroken } from '../shared/dom';
+import type { Child } from '../shared/dom';
 import {
   LONGEST_PERIOD, SHORTEST_PERIOD, deviationOf, meanOf, toReduced,
-} from './gumbel';
-import type { Fit } from './gumbel';
+} from '../shared/gumbel';
+import type { Fit } from '../shared/gumbel';
 import {
   DURATIONS, PERIODS, curveFor,
-} from './rarity';
-import type { DepthCurve, Period } from './rarity';
-import type { Station } from './stations';
-import {
-  durationAdjective, durationName, numeral, typedDepth,
-} from './words';
+} from '../shared/idf';
+import type { DepthCurve } from '../shared/idf';
+import { numeral } from '../shared/numbers';
+import type { Station } from '../shared/stations';
+import { durationAdjective, durationName } from '../shared/words';
+import { formula, v } from '../shared/working';
+import type { Period } from './rarity';
+import { typedDepth } from './words';
 
 /** The explorer has every duration, chart and file for the station. */
 export const explorerLink = (station: Station): string => `https://eccc-idf-explorer.andreschardong.com/#/station/${encodeURIComponent(station.id)}`;
 
 const two = (value: number): string => value.toFixed(2);
 const mm = (value: number): string => `${two(value)}\u00a0mm`;
-const v = (name: string): HTMLElement => h('var', null, name);
 const paragraph = (text: string): HTMLElement => h('p', null, ...unbroken(text));
-/** A formula in pieces that each start with an operator, so that a narrow screen breaks the line there and nowhere else. */
-const formula = (...pieces: Child[][]): HTMLElement => h('p', { class: 'formula' }, ...pieces.flatMap((piece) => [h('span', { class: 'nowrap' }, ...piece), ' ']));
 
 function fitSteps(station: Station, minutes: number, fit: Fit): HTMLElement[] {
   return [

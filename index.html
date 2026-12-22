@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fun Eng Tools: small engineering calculators</title>
-  <meta name="description" content="Small engineering calculators that open instantly, need no login and show their formulas. Start with: how rare was that storm?">
+  <meta name="description" content="Small engineering calculators for storms, runoff and pipes, with Canada’s rainfall data built in. They open instantly, need no login and show their formulas.">
   <link rel="canonical" href="https://funengtools.com/">
   <meta name="theme-color" content="#ffcf2e" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1c2b35" media="(prefers-color-scheme: dark)">
@@ -20,7 +20,7 @@
   <meta property="og:image" content="https://funengtools.com/og-home.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="A yellow pegboard with the words Fun Eng Tools, a rain gauge and a rainfall chart">
+  <meta property="og:image:alt" content="A yellow pegboard with the words Fun Eng Tools, and a rain gauge, a rack of test tubes and a pipe with a rubber duck hanging on it">
   <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">
   {
@@ -63,6 +63,47 @@
         <div>
           <h2><a href="/how-rare-was-that-storm/">How rare was that storm?</a></h2>
           <p>Type how much it rained and for how long. See whether that was a <span class="nowrap">1-in-5-year</span> storm or a <span class="nowrap">1-in-100</span>, at 751 rain gauges across Canada.</p>
+        </div>
+      </li>
+      <li class="tool plate">
+        <svg viewBox="-10 0 190 250" aria-hidden="true">
+          <defs><clipPath id="tube-0"><path d="M6 34v169a11 11 0 0 0 22 0V34z"/></clipPath><clipPath id="tube-1"><path d="M40 34v169a11 11 0 0 0 22 0V34z"/></clipPath><clipPath id="tube-2"><path d="M74 34v169a11 11 0 0 0 22 0V34z"/></clipPath><clipPath id="tube-3"><path d="M108 34v169a11 11 0 0 0 22 0V34z"/></clipPath><clipPath id="tube-4"><path d="M142 34v169a11 11 0 0 0 22 0V34z"/></clipPath></defs>
+          <path class="bar" d="M-7 214V84M177 214V84M-7 88H177"/>
+          <path class="glass" d="M6 34v169a11 11 0 0 0 22 0V34zM40 34v169a11 11 0 0 0 22 0V34zM74 34v169a11 11 0 0 0 22 0V34zM108 34v169a11 11 0 0 0 22 0V34zM142 34v169a11 11 0 0 0 22 0V34z"/>
+          <g clip-path="url(#tube-0)"><g class="water"><rect x="6" y="144" width="22" height="260"/><path class="water-top" d="M6 144q5.5 3 11 0t11 0"/></g></g>
+          <g clip-path="url(#tube-1)"><g class="water"><rect x="40" y="122" width="22" height="260"/><path class="water-top" d="M40 122q5.5 3 11 0t11 0"/></g></g>
+          <g clip-path="url(#tube-2)"><g class="water"><rect x="74" y="106" width="22" height="260"/><path class="water-top" d="M74 106q5.5 3 11 0t11 0"/></g></g>
+          <g clip-path="url(#tube-3)"><g class="water"><rect x="108" y="78" width="22" height="260"/><path class="water-top" d="M108 78q5.5 3 11 0t11 0"/></g></g>
+          <g clip-path="url(#tube-4)"><g class="water"><rect x="142" y="54" width="22" height="260"/><path class="water-top" d="M142 54q5.5 3 11 0t11 0"/></g></g>
+          <path class="line" d="M3 34h3v169a11 11 0 0 0 22 0V34h3M37 34h3v169a11 11 0 0 0 22 0V34h3M71 34h3v169a11 11 0 0 0 22 0V34h3M105 34h3v169a11 11 0 0 0 22 0V34h3M139 34h3v169a11 11 0 0 0 22 0V34h3"/>
+          <rect class="ink" x="-9" y="212" width="188" height="30" rx="5"/>
+          <path class="notch" d="M12 227h10M46 227h10M80 227h10M114 227h10M148 227h10"/>
+        </svg>
+        <div>
+          <h2><a href="/how-much-water-runs-off/">How much water runs off?</a></h2>
+          <p>Type a site and pick a storm. Get its peak flow, with the rain of the closest gauge built in.</p>
+        </div>
+      </li>
+      <li class="tool plate">
+        <svg viewBox="0 0 190 250" aria-hidden="true">
+          <defs><clipPath id="pipe"><circle cx="95" cy="104" r="78"/></clipPath></defs>
+          <circle class="wall" cx="95" cy="104" r="82.5"/>
+          <circle class="glass" cx="95" cy="104" r="78"/>
+          <g clip-path="url(#pipe)">
+            <g class="water">
+              <rect x="10" y="88" width="170" height="200"/>
+              <g class="duck" transform="translate(95 88) scale(.62)"><path d="M-48-31C-50-4-34 15 0 15C32 15 45 0 43-16C42-24 38-29 33-32C10-22-8-30-22-25C-32-22-40-25-48-31Z"/><circle cx="21" cy="-45" r="20"/><path class="neck" d="M7-34L33-31L30-22L4-22Z"/><path class="beak" d="M39-50Q50-49 52-43Q46-37 37-39Z"/><circle class="eye" cx="28" cy="-50" r="3"/></g>
+              <rect class="front" x="10" y="88" width="170" height="200"/>
+              <path class="water-top" d="M10 88q10.6 4 21.25 0t21.25 0t21.25 0t21.25 0t21.25 0t21.25 0t21.25 0t21.25 0"/>
+            </g>
+          </g>
+          <circle class="line" cx="95" cy="104" r="78"/>
+          <circle class="line" cx="95" cy="104" r="87"/>
+          <path class="tick" d="M17 206v20M173 206v20M17 216H173M25 211l-8 5l8 5M165 211l8 5l-8 5"/>
+        </svg>
+        <div>
+          <h2><a href="/how-big-a-pipe/">How big a pipe does it need?</a></h2>
+          <p>Type a flow and a slope. Get the smallest pipe that carries it, and see how full it runs and how fast.</p>
         </div>
       </li>
       <li class="tool sheet">

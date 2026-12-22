@@ -2,6 +2,8 @@ import { test as base, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
 export const STORM = '/how-rare-was-that-storm/';
+export const FLOW = '/how-much-water-runs-off/';
+export const PIPE = '/how-big-a-pipe/';
 
 /** Every test fails if the page logs an error, throws, or trips its own security policy. */
 export const test = base.extend<{ quiet: string[] }>({
@@ -30,8 +32,9 @@ export const centre = (page: Page, selector: string): Promise<void> => page.loca
 /** The stations and towns on offer while the station field is being typed in. */
 export const suggestions = (page: Page) => page.getByRole('listbox', { name: 'Stations and towns' }).getByRole('option');
 
-/** Opens a storm and waits for its answer. */
-export async function openStorm(page: Page, query = ''): Promise<void> {
-  await page.goto(`${STORM}${query}`);
+/** Opens a tool and waits for its answer. */
+export async function open(page: Page, tool: string, query = ''): Promise<void> {
+  await page.goto(`${tool}${query}`);
   await expect(verdict(page)).not.toBeEmpty();
 }
+export const openStorm = (page: Page, query = ''): Promise<void> => open(page, STORM, query);
