@@ -78,6 +78,17 @@ test('changes the depth with the arrow keys', async ({ page }) => {
   await expect(page.locator('#depth')).toHaveValue('0.1');
 });
 
+test('keeps its lines in place on a phone while a longer number is typed', { tag: '@engines' }, async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 839 });
+  await openStorm(page);
+  const tops = () => Promise.all(['#minutes', '#station', '#verdict'].map(async (field) => (await page.locator(field).boundingBox())?.y));
+  const before = await tops();
+  await page.locator('#depth').fill('101.6');
+  await page.locator('#minutes').selectOption('30');
+  await expect(verdict(page)).toContainText('200');
+  expect(await tops()).toEqual(before);
+});
+
 test('finds a station by keyboard alone', { tag: '@engines' }, async ({ page, isMobile }) => {
   await openStorm(page);
   const field = page.getByRole('combobox', { name: 'Station or town' });

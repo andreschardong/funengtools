@@ -1,5 +1,35 @@
 @import '@fontsource-variable/national-park/wght.css';
 
+/* A system font stretched to the widths and heights of National Park. It shows until National Park has loaded, so that
+   nothing moves when it does. Ascent and descent are those of National Park, 103% and 30%, divided by size-adjust.
+   Line lengths are in em for the same reason: a ch is as wide as the zero of whichever font is showing. */
+@font-face {
+  font-family: 'National Park Stand-in';
+  font-weight: 200 499;
+  src: local('Arial'), local('Roboto'), local('Liberation Sans');
+  size-adjust: 99%;
+  ascent-override: 104%;
+  descent-override: 30.3%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'National Park Stand-in';
+  font-weight: 500 599;
+  src: local('Arial'), local('Roboto'), local('Liberation Sans');
+  size-adjust: 107%;
+  ascent-override: 96.3%;
+  descent-override: 28%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'National Park Stand-in';
+  font-weight: 600 800;
+  src: local('Arial Bold'), local('Roboto Bold'), local('Liberation Sans Bold');
+  ascent-override: 103%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+}
+
 :root {
   color-scheme: light dark;
   --board: #ffcf2e;
@@ -73,7 +103,7 @@ body {
   flex-direction: column;
   background: var(--paper);
   color: var(--ink);
-  font: 400 1.125rem/1.55 'National Park Variable', 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  font: 400 1.125rem/1.55 'National Park Variable', 'National Park Stand-in', 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
 }
 
 main { flex: 1; }

@@ -86,6 +86,35 @@ test('answers a wrong address with a real 404 and a way back', async ({ page, qu
   quiet.length = 0;
 });
 
+test('moves nothing while a page loads', async ({ page }) => {
+  // The worst order: the page shows first, then the script fills it in, and the font comes last.
+  const late = (pattern: string, wait: number) => page.route(pattern, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    await route.continue();
+  });
+  await late('**/assets/*.js', 300);
+  await late('**/assets/*.woff2', 900);
+  for (const [width, height] of [[412, 839], [1280, 800]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const path of ['/', STORM]) {
+      await page.goto(path);
+      if (path === STORM) await expect(page.locator('body')).toHaveClass(/has-map/);
+      const moved = await page.evaluate(async () => {
+        await document.fonts.ready;
+        let total = 0;
+        // The type for these entries is missing from TypeScript's own list.
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) total += (entry as PerformanceEntry & { value: number }).value;
+        }).observe({ type: 'layout-shift', buffered: true });
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        return total;
+      });
+      // Google calls less than 0.1 good. Without the measures in base.css and storm.css this is up to 0.8.
+      expect(moved, `${path} at ${width} pixels`).toBeLessThan(0.02);
+    }
+  }
+});
+
 test('sends the security headers', async ({ request }) => {
   const headers = (await request.get(STORM)).headers();
   expect(headers['content-security-policy']).toContain("default-src 'none'");
