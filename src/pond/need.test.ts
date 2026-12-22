@@ -3,12 +3,13 @@ import data from '../data/stations.json';
 import published from '../shared/fixtures/eccc-amounts.json';
 import { PERIODS, curveFor } from '../shared/idf';
 import type { DepthCurve } from '../shared/idf';
+import { LONGEST, SHORTEST } from '../shared/lengths';
 import { parseStations } from '../shared/stations';
 import type { Station } from '../shared/stations';
 import { HOLDINGS, deepestPuddle, footprintOf } from './kinds';
 import type { Kind } from './kinds';
 import {
-  LONGEST, SHORTEST, gapAt, needFor, needsFor, quickVolume, rainOf, rangeFor, releaseFor, roomIn,
+  needFor, needsFor, quickVolume, rainOf, rangeFor, releaseFor, roomIn,
 } from './need';
 import type { Release, Site } from './need';
 import { volumeOf } from './storage';
@@ -118,26 +119,6 @@ describe('how far off it may be', () => {
     const [low, high] = rangeFor({ hectares: 5, coefficient: 0.26, raise: true }, toronto, 2, { kind: 'field2' }, POND);
     expect(low).toBe(0);
     expect(high).toBeGreaterThan(0);
-  });
-});
-
-describe('the data it needs', () => {
-  it('is every duration from 10 minutes to a day, but not 5 minutes', () => {
-    const fit = [1, 1, 30] as unknown as Station['fits'][number];
-    const all = Array.from({ length: 9 }, () => fit);
-    const without = (missing: number): Station['fits'] => all.map((f, i) => (i === missing ? null : f)) as Station['fits'];
-    expect(gapAt({ fits: all as Station['fits'] })).toBeNull();
-    expect(gapAt({ fits: without(0) })).toBeNull();
-    expect(gapAt({ fits: without(1) })).toBe(10);
-    expect(gapAt({ fits: without(5) })).toBe(120);
-    expect(gapAt({ fits: without(8) })).toBe(1440);
-  });
-
-  it('is there at most stations', () => {
-    const complete = stations.filter((station) => gapAt(station) === null);
-    expect(complete.length).toBe(686);
-    // Every one of them has a curve for every minute that is tried.
-    for (const station of complete) for (const minutes of [10, 11, 59, 61, 700, 1440]) expect(curveFor(station.fits, minutes)).not.toBeNull();
   });
 });
 

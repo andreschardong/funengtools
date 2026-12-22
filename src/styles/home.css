@@ -73,6 +73,23 @@
 .goose-wing { fill: #7d6956; stroke: #13212b; stroke-width: 1.4; stroke-linejoin: round; }
 .goose-feathers { fill: none; stroke: #cbb9a6; stroke-width: 1.2; stroke-linecap: round; }
 .goose-edge { fill: none; stroke: #13212b; stroke-width: 1.8; stroke-linejoin: round; }
+.gnome > * { stroke: #13212b; stroke-width: 0.8; stroke-linejoin: round; }
+.gnome-hat { fill: #d9432f; }
+.gnome-coat { fill: #2f6db5; }
+.gnome-boot { fill: #7a4a24; }
+.gnome-belt { fill: #13212b; }
+.gnome .gnome-buckle { fill: #ffcf2e; stroke-width: 0.5; }
+.gnome-face, .gnome-nose { fill: #efb993; }
+.gnome-beard { fill: #fff; }
+.gnome .gnome-eye { fill: #13212b; stroke: none; }
+.stem { fill: none; stroke: #4c8b2b; stroke-width: 2.4; stroke-linecap: round; }
+.leaf { fill: #5f9f3a; }
+.petal { fill: #cf5fa3; stroke: #8d2f6c; stroke-width: 0.7; }
+.cone { fill: #b4541a; stroke: #13212b; stroke-width: 0.8; }
+.loose { fill: #bfa680; }
+.hoop { fill: none; stroke: var(--ink); stroke-width: 1.8; opacity: 0.55; }
+.spout-edge, .spout { fill: none; stroke: var(--ink); stroke-width: 11; stroke-linejoin: round; }
+.spout { stroke: var(--concrete); stroke-width: 6; }
 .tick { fill: none; stroke: var(--muted); stroke-width: 1.6; }
 .grid { fill: none; stroke: var(--line); stroke-width: 1.2; }
 .curve { fill: none; stroke: var(--rarity); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
@@ -93,6 +110,7 @@
 @media (prefers-color-scheme: dark) {
   .board { --clip: #a9bac3; }
   .soil { fill: #2c2a27; }
+  .loose { fill: #57483a; }
   .asphalt { fill: #46565f; }
   /* A black neck would be lost in the night. */
   .goose-dark { stroke: #c5d2d9; stroke-width: 1.6; }
@@ -100,9 +118,9 @@
 
 @media (min-width: 640px) {
   .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px 36px; }
-  /* Six plates fill the rows of two and of three, so the chart gets a row of its own. */
-  .sheet { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 40px; padding: 50px 40px 34px; }
 }
 @media (min-width: 1000px) {
   .tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Next to the last of seven plates there is room for two. */
+  .sheet { grid-column: span 2; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 40px; padding: 50px 40px 34px; }
 }

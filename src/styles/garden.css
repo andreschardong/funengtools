@@ -1,0 +1,126 @@
+/* ---------------------------------------------------------------- the question */
+#roof, #deep, #soak { width: calc(3.9 * var(--zero)); }
+#deep, #soak { width: calc(2.9 * var(--zero)); }
+/* At these widths some soils and numbers would fit on a line with the next part and others would not, so the lines would jump. */
+@media (max-width: 567px), (min-width: 1000px) and (max-width: 1239px) {
+  #question .is-joined, .phrase-soil .piece { flex: 0 0 100%; }
+}
+/* A long number can leave no room for its unit. */
+@media (max-width: 567px) {
+  .phrase-soil .piece { flex-wrap: wrap; row-gap: 8px; }
+}
+
+/* ---------------------------------------------------------------- the garden */
+#garden { --drawing: 348 / 484; }
+/* Room for the button under the drawing, before the script has put it there. */
+#garden:empty { padding-bottom: calc(24px + 62px); }
+#garden .button { display: block; margin: 14px auto 0; }
+
+.garden text { text-anchor: middle; pointer-events: none; }
+.garden .garden-reading { font-size: 21px; font-weight: 750; }
+.garden .garden-size { font-weight: 700; }
+.garden .garden-caption { fill: var(--muted); }
+
+.gnome { pointer-events: none; }
+.gnome :is(path, rect, circle) { stroke: #13212b; stroke-width: 0.8; stroke-linejoin: round; }
+.gnome-hat { fill: #d9432f; }
+.gnome-coat { fill: #2f6db5; }
+.gnome-boot { fill: #7a4a24; }
+.gnome-belt { fill: #13212b; }
+.gnome .gnome-buckle { fill: #ffcf2e; stroke-width: 0.5; }
+.gnome-face, .gnome-nose { fill: #efb993; }
+.gnome-beard { fill: #fff; }
+.gnome .gnome-eye { fill: #13212b; stroke: none; }
+
+.barrel-water { fill: var(--water); }
+.barrel-edge { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linejoin: round; }
+.barrel-hoop { fill: none; stroke: var(--ink); stroke-width: 1.6; opacity: 0.55; }
+.barrel-lid { fill: var(--ink); }
+.barrel-tap { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; }
+
+.stem { fill: none; stroke: var(--grass); stroke-width: 2.2; stroke-linecap: round; }
+.leaf { fill: #5f9f3a; }
+.petal { fill: #cf5fa3; stroke: #8d2f6c; stroke-width: 0.7; }
+.cone { fill: #b4541a; stroke: #13212b; stroke-width: 0.8; }
+.flag { fill: #6a5acd; stroke: #35298f; stroke-width: 0.8; stroke-linejoin: round; }
+.flag-heart { fill: #ffcf2e; }
+.sedge { fill: none; stroke: #5f9f3a; stroke-width: 2.2; stroke-linecap: round; }
+
+/* The house. */
+.garden { --siding: #f3efe6; --loose: #bfa680; --shingles: #6b7b84; --edge: #a9cf8b; --bed: #6f9f4d; }
+.siding { fill: var(--siding); }
+.siding-line { fill: none; stroke: var(--ink); stroke-width: 1; opacity: 0.22; }
+.siding-edge { fill: none; stroke: var(--ink); stroke-width: 2; }
+.basement { fill: var(--concrete); stroke: var(--ink); stroke-width: 1.6; }
+.pipe-edge, .pipe-body { fill: none; stroke-linecap: butt; stroke-linejoin: round; }
+.pipe-edge { stroke: var(--ink); stroke-width: 8; }
+.pipe-body { stroke: var(--concrete); stroke-width: 5; }
+.barrel-air { fill: var(--glass); }
+.garden .barrel-count { font-size: 24px; font-weight: 800; fill: #fff; paint-order: stroke; stroke: #13212b; stroke-width: 4px; stroke-linejoin: round; }
+.garden [hidden] { display: none; }
+
+.distance { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.break-gap { fill: var(--paper); }
+.break-line { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+
+/* The garden. */
+.loose { fill: var(--loose); }
+.garden-water { fill: var(--water); }
+.garden-front rect { fill-opacity: 0.5; }
+.garden-front path { fill: var(--water-top); }
+.soak { fill: none; stroke: var(--water); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity 400ms; }
+.is-soaking .soak { opacity: 1; }
+.stream { fill: none; stroke: var(--water); stroke-width: 7; opacity: 0; }
+.is-running .stream { opacity: 1; }
+.garden-water, .barrel-water { transition: transform 800ms cubic-bezier(0.22, 0.8, 0.3, 1); }
+.is-playing :is(.garden-water, .barrel-water) { transition: none; }
+/* The water goes on falling after the last drop. */
+.garden .rain { transition: opacity 500ms; }
+.is-playing:not(.is-raining) .rain { opacity: 0; }
+
+/* From above. */
+.plan-roof { fill: var(--shingles); stroke: var(--ink); stroke-width: 2; }
+.plan-shingles { fill: none; stroke: #fff; stroke-width: 1; opacity: 0.22; }
+.plan-ridge { fill: none; stroke: #fff; stroke-width: 2.4; opacity: 0.8; }
+.plan-edge { fill: var(--edge); }
+.plan-bed { fill: var(--bed); }
+.plan-water { fill: var(--water); }
+
+@media (prefers-color-scheme: dark) {
+  .garden { --siding: #33434d; --loose: #57483a; --shingles: #55656e; --edge: #3f6b2a; --bed: #558236; }
+}
+
+/* ---------------------------------------------------------------- the row of storms */
+#storms svg { width: var(--largest); border-radius: 4px; }
+@media (max-width: 359px) {
+  #storms { grid-template-columns: repeat(3, 1fr); }
+  /* Four columns of numbers, side by side. */
+  .marks { font-size: 0.92em; }
+}
+@media (min-width: 1000px) {
+  #storms { --largest: min(112px, 9vw); }
+}
+#storms { --shingles: #6b7b84; --bed: #8fc46a; }
+.storm-roof { fill: var(--shingles); }
+.storm-ridge { fill: none; stroke: #fff; stroke-width: 2; opacity: 0.6; }
+.storm-garden { fill: var(--bed); }
+
+.is-worst :is(th, td) { font-weight: 750; }
+
+/* ---------------------------------------------------------------- the soil test */
+.hole { scroll-margin-top: 0; }
+.hole .wrap { display: grid; gap: 36px; }
+.hole-steps { margin-top: 16px; padding-left: 1.3em; display: grid; gap: 12px; max-width: 34em; }
+.hole-steps li::marker { font-weight: 750; }
+.hole-steps li { padding-left: 0.3em; }
+.hole .hint { margin-top: 16px; max-width: 34em; }
+.hole-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+/* Where the soil test leads back to: the answer, and next to the drawing on a wide screen as much of that as fits. */
+#verdict { scroll-margin-top: 24px; }
+@media (min-width: 1000px) {
+  #verdict { scroll-margin-top: 60vh; }
+}
+@media (min-width: 740px) {
+  .hole .wrap { grid-template-columns: 1fr 1fr; gap: 40px 64px; }
+  .hole-head { grid-column: 1 / -1; }
+}

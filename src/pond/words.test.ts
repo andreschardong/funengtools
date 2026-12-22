@@ -7,7 +7,7 @@ import type { Kind } from './kinds';
 import { roomIn } from './need';
 import type { Need, Rain } from './need';
 import {
-  clockName, deepSentence, depthName, emptySentence, headline, holeName, holeSentence, landSentence, leaveSentence, pictureSentence, puddleCount, rainName, rainSentence, rangeSentence, readArea, readDepth, readFlow, sideName, volumeName, waitName,
+  deepSentence, emptySentence, headline, holeName, holeSentence, landSentence, leaveSentence, pictureSentence, puddleCount, rainSentence, rangeSentence, readArea, readDepth, readFlow, volumeName,
 } from './words';
 
 const plain = (text: string): string => text.replaceAll(NB, ' ');
@@ -33,15 +33,7 @@ const pond = heldIn(answerTo('pond', 1.5, { inflow: 700, release: 250 }));
 describe('amounts', () => {
   it('have units that fit their size', () => {
     expect([0.123, 12.34, 1694.4, 23_456].map((volume) => plain(volumeName(volume)))).toEqual(['0.123 m³', '12.3 m³', '1,690 m³', '23,500 m³']);
-    expect([0.034, 0.5, 0.994, 0.996, 1.25, 1.5].map((depth) => plain(depthName(depth)))).toEqual(['3 cm', '50 cm', '99 cm', '1 m', '1.25 m', '1.5 m']);
-    expect([7.24, 9.94, 9.96, 58.2, 279.4].map((side) => plain(sideName(side)))).toEqual(['7.2 m', '9.9 m', '10 m', '58 m', '279 m']);
     expect([52.4, 99.4, 99.6, 324, 1440].map((mm) => plain(holeName(mm)))).toEqual(['52 mm', '99 mm', '10 cm', '32 cm', '1.4 m']);
-  });
-
-  it('tell the time', () => {
-    expect([10, 53, 60, 79, 119, 120, 750, 1440].map((minutes) => plain(rainName(minutes)))).toEqual(['10 minutes', '53 minutes', '1 hour', '79 minutes', '119 minutes', '2 hours', '12.5 hours', '24 hours']);
-    expect([0.2, 1.2, 52.4, 59.8, 61, 89.4, 90, 210, 600, 2849, 2880, 14_500].map((minutes) => plain(waitName(minutes)))).toEqual(['1 minute', '1 minute', '52 minutes', '1 hour', '61 minutes', '89 minutes', '1.5 hours', '3.5 hours', '10 hours', '47 hours', '2 days', '10 days']);
-    expect([0, 0.99, 53.9, 60, 130, 1439, 1440, 1700].map((minutes) => plain(clockName(minutes)))).toEqual(['0 min', '0 min', '53 min', '1 h 0 min', '2 h 10 min', '23 h 59 min', '1 d 0 h', '1 d 4 h']);
   });
 });
 

@@ -1,22 +1,21 @@
 // "How it's worked out": what may leave, what comes in, and the room for the difference, with this site's own numbers.
 import { h, unbroken } from '../shared/dom';
 import type { Child } from '../shared/dom';
+import { LONGEST, SHORTEST } from '../shared/lengths';
 import { digits, numeral, threeDigits } from '../shared/numbers';
 import { raiseFor, raised } from '../shared/runoff';
 import type { Station } from '../shared/stations';
-import { NB, durationName, flowName } from '../shared/words';
+import {
+  NB, depthName, flowName, hardestName, rainName, sideName,
+} from '../shared/words';
 import { formula, v } from '../shared/working';
 import type { Answer, Held } from './answer';
 import { HOLDINGS, LOT_SLOPE } from './kinds';
-import {
-  FIELD, LONGEST, SHORTEST, quickVolume, roomIn,
-} from './need';
+import { FIELD, quickVolume, roomIn } from './need';
 import type { Rain, Release } from './need';
 import { PLATE } from './outlet';
 import { volumeOf } from './storage';
-import {
-  depthName, hardestName, puddleCount, sideName, volumeName,
-} from './words';
+import { puddleCount, volumeName } from './words';
 
 /** What the visitor asked, and the station's curve for any length of rain. */
 export interface Working {
@@ -191,7 +190,7 @@ function rainTable({ answer: { need, shape, kind }, rainAt }: Working, { rain: w
     h('tbody', null, ...rows.map(({ rain, room, quick }) => h(
       'tr',
       rain.minutes === worst.minutes ? { class: 'is-worst' } : null,
-      h('th', { scope: 'row' }, durationName(rain.minutes).replace('minutes', 'min').replace(/hours?/, 'h')),
+      h('th', { scope: 'row' }, rainName(rain.minutes).replace('minutes', 'min').replace(/hours?/, 'h')),
       h('td', null, threeDigits(rain.inflow)),
       h('td', null, amount(quick)),
       !shape.steady && h('td', null, amount(room?.volume ?? 0)),

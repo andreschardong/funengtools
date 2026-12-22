@@ -61,3 +61,40 @@ export function percent(share: number): string {
   if (value > 99) return 'over 99%';
   return `${numeral(value, value < 9.95 ? 1 : 0)}%`;
 }
+
+/** A depth: "34 cm", "1.25 m" */
+export const depthName = (metres: number): string => (metres < 0.995 ? `${numeral(metres * 100, 0)}${NB}cm` : `${numeral(metres, 2)}${NB}m`);
+
+/** The side of something on the ground: "7.2 m", "58 m" */
+export const sideName = (metres: number): string => `${numeral(metres, metres < 9.95 ? 1 : 0)}${NB}m`;
+
+/** How long it rains: "53 minutes", "1 hour", "79 minutes", "2 hours", "12.5 hours" */
+export function rainName(minutes: number): string {
+  if (minutes === 60) return `1${NB}hour`;
+  return minutes < 120 ? `${minutes}${NB}minutes` : `${numeral(minutes / 60)}${NB}hours`;
+}
+
+/** The most rain of one length in so many years: "The hardest 53 minutes in 100 years on average" */
+export const hardestName = (minutes: number, years: number): string => `The hardest ${minutes === 60 ? 'hour' : rainName(minutes)} in ${years}${NB}years on average`;
+
+/** How long the water stays: "1 minute", "52 minutes", "3.5 hours", "2.6 days" */
+export function waitName(minutes: number): string {
+  if (minutes < 89.5) {
+    const whole = Math.max(1, Math.round(minutes));
+    if (whole === 60) return `1${NB}hour`;
+    return `${whole}${NB}minute${whole === 1 ? '' : 's'}`;
+  }
+  const hours = minutes / 60;
+  if (hours < 47.5) return `${numeral(hours, hours < 9.95 ? 1 : 0)}${NB}hours`;
+  const days = hours / 24;
+  return `${numeral(days, days < 9.95 ? 1 : 0)}${NB}days`;
+}
+
+/** The time since the first drop: "53 min", "2 h 10 min", "1 d 4 h" */
+export function clockName(minutes: number): string {
+  const whole = Math.floor(minutes);
+  if (whole < 60) return `${whole}${NB}min`;
+  const [hours, rest] = [Math.floor(whole / 60), whole % 60];
+  if (hours < 24) return `${hours}${NB}h${NB}${rest}${NB}min`;
+  return `${numeral(Math.floor(hours / 24), 0)}${NB}d${NB}${hours % 24}${NB}h`;
+}

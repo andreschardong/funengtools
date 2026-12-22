@@ -1,16 +1,12 @@
 // How much room a site needs: every length of rain is tried, and the one that needs the most room counts.
 import { toReduced } from '../shared/gumbel';
-import { DURATIONS, PERIODS, curveFor } from '../shared/idf';
+import { PERIODS, curveFor } from '../shared/idf';
 import type { DepthCurve } from '../shared/idf';
+import { SHORTEST, highest } from '../shared/lengths';
 import { flowOf, intensityOf, raised } from '../shared/runoff';
 import type { Station } from '../shared/stations';
 import { roomFor } from './storage';
 import type { Room, Shape } from './storage';
-
-/** Minutes that rain takes to reach the catch basins, so shorter rain is not worth a look. It is what Toronto counts with. */
-export const SHORTEST = 10;
-/** ECCC's data stop at a day. */
-export const LONGEST = 24 * 60;
 
 /** Runoff coefficient of a field: what Mississauga counts with for land before it was built on. */
 export const FIELD = 0.25;
@@ -55,33 +51,6 @@ export interface Need {
   /** The rain that needs the most room and the room it needs, or null when all of it may leave at once. */
   worst: { rain: Rain; room: Room } | null;
 }
-
-/** The lengths of rain that are tried first, in minutes: 2 % apart, or a minute where that is more. */
-const LENGTHS: readonly number[] = (() => {
-  const lengths: number[] = [];
-  for (let minutes = SHORTEST; minutes < LONGEST; minutes += Math.max(1, Math.round(minutes * 0.02))) lengths.push(minutes);
-  return [...lengths, LONGEST];
-})();
-
-/** The length of rain with the highest score, to the minute. */
-function highest(score: (minutes: number) => number): number {
-  let best = 0;
-  let most = -Infinity;
-  LENGTHS.forEach((minutes, i) => {
-    const value = score(minutes);
-    if (value > most) [best, most] = [i, value];
-  });
-  let length = LENGTHS[best] as number;
-  const end = LENGTHS[Math.min(best + 1, LENGTHS.length - 1)] as number;
-  for (let minutes = LENGTHS[Math.max(best - 1, 0)] as number; minutes <= end; minutes += 1) {
-    const value = score(minutes);
-    if (value > most) [length, most] = [minutes, value];
-  }
-  return length;
-}
-
-/** The first of ECCC's durations from 10 minutes to a day that a station has no data for, or null when it has them all. */
-export const gapAt = ({ fits }: Pick<Station, 'fits'>): number | null => DURATIONS.find((minutes, i) => minutes >= SHORTEST && !fits[i]) ?? null;
 
 /** Which line of a curve to read: the most likely depth, or an end of its 95 % confidence band. */
 type Line = 'depth' | 'lower' | 'upper';

@@ -2,7 +2,9 @@
 // with an NHL rink over it.
 import { s } from '../shared/dom';
 import { rainfall } from '../shared/rain';
-import { flowName } from '../shared/words';
+import {
+  clockName, depthName, flowName, rainName, sideName,
+} from '../shared/words';
 import type { Answer, Held } from './answer';
 import { lettingOut } from './history';
 import {
@@ -13,9 +15,7 @@ import { RINK } from './rink';
 import {
   CAR, GOOSE, car, cattails, goose,
 } from './scenery';
-import {
-  clockName, depthName, puddleCount, rainName, sideName,
-} from './words';
+import { puddleCount } from './words';
 
 // In the units of the drawing, which is about as wide as a phone.
 const WIDTH = 348;

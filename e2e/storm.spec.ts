@@ -287,8 +287,9 @@ test('maps the storm at every station', { tag: '@engines' }, async ({ page, isMo
   const legend = (await page.locator('.legend-count').allTextContents()).map(Number);
   expect(legend.reduce((a, b) => a + b, 0)).toBe(751);
   await page.getByText('See the numbers by province').click();
+  // The table is filled a moment after it opens.
+  await expect(page.locator('#map-table tbody tr')).toHaveCount(13);
   const rows = await page.locator('#map-table tbody tr').evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => Number(td.textContent))));
-  expect(rows).toHaveLength(13);
   expect(legend.map((_, i) => rows.reduce((sum, row) => sum + (row[i] ?? 0), 0))).toEqual(legend);
 
   await page.selectOption('#area', 'PE');

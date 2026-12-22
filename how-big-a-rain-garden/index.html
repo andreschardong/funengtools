@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How big a rain garden does your roof need? Size it for Canada</title>
+  <meta name="description" content="Size a rain garden for your roof, rain barrels and soil, with the rain of 751 rain gauges across Canada built in. Shows every step. Free, no login.">
+  <link rel="canonical" href="https://funengtools.com/how-big-a-rain-garden/">
+  <meta name="theme-color" content="#ffcf2e" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c2b35" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Fun Eng Tools">
+  <meta property="og:title" content="How big a rain garden does your roof need?">
+  <meta property="og:description" content="Pick a storm, a roof and your soil, and see the garden that drinks it all. With the rain of 751 rain gauges across Canada built in.">
+  <meta property="og:url" content="https://funengtools.com/how-big-a-rain-garden/">
+  <meta property="og:image" content="https://funengtools.com/og-garden.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A rain barrel beside a house, and a rain garden cut across with a garden gnome in it, next to the words: How big a rain garden does your roof need?">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "How big a rain garden does your roof need?",
+    "url": "https://funengtools.com/how-big-a-rain-garden/",
+    "description": "Finds the size of a rain garden for the water off a roof, with rain barrels and the speed of the soil, using the rainfall data of Environment and Climate Change Canada for 751 Canadian stations.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript",
+    "isAccessibleForFree": true,
+    "inLanguage": "en-CA",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CAD" },
+    "isPartOf": { "@type": "WebSite", "name": "Fun Eng Tools", "url": "https://funengtools.com/" }
+  }
+  </script>
+  <link rel="preload" href="/node_modules/@fontsource-variable/national-park/files/national-park-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/src/styles/base.css">
+  <link rel="stylesheet" href="/src/styles/tool.css">
+  <link rel="stylesheet" href="/src/styles/garden.css">
+  <script type="module" src="/src/garden/main.ts"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the tool</a>
+  <header class="bar board">
+    <div class="wrap"><a class="brand" href="/">Fun Eng Tools</a></div>
+  </header>
+  <main id="main">
+    <section class="ask board">
+      <div class="wrap">
+        <h1>How big a rain garden does your roof need?</h1>
+        <noscript><p class="noscript">This tool works out its answers in your browser, so it needs JavaScript turned on.</p></noscript>
+        <form id="question" class="sentence is-long" autocomplete="off">
+          <span class="phrase is-joined">A <span class="select"><select id="years" class="blank" aria-label="Storm"><option>2-year</option></select></span> storm hits</span>
+          <span class="phrase is-joined"><span class="piece"><input id="roof" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="120" aria-label="Roof as seen from above" aria-describedby="verdict"><span class="select"><select id="unit" class="blank" aria-label="Unit of area"><option>m²</option></select></span> of roof</span></span>
+          <span class="phrase phrase-place">at <span class="combo"><input id="station" class="blank" type="text" role="combobox" aria-expanded="false" aria-controls="station-list" aria-autocomplete="list" aria-describedby="place-note" aria-label="Station or town" enterkeyhint="search" spellcheck="false" autocapitalize="words" value="Toronto City, ON"><ul id="station-list" class="options" role="listbox" aria-label="Stations and towns" hidden></ul></span></span>
+          <span class="phrase">with <span class="select"><select id="barrels" class="blank" aria-label="Rain barrels"><option>1 rain barrel</option></select></span> to fill first</span>
+          <span class="phrase">The garden is <span class="piece"><input id="deep" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="15" aria-label="Depth of the garden in centimetres" aria-describedby="verdict"> cm deep</span></span>
+          <span class="phrase phrase-soil">in <span class="select"><select id="soil" class="blank" aria-label="Soil"><option>loam</option></select></span> <span class="piece">that soaks up <input id="soak" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="15" aria-label="Millimetres an hour that soak in" aria-describedby="verdict"> mm an hour</span></span>
+        </form>
+        <p class="place"><button id="locate" class="text-button" type="button" hidden>Use my location</button> <a class="text-button" href="#hole">Test your soil</a> <span id="place-note" role="status"></span></p>
+      </div>
+    </section>
+
+    <div class="wrap answer">
+      <section class="verdict" aria-labelledby="verdict">
+        <h2 id="verdict" tabindex="-1"></h2>
+        <p id="missing" hidden></p>
+      </section>
+      <div id="garden" class="plate"></div>
+      <section id="facts" class="facts" aria-label="What that means" hidden>
+        <p><strong>To picture it,</strong> <span id="fact-picture"></span></p>
+        <p><strong>Which rain needs the most garden?</strong> <span id="fact-rain"></span></p>
+        <p><strong>How much water is that?</strong> <span id="fact-water"></span></p>
+        <p><strong>When is it dry again?</strong> <span id="fact-dry"></span></p>
+        <p><strong>Is the soil fast enough?</strong> <span id="fact-soil"></span></p>
+        <p><strong>And in a bigger storm?</strong> <span id="fact-overflow"></span></p>
+        <p><strong>Is there a rule of thumb?</strong> <span id="fact-thumb"></span></p>
+        <p><strong>How sure is that?</strong> <span id="fact-range"></span></p>
+        <p class="actions"><button id="copy" class="button" type="button">Copy link to this answer</button></p>
+      </section>
+      <p id="announcement" class="visually-hidden" role="status"></p>
+    </div>
+
+    <section id="others" class="band" aria-labelledby="others-title">
+      <div class="wrap">
+        <h2 id="others-title">The same roof in every storm</h2>
+        <p class="lead">Each square is the whole roof from above, with its garden on top to the same scale. The years are those between storms like it, on average. Pick one to size for it.</p>
+        <ul id="storms" class="others"></ul>
+      </div>
+    </section>
+
+    <section id="hole" class="band hole" aria-labelledby="hole-title">
+      <div class="wrap">
+        <div class="hole-head">
+          <h2 id="hole-title">How fast does your soil soak it up?</h2>
+          <p class="lead">No map can tell you. A shovel, a bucket of water and a ruler can.</p>
+        </div>
+        <div>
+          <h3>Fill a hole</h3>
+          <ol class="hole-steps">
+            <li>Dig a small hole where the garden will go, about 60&nbsp;cm deep.</li>
+            <li>Fill it with 20&nbsp;cm of water and let that soak in. From June on, keep it wet for a whole day, because dry soil drinks faster than it will in a wet spring.</li>
+            <li>Fill it with 20&nbsp;cm again, and time how far the water drops.</li>
+          </ol>
+          <p class="hint">April and May are the best months. Wait a day after more than 15&nbsp;mm of rain, and don’t test in frost.</p>
+        </div>
+        <div>
+          <h3>See what it means</h3>
+          <form id="hole-form" class="small-sentence" autocomplete="off">The water dropped <span class="nowrap"><input id="drop" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="60" aria-label="Drop in millimetres" aria-describedby="hole-answer"> mm</span> in <span class="nowrap"><input id="minutes" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="60" aria-label="Minutes that it took" aria-describedby="hole-answer"> minutes.</span></form>
+          <p id="hole-answer" class="small-answer"></p>
+          <p class="hole-actions"><button id="hole-use" class="button is-quiet" type="button" hidden></button> <a id="hole-see" class="text-button" href="#verdict" hidden>See the garden it needs</a></p>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap reading">
+      <section aria-labelledby="dig-title">
+        <h2 id="dig-title">Before you dig</h2>
+        <ul class="limits">
+          <li><strong>Stay away from the house.</strong> The Toronto region’s guide keeps the water 4&nbsp;m from every building. Victoria says 3&nbsp;m, and no more than 10&nbsp;m from the downspout.</li>
+          <li><strong>Find out what’s buried.</strong> Gas, power and phone lines run under yards. <a href="https://www.clickbeforeyoudig.com/">Click Before You Dig</a> shows who to ask in your province.</li>
+          <li><strong>Keep off septic systems and wells,</strong> and leave at least a metre above the groundwater. If your test hole fills by itself, find another spot.</li>
+          <li><strong>Dig deeper than the dip.</strong> Victoria says 45 to 75&nbsp;cm, with a flat bottom. Mix one part of compost into two parts of the soil, put it back and leave the dip open.</li>
+          <li><strong>Give a bigger storm a way out.</strong> Line it with stones and lead it to a storm drain, never toward a house.</li>
+          <li><strong>Plant for both kinds of weather.</strong> What likes wet feet goes at the bottom. What stands a dry spell goes along the top edge.</li>
+        </ul>
+      </section>
+
+      <section id="how" aria-labelledby="how-title" hidden>
+        <h2 id="how-title">How it’s worked out</h2>
+        <div id="how-body" class="working"></div>
+      </section>
+
+      <section aria-labelledby="limits-title">
+        <h2 id="limits-title">What it can’t tell you</h2>
+        <ul class="limits">
+          <li><strong>How fast your own soil is.</strong> The number for each soil is a careful guess, and soils with the same name can differ tenfold. So test yours.</li>
+          <li><strong>What else runs into the garden.</strong> If the driveway or the patio drains there too, add it to the roof.</li>
+          <li><strong>Whether it’s still wet from the last storm.</strong> The page starts with an empty dip and empty barrels. If the next storm comes sooner, more runs over.</li>
+          <li><strong>How a real storm falls.</strong> The rain here is even from start to end. Real storms swell and fade, or come in two waves.</li>
+          <li><strong>Whether a design is safe.</strong> This is for learning and quick checks. On a slope, near a building or for more than a house, it needs your city’s rules and an engineer’s judgment.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="sources-title">
+        <h2 id="sources-title">Where the numbers come from</h2>
+        <p>The rain is in the <a href="https://climate.weather.gc.ca/prods_servs/engineering_e.html">Engineering Climate Datasets</a> of Environment and Climate Change Canada (ECCC), IDF release 3.40 of December 2025. It contains information licensed under the <a href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence – Canada</a>. This site is independent: ECCC doesn’t run or endorse it.</p>
+        <p>“The Toronto region’s guide” is the Low Impact Development guide of the Sustainable Technologies Evaluation Program. The size is worked out <a href="https://wiki.sustainabletechnologies.ca/wiki/Bioretention:_Sizing">the way it does</a>, but with the rain on the garden itself counted too. The most that a dip should be deep, 45&nbsp;cm, and the 15&nbsp;mm an hour are from there. The day that water may stand, the 4&nbsp;m, the metre above groundwater and the largest roof are in its <a href="https://sustainabletechnologies.ca/app/uploads/2013/02/4.5-Bioretention.pdf">edition of 2010</a>, which also wants edges that go at least 2&nbsp;cm along for each cm down. The soil test is in <a href="https://sustainabletechnologies.ca/app/uploads/2013/02/LID-SWM-Guide-v1.0_2010_4_Appendix-C_Site-Evaluation-and-Soil-Testing-Protocol.pdf">its appendix C</a>. Its <a href="https://wiki.sustainabletechnologies.ca/wiki/Rain_Barrels">rain barrels</a> hold 150 to 200&nbsp;litres.</p>
+        <p>The speed of each soil is the least that Ontario’s <a href="https://www.ontario.ca/document/stormwater-management-planning-and-design-manual/stormwater-management-plan-and-swmp-design">Stormwater Management Planning and Design Manual</a> counts on. It has none for clay and silt, so that one is the median that the <a href="https://wiki.sustainabletechnologies.ca/wiki/Low_permeability_soils">Toronto region’s guide</a> gives for such soils.</p>
+        <p>“Victoria” is the <a href="https://www.crd.ca/media/22923">rain garden sheet</a> of the Capital Regional District. The parking spot is the one in <a href="https://www.toronto.ca/zoning/bylaw_amendments/ZBL_NewProvision_Chapter200_5.htm">Toronto’s zoning by-law</a>, 5.6 by 2.6&nbsp;m.</p>
+        <p>Towns come from <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p>
+      </section>
+    </div>
+  </main>
+  <footer class="foot">
+    <div class="wrap"><p><a href="/">All tools</a></p><p>Made by <a href="https://andreschardong.com/">Andre Schardong</a></p></div>
+  </footer>
+</body>
+</html>

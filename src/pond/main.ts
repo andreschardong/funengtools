@@ -6,6 +6,7 @@ import { createNumberField, stepFor } from '../shared/fields';
 import type { NumberField } from '../shared/fields';
 import { PERIODS, curveFor } from '../shared/idf';
 import type { DepthCurve } from '../shared/idf';
+import { SHORTEST, gapAt } from '../shared/lengths';
 import { POND_SITE, pipeFor } from '../shared/links';
 import { whatIsMissing } from '../shared/missing';
 import type { Reading } from '../shared/numbers';
@@ -26,7 +27,7 @@ import { explain } from './how';
 import { HOLDINGS } from './kinds';
 import type { Kind } from './kinds';
 import {
-  SHORTEST, gapAt, needFor, needsFor, rainOf, rangeFor,
+  needFor, needsFor, rainOf, rangeFor,
 } from './need';
 import type { Release, Site } from './need';
 import {

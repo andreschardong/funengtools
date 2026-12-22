@@ -66,6 +66,19 @@ hectares of townhouses at Toronto City that may let out what a field did in a 2-
 - The release rules, the runoff of a field, the smallest hole, the slopes and the depths are those of Toronto (July 2026),
   Mississauga (2025) and Ontario's Stormwater Management Planning and Design Manual (March 2003).
 
+## How big a rain garden does your roof need?
+
+[funengtools.com/how-big-a-rain-garden](https://funengtools.com/how-big-a-rain-garden/)
+
+The garden that soaks up what runs off a roof once the rain barrels are full. For a roof of 120 m² at Toronto City, one
+barrel and a dip of 15 cm in loam, a 2-year storm needs about 21 m². "Let it rain" fills the barrel, then the garden, and
+lets it drain. A test with a shovel, a bucket and a ruler gives the speed of your own soil.
+
+- Every length of rain from 10 minutes to a day is tried, and the one that needs the most garden counts. The formula is
+  the one in the Low Impact Development guide of the Toronto region, with the rain on the garden itself counted too.
+- The soils are those of Ontario's Stormwater Management Planning and Design Manual (March 2003). The soil test, the
+  depths and the distances are those of the Toronto region's guide and of the Capital Regional District in Victoria.
+
 ## Can you spot a 100-year storm?
 
 [funengtools.com/can-you-spot-a-100-year-storm](https://funengtools.com/can-you-spot-a-100-year-storm/)
@@ -91,6 +104,8 @@ again. The answers stay in the player's browser.
 - `src/pond/storage.test.ts` follows the water into and out of ponds, tanks and parking lots in small steps of time, and
   compares the quick rule with two Ottawa site reports and the time to empty with the formula in Ontario's manual.
   `src/pond/need.test.ts` tries every minute of rain without the shortcut that the page takes.
+- `src/garden/size.test.ts` sends the rain through the barrels and into the garden in small steps of time. The garden the
+  page gives is full to the brim when the rain stops, and no other length of rain fills it further.
 - `src/quiz/rounds.test.ts` looks up all 1,830 storms of the quiz in the yearly records, and works out again what the page
   says about them.
 - `src/pages.test.ts` keeps the numbers written in the pages in step with the data.
@@ -114,8 +129,8 @@ real ones.
 | Path | What it holds |
 |---|---|
 | `index.html`, `404.html` | The home page and the page for wrong addresses |
-| `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/`, `will-the-street-flood/`, `how-big-a-pond/`, `can-you-spot-a-100-year-storm/` | The page of each tool |
-| `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`) |
+| `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/`, `will-the-street-flood/`, `how-big-a-pond/`, `how-big-a-rain-garden/`, `can-you-spot-a-100-year-storm/` | The page of each tool |
+| `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
 | `src/quiz/` | The quiz: the round of a day (`rounds.ts`), the points, what the browser remembers (`memory.ts`) and every sentence |
 | `src/shared/` | What tools share: ECCC's rainfall (`idf.ts`, `gumbel.ts`), how rare a storm is (`rarity.ts`, `gauge.ts`), runoff (`runoff.ts`, `surfaces.ts`), pipes (`manning.ts`), the station search, the blanks in the sentence, numbers and units |
 | `src/styles/` | `base.css` for every page, `tool.css` for every tool, and one file for each page |
