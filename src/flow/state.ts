@@ -1,7 +1,7 @@
 // The site on the page, kept in the address so a link opens the same one.
 import { PERIODS } from '../shared/idf';
-import { SURFACES, UNITS } from './surfaces';
-import type { Unit } from './surfaces';
+import { SURFACES, UNITS } from '../shared/surfaces';
+import type { Unit } from '../shared/surfaces';
 import { readArea, readCoefficient, readMinutes } from './words';
 
 export interface Patch {

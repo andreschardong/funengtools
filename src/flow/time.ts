@@ -3,8 +3,8 @@ import { byId, h, say } from '../shared/dom';
 import { createNumberField, stepFor } from '../shared/fields';
 import { numeral } from '../shared/numbers';
 import { NB } from '../shared/words';
-import { HARD_GROUND, airport, bransbyWilliams } from './runoff';
-import type { Part } from './runoff';
+import { HARD_GROUND, airport, bransbyWilliams } from '../shared/runoff';
+import type { Part } from '../shared/runoff';
 import { readMetres, readSlope } from './words';
 
 const FASTEST = 5;

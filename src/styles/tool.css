@@ -120,13 +120,21 @@ body:not(.has-answer) .verdict h2 { font-size: clamp(1.7rem, 4vw, 2.6rem); line-
 .answer .plate { width: min(100%, 392px); margin-inline: auto; padding: 46px 20px 24px; }
 /* Before the script has drawn anything there is no plate to show, only room for it, and what comes below is not in its
    place yet. Each page gives its drawing's width and height. */
-.answer .plate:empty, body:has(.answer .plate:empty) .band { visibility: hidden; }
+.answer .plate:empty, body:has(.answer .plate:empty) :is(.band, .reading) { visibility: hidden; }
 .answer .plate:empty::before { content: ''; display: block; aspect-ratio: var(--drawing); }
 @media (scripting: none) {
   .answer, .band, .place { display: none; }
+  body .reading { visibility: visible !important; }
 }
 .drawing { display: block; width: 100%; height: auto; overflow: visible; user-select: none; -webkit-user-select: none; }
 .drawing text { fill: var(--ink); font-size: 15px; }
+
+.duck { pointer-events: none; }
+.duck-body, .duck-neck { fill: #ffcf2e; }
+.duck-body { stroke: #13212b; stroke-width: 3; }
+.duck-beak { fill: #e8701a; stroke: #13212b; stroke-width: 2.5; stroke-linejoin: round; }
+.duck-eye { fill: #13212b; }
+.duck-wing { fill: none; stroke: #13212b; stroke-width: 3; stroke-linecap: round; }
 
 /* ---------------------------------------------------------------- the rest */
 .band { border-top: 1px solid var(--line); padding-block: 56px 64px; }
@@ -144,6 +152,36 @@ th, td { padding: 8px 14px; border-bottom: 1px solid var(--line); text-align: ri
 thead th { font-weight: 700; vertical-align: bottom; white-space: normal; }
 th:first-child { padding-left: 0; text-align: left; }
 tbody th { font-weight: 650; }
+
+/* The same question with another size or storm: a row of small pictures, each a button that tries it. */
+.others { --largest: min(84px, 20vw); list-style: none; margin-top: 28px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); align-items: end; gap: 14px 4px; }
+/* Room for them before the script has drawn them. */
+.others:empty { min-height: calc(var(--largest) + 79px); }
+.others li { display: grid; justify-items: center; }
+.other {
+  display: grid;
+  justify-items: center;
+  min-width: 100%;
+  padding: 10px 0 8px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: none;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+.other svg { display: block; height: auto; margin-bottom: 8px; }
+.other:hover { background: var(--glass); }
+.other[aria-pressed='true'] { border-color: var(--ink); }
+.other.is-over { color: var(--muted); }
+
+@media (min-width: 740px) {
+  .others { --largest: 9.5vw; grid-template-columns: repeat(7, auto); justify-content: space-between; }
+  .other { padding-inline: 6px; font-size: inherit; }
+}
+@media (min-width: 1000px) {
+  .others { --largest: 124px; }
+  .other { padding-inline: 12px; }
+}
 
 /* ---------------------------------------------------------------- the reading */
 .reading { display: grid; grid-template-columns: minmax(0, 1fr); gap: 64px; padding-block: 8px 80px; }
@@ -171,6 +209,10 @@ var { font-style: italic; font-weight: 600; margin-right: 0.06em; }
 /* One line for each part of the sentence, or a longer number would push the next part down while it is typed. */
 @media (max-width: 519px) {
   .phrase { flex: 0 0 100%; }
+}
+/* Two short parts that share a line where there is room for both. */
+@media (min-width: 520px) {
+  .is-long .is-joined { flex: 0 0 auto; }
 }
 @media (max-width: 359px) {
   .is-long { font-size: 1.2rem; }

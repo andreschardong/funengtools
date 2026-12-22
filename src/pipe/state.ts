@@ -1,6 +1,6 @@
 // The pipe on the page, kept in the address so a link opens the same one.
-import { MATERIALS } from './manning';
-import type { Material } from './manning';
+import { MATERIALS } from '../shared/manning';
+import type { Material } from '../shared/manning';
 import { readFlow, readRoughness, readSlope } from './words';
 
 /** Litres a second in one of each unit. */

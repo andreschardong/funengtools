@@ -13,7 +13,7 @@ test('opens on the example, answered', { tag: '@engines' }, async ({ page }) => 
   await expect(page.locator('#fact-street')).toBeHidden();
   await expect(page.locator('#pipe svg')).toHaveAttribute('aria-label', /^A 450\smm pipe cut across, 74% full of water, with a rubber duck for scale\.$/);
   await expect(page.locator('#how-body')).toContainText('= 0.285 m³/s');
-  await expect(page.locator('.size[aria-pressed="true"]')).toHaveText('450 mm 74% full');
+  await expect(page.locator('.other[aria-pressed="true"]')).toHaveText('450 mm 74% full');
 });
 
 test('follows what is typed and keeps it in the address', { tag: '@engines' }, async ({ page }) => {
@@ -130,7 +130,7 @@ test('says so when no single pipe is big enough', async ({ page }) => {
   await expect(page.locator('#more')).toHaveText('The largest standard size, 3600 mm, carries 30 m³/s on this slope.');
   await expect(page.locator('#fact-other')).toHaveText('This pipe on a 2.84% slope, or 3 of these pipes side by side.');
   await expect(page.locator('.pipe-needed')).toBeHidden();
-  await expect(page.locator('.size[aria-pressed="true"]')).toHaveText('3600 mm too small');
+  await expect(page.locator('.other[aria-pressed="true"]')).toHaveText('3600 mm too small');
 });
 
 test('mentions the smallest pipe allowed under a street', async ({ page }) => {

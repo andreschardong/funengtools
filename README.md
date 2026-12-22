@@ -39,6 +39,18 @@ water runs in it. The drawing is to scale, down to the rubber duck. 254 L/s on a
 - The roughness, the smallest sizes and the limits on speed are those of Ontario's sewer design criteria (May 2023).
   The sizes are the ones made in Canada.
 
+## Will the street flood?
+
+[funengtools.com/will-the-street-flood](https://funengtools.com/will-the-street-flood/)
+
+How deep a storm runs along the curbs once the pipe under the street is full. Three hectares of homes at Toronto City on a
+1% slope with a 450 mm pipe: the 100-year storm runs 9 cm deep, from curb to curb. "Let it rain" plays the storm.
+
+- The runoff is that of the tool above, over 10 minutes. The pipe takes what it carries full, by Manning's formula, and
+  the rest runs along both curbs by the gutter formula of HEC-22, summed over the road and the grass beside it.
+- The page compares the depth with Toronto's rule for new local streets, and the depth and speed with what a child of
+  20 kg can withstand (Toronto's Design Criteria for Sewers and Watermains, July 2026).
+
 ## How the numbers are checked
 
 - `scripts/build-data.mjs` repeats ECCC's fit at every station and duration. It stops, writing nothing, unless all of
@@ -46,8 +58,9 @@ water runs in it. The drawing is to scale, down to the rubber duck. 254 L/s on a
   file. ECCC's tables list Ste-Clotilde (7027039) twice, with records to 2021 and to 2024. The site uses the first, as
   the station's own file does.
 - `src/storm/rarity.test.ts` compares what the site ships with those tables again on every run.
-- `src/flow/runoff.test.ts` and `src/pipe/manning.test.ts` work through the examples printed in the U.S. Federal Highway
-  Administration's Urban Drainage Design Manual (HEC-22, 2024), Ontario's charts and an Ontario drainage report.
+- `src/shared/runoff.test.ts`, `src/shared/manning.test.ts` and `src/flood/street.test.ts` work through the examples
+  printed in the U.S. Federal Highway Administration's Urban Drainage Design Manual (HEC-22, 2024), Ontario's charts and
+  an Ontario drainage report.
 - `src/pages.test.ts` keeps the numbers written in the pages in step with the data.
 
 ## Run it
@@ -69,9 +82,9 @@ real ones.
 | Path | What it holds |
 |---|---|
 | `index.html`, `404.html` | The home page and the page for wrong addresses |
-| `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/` | The page of each tool |
-| `src/storm/`, `src/flow/`, `src/pipe/` | The code of each tool: the arithmetic (`rarity.ts`, `runoff.ts`, `manning.ts`), every sentence (`words.ts`), the address (`state.ts`), the drawing and the working (`how.ts`) |
-| `src/shared/` | What tools share: ECCC's rainfall (`idf.ts`, `gumbel.ts`), the station search, the blanks in the sentence, numbers and units |
+| `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/`, `will-the-street-flood/` | The page of each tool |
+| `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`rarity.ts`, `street.ts`) |
+| `src/shared/` | What tools share: ECCC's rainfall (`idf.ts`, `gumbel.ts`), runoff (`runoff.ts`, `surfaces.ts`), pipes (`manning.ts`), the station search, the blanks in the sentence, numbers and units |
 | `src/styles/` | `base.css` for every page, `tool.css` for every tool, and one file for each page |
 | `src/data/` | Stations, towns and map outlines, built by `scripts/build-data.mjs` |
 | `public/data/years/` | The yearly record of each station, loaded when the station is opened |

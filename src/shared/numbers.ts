@@ -22,6 +22,10 @@ export const threeDigits = (value: number): string => digits(value, 3);
 
 export type Typed = { ok: true; value: number } | { ok: false; empty: boolean };
 
+/** What a tool makes of a typed number: its value, or what is wrong with it as the page says it. */
+export type Reading = { ok: true; value: number } | { ok: false; problem: string };
+export const problem = (text: string): Reading => ({ ok: false, problem: text });
+
 /** "1,000" and "1 000" are a thousand, but "60,5" is sixty and a half and "0,125" an eighth. */
 const THOUSANDS = /^[1-9]\d{0,2}([,\s]\d{3})+(\.\d*)?$/;
 

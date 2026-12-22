@@ -1,17 +1,13 @@
 // Every sentence of the pipe tool that depends on the numbers.
-import { numeral, readNumber, threeDigits } from '../shared/numbers';
-import { NB, flowName, percent } from '../shared/words';
-import { capacity, fullSpeed, slopeFor } from './manning';
-import type { Fill, Pipe } from './manning';
-
-/** "1050 mm". Pipe sizes are names more than numbers, so they get no comma. */
-export const sizeName = (size: number): string => `${size}${NB}mm`;
-
-/** "0.62 m/s", "2.1 m/s" */
-export const speedName = (speed: number): string => `${numeral(speed, speed < 0.995 ? 2 : 1)}${NB}m/s`;
-
-/** "1%", "0.175%" */
-export const slopeName = (slope: number): string => `${threeDigits(slope)}%`;
+import {
+  numeral, problem, readNumber, threeDigits,
+} from '../shared/numbers';
+import type { Reading } from '../shared/numbers';
+import {
+  NB, flowName, percent, sizeName, slopeName, speedName,
+} from '../shared/words';
+import { capacity, fullSpeed, slopeFor } from '../shared/manning';
+import type { Fill, Pipe } from '../shared/manning';
 
 /** The answer in one line. `smallest` is null when no size is big enough, `chosen` when the page picks the size. */
 export function headline(smallest: number | null, chosen: number | null): string {
@@ -85,9 +81,6 @@ export function otherWays(pipe: Pipe, flow: number, smallest: number | null, bel
   const text = ways.length > 1 ? ways.join(', or ') : (ways[0] as string).replace('on this one', 'on this slope');
   return { title: 'What would work?', text: `${text.charAt(0).toUpperCase()}${text.slice(1)}.` };
 }
-
-export type Reading = { ok: true; value: number } | { ok: false; problem: string };
-const problem = (text: string): Reading => ({ ok: false, problem: text });
 
 /** Reads a flow, in the unit it is typed in. */
 export function readFlow(text: string): Reading {

@@ -45,6 +45,16 @@
 .notch { stroke: var(--paper); stroke-width: 3; stroke-linecap: round; }
 .wall { fill: none; stroke: var(--concrete); stroke-width: 9; }
 .front { fill-opacity: 0.55; }
+.full { fill: var(--water); }
+.rain { fill: none; stroke: var(--water); stroke-width: 2.4; stroke-linecap: round; opacity: 0.6; }
+.boot > * { fill: #d9432f; stroke: #13212b; stroke-width: 4; stroke-linejoin: round; }
+.boot.back > * { fill: #b33222; }
+.boot > .band { fill: #ffcf2e; }
+.boot > .sole { fill: #13212b; }
+.soil { fill: #dfd6c8; }
+.asphalt { fill: #56666f; }
+.kerb { fill: var(--concrete); stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
+.grass { fill: none; stroke: #4c8b2b; stroke-width: 4; stroke-linecap: round; }
 .duck > * { fill: #ffcf2e; stroke: #13212b; stroke-width: 3; stroke-linejoin: round; }
 .duck .neck { stroke: none; }
 .duck .beak { fill: #e8701a; }
@@ -68,12 +78,15 @@
 
 @media (prefers-color-scheme: dark) {
   .board { --clip: #a9bac3; }
+  .soil { fill: #2c2a27; }
+  .asphalt { fill: #46565f; }
 }
 
 @media (min-width: 640px) {
   .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px 36px; }
+  .sheet { grid-column: 1 / -1; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; gap: 36px; padding: 52px 36px 36px; }
 }
 @media (min-width: 1000px) {
   .tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .sheet { grid-column: 1 / -1; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; gap: 48px; padding: 52px 44px 40px; }
+  .sheet { grid-column: span 2; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 }

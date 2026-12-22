@@ -8,8 +8,8 @@ import {
   NB, durationAdjective, durationName, flowName,
 } from '../shared/words';
 import { formula, v } from '../shared/working';
-import { raiseFor, raised } from './runoff';
-import type { Part, Peak } from './runoff';
+import { raiseFor, raised } from '../shared/runoff';
+import type { Part, Peak } from '../shared/runoff';
 import { intensityName } from './words';
 
 const paragraph = (...parts: Child[]): HTMLElement => h('p', null, ...parts.flatMap((part) => (typeof part === 'string' ? unbroken(part) : [part])));

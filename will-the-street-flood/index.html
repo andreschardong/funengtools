@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Will the street flood? Storm sewer and overland flow for Canada</title>
+  <meta name="description" content="See how deep a storm runs on a street once its storm sewer is full, with the rain of 751 rain gauges across Canada built in. Shows every step. Free, no login.">
+  <link rel="canonical" href="https://funengtools.com/will-the-street-flood/">
+  <meta name="theme-color" content="#ffcf2e" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c2b35" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Fun Eng Tools">
+  <meta property="og:title" content="Will the street flood?">
+  <meta property="og:description" content="Pick a storm, a street and its pipe, then let it rain. With the rain of 751 rain gauges across Canada built in.">
+  <meta property="og:url" content="https://funengtools.com/will-the-street-flood/">
+  <meta property="og:image" content="https://funengtools.com/og-flood.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A street cut across at the curb, with water around a pair of rubber boots, next to the words: Will the street flood?">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Will the street flood?",
+    "url": "https://funengtools.com/will-the-street-flood/",
+    "description": "Finds how deep a storm runs on a street when its storm sewer is full, with the rainfall data of Environment and Climate Change Canada for 751 Canadian stations.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript",
+    "isAccessibleForFree": true,
+    "inLanguage": "en-CA",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CAD" },
+    "isPartOf": { "@type": "WebSite", "name": "Fun Eng Tools", "url": "https://funengtools.com/" }
+  }
+  </script>
+  <link rel="preload" href="/node_modules/@fontsource-variable/national-park/files/national-park-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/src/styles/base.css">
+  <link rel="stylesheet" href="/src/styles/tool.css">
+  <link rel="stylesheet" href="/src/styles/flood.css">
+  <script type="module" src="/src/flood/main.ts"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the tool</a>
+  <header class="bar board">
+    <div class="wrap"><a class="brand" href="/">Fun Eng Tools</a></div>
+  </header>
+  <main id="main">
+    <section class="ask board">
+      <div class="wrap">
+        <h1>Will the street flood?</h1>
+        <noscript><p class="noscript">This tool works out its answers in your browser, so it needs JavaScript turned on.</p></noscript>
+        <form id="question" class="sentence is-long" autocomplete="off">
+          <span class="phrase">A <span class="select"><select id="years" class="blank" aria-label="Storm"><option>100-year</option></select></span> storm hits</span>
+          <span class="phrase phrase-place"><span class="combo"><input id="station" class="blank" type="text" role="combobox" aria-expanded="false" aria-controls="station-list" aria-autocomplete="list" aria-describedby="place-note" aria-label="Station or town" enterkeyhint="search" spellcheck="false" autocapitalize="words" value="Toronto City, ON"><ul id="station-list" class="options" role="listbox" aria-label="Stations and towns" hidden></ul></span></span>
+          <span class="phrase">where <span class="piece"><input id="area" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="3" aria-label="Area in hectares" aria-describedby="verdict"> ha of</span> <span class="select"><select id="surface" class="blank" aria-label="What drains to the street"><option>single-family homes</option></select></span></span>
+          <span class="phrase is-joined">drain to a street</span>
+          <span class="phrase is-joined">on a <span class="piece"><input id="slope" class="blank number" type="text" inputmode="decimal" enterkeyhint="done" value="1" aria-label="Slope in percent" aria-describedby="verdict"> % slope</span></span>
+          <span class="phrase">with a <span class="piece"><span class="select"><select id="size" class="blank" aria-label="Pipe under the street"><option>450 mm</option></select></span> pipe.</span></span>
+        </form>
+        <p class="place"><button id="locate" class="text-button" type="button" hidden>Use my location</button> <span id="place-note" role="status"></span></p>
+      </div>
+    </section>
+
+    <div class="wrap answer">
+      <section class="verdict" aria-labelledby="verdict">
+        <h2 id="verdict" tabindex="-1"></h2>
+        <p id="missing" hidden></p>
+      </section>
+      <div id="street" class="plate"></div>
+      <section id="facts" class="facts" aria-label="What that means" hidden>
+        <p><strong>Where does it go?</strong> <span id="fact-split"></span></p>
+        <p><strong>Would a city allow that?</strong> <span id="fact-rule"></span></p>
+        <p><strong>Could it sweep a child away?</strong> <span id="fact-child"></span></p>
+        <p><strong>What can the pipe take alone?</strong> <span id="fact-alone"></span></p>
+        <p><strong>What would keep the street dry?</strong> <span id="fact-dry"></span></p>
+        <p><strong>Leaves on the catch basins?</strong> <span id="fact-leaves"></span></p>
+        <p class="actions"><button id="copy" class="button" type="button">Copy link to this street</button></p>
+      </section>
+      <p id="announcement" class="visually-hidden" role="status"></p>
+    </div>
+
+    <section id="others" class="band" aria-labelledby="others-title">
+      <div class="wrap">
+        <h2 id="others-title">The same street in every storm</h2>
+        <p class="lead">These are the years between storms like it, on average. Pick one to put it on the street.</p>
+        <ul id="storms" class="others"></ul>
+      </div>
+    </section>
+
+    <div class="wrap reading">
+      <section id="how" aria-labelledby="how-title" hidden>
+        <h2 id="how-title">How it’s worked out</h2>
+        <div id="how-body" class="working"></div>
+      </section>
+
+      <section aria-labelledby="limits-title">
+        <h2 id="limits-title">What it can’t tell you</h2>
+        <ul class="limits">
+          <li><strong>What happens at a low spot.</strong> This street runs downhill all the way. Where a street dips, water collects and gets much deeper.</li>
+          <li><strong>What your own street does.</strong> The page draws one kind of local street: 8.5&nbsp;m between the curbs, a 15&nbsp;cm curb, and a 2% slope from the crown to the curb and up to the front yards.</li>
+          <li><strong>What the catch basins let in.</strong> The page assumes that they let in all the pipe can take. Too few of them leave more water on the street.</li>
+          <li><strong>What a longer storm does.</strong> The rain here lasts the 10&nbsp;minutes that it takes to reach the catch basins of a small neighbourhood. From a bigger area, water keeps coming for longer.</li>
+          <li><strong>Whether a basement stays dry.</strong> When the pipes are full, water can also come up through a floor drain. Ask your city for its flood maps and its advice on backwater valves.</li>
+          <li><strong>Whether a design is safe.</strong> Cities set their own storms, depths and pipes. This is for learning and quick checks. A design needs those rules and an engineer’s judgment.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="sources-title">
+        <h2 id="sources-title">Where the numbers come from</h2>
+        <p>The rain is in the <a href="https://climate.weather.gc.ca/prods_servs/engineering_e.html">Engineering Climate Datasets</a> of Environment and Climate Change Canada (ECCC), IDF release 3.40 of December 2025. It contains information licensed under the <a href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence – Canada</a>. This site is independent: ECCC doesn’t run or endorse it.</p>
+        <p>The formula for water along a curb and the roughness of asphalt are from the <a href="https://transportation.ky.gov/Highway-Design/Drainage%20Manual/HEC-22(2024-02).pdf">Urban Drainage Design Manual</a> (HEC-22, 2024) of the U.S. Federal Highway Administration. The tool gives the same answer as that manual’s worked example. For grass, the page uses 0.05, from the manual’s range for channels with plants.</p>
+        <p>The depth on new local streets, what a child can withstand, the 10&nbsp;minutes and the 2-year storm for pipes are Toronto’s, from its <a href="https://www.toronto.ca/wp-content/uploads/2026/07/8eaa-ecs-specs-dcm-design-criteria-sewers-watermains-July2026compressed.pdf">Design Criteria for Sewers and Watermains</a> (July 2026). The 10-year storm is from <a href="https://www.mississauga.ca/wp-content/uploads/2020/08/25164600/Section-8-Storm-Drainage-Design-Requirements-2025.pdf">Mississauga’s rules</a> of 2025.</p>
+        <p>The share of the rain that runs off, and the extra for rare storms, are Ontario’s, from chart 1.07 of the <a href="https://tcp.mto.gov.on.ca/sites/default/files/2023-04/MTO%20Hydrotechnical%20Design%20Charts.pdf">MTO Hydrotechnical Design Charts</a> (January 2023). The smallest pipe under a street and its roughness are from Ontario’s <a href="https://www.cityofkingston.ca/media/apfaaoks/clieca_designcriteriaforecas.pdf">Design Criteria for Sanitary Sewers, Storm Sewers and Forcemains</a> (May 2023).</p>
+        <p>Towns come from <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p>
+      </section>
+    </div>
+  </main>
+  <footer class="foot">
+    <div class="wrap"><p><a href="/">All tools</a></p><p>Made by <a href="https://andreschardong.com/">Andre Schardong</a></p></div>
+  </footer>
+</body>
+</html>

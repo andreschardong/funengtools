@@ -2,11 +2,12 @@
 import { h, unbroken } from '../shared/dom';
 import type { Child } from '../shared/dom';
 import { digits, numeral, threeDigits } from '../shared/numbers';
-import { NB, flowName, percent } from '../shared/words';
+import {
+  NB, flowName, percent, sizeName, slopeName, speedName,
+} from '../shared/words';
 import { formula, v } from '../shared/working';
-import type { Fill, Pipe } from './manning';
-import { capacity, fullSpeed } from './manning';
-import { sizeName, slopeName, speedName } from './words';
+import type { Fill, Pipe } from '../shared/manning';
+import { capacity, fullSpeed } from '../shared/manning';
 
 const paragraph = (...parts: Child[]): HTMLElement => h('p', null, ...parts.flatMap((part) => (typeof part === 'string' ? unbroken(part) : [part])));
 const four = (value: number): string => digits(value, 4);

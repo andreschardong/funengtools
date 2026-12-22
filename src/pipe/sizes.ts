@@ -1,8 +1,7 @@
 // The same water in the sizes around the answer, drawn to scale. Each one is a button that tries it.
 import { h, s } from '../shared/dom';
-import { percent } from '../shared/words';
-import type { Fill } from './manning';
-import { sizeName } from './words';
+import { percent, sizeName } from '../shared/words';
+import type { Fill } from '../shared/manning';
 
 const SHOWN = 7;
 
@@ -40,7 +39,7 @@ export function createSizeStrip(container: Element, onSize: (size: number) => vo
       s('circle', { class: 'size-wall', r: 1.05 }),
     );
     const [name, share] = [h('strong'), h('span')];
-    const button = h('button', { type: 'button', class: 'size' }, picture, name, ' ', share);
+    const button = h('button', { type: 'button', class: 'other' }, picture, name, ' ', share);
     button.addEventListener('click', () => onSize(Number(button.value)));
     return { button, picture, water, name, share };
   });

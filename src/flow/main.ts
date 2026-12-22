@@ -16,11 +16,11 @@ import { createPatchFields } from './patches';
 import { createRack } from './rack';
 import {
   LARGEST_SITE, peaksFor, raiseFor, siteOf,
-} from './runoff';
-import type { Part, Peak } from './runoff';
+} from '../shared/runoff';
+import type { Part, Peak } from '../shared/runoff';
 import { largestArea, readSite, writeSite } from './state';
-import { SURFACES, UNITS } from './surfaces';
-import type { Surface } from './surfaces';
+import { SURFACES, UNITS } from '../shared/surfaces';
+import type { Surface } from '../shared/surfaces';
 import { createTimeHelper } from './time';
 import {
   headline, picture, rainSentence, raiseSentence, rangeSentence, readArea, readCoefficient, readMinutes, shareSentence,

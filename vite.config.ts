@@ -10,6 +10,7 @@ export default defineConfig({
     storm: page('how-rare-was-that-storm/index.html'),
     flow: page('how-much-water-runs-off/index.html'),
     pipe: page('how-big-a-pipe/index.html'),
+    flood: page('will-the-street-flood/index.html'),
     notFound: page('404.html'),
   },
   build: {

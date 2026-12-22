@@ -3,8 +3,8 @@ import { h } from '../shared/dom';
 import { createNumberField, stepFor } from '../shared/fields';
 import { MOST_PATCHES, largestArea } from './state';
 import type { Patch, Site } from './state';
-import { SURFACES, SURFACE_GROUPS, UNITS } from './surfaces';
-import type { Unit } from './surfaces';
+import { SURFACES, SURFACE_GROUPS, UNITS } from '../shared/surfaces';
+import type { Unit } from '../shared/surfaces';
 import { readArea, readCoefficient } from './words';
 
 export interface PatchFields {

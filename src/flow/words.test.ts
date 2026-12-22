@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { NB, flowName } from '../shared/words';
-import type { Peak } from './runoff';
-import type { Surface } from './surfaces';
-import { SURFACES } from './surfaces';
+import type { Peak } from '../shared/runoff';
+import type { Surface } from '../shared/surfaces';
+import { SURFACES } from '../shared/surfaces';
 import {
   headline, picture, rainSentence, raiseSentence, rangeSentence, readArea, readCoefficient, readMetres, readMinutes, readSlope,
   shareSentence,

@@ -1,8 +1,8 @@
 // The rational method: the largest flow off a site is the share of the rain that runs off, times how hard it rains, times
 // the area. How hard it rains depends on how long the site takes to drain.
-import { toReduced } from '../shared/gumbel';
-import { PERIODS } from '../shared/idf';
-import type { DepthCurve } from '../shared/idf';
+import { toReduced } from './gumbel';
+import { PERIODS } from './idf';
+import type { DepthCurve } from './idf';
 
 /** Part of a site with one kind of surface. */
 export interface Part {

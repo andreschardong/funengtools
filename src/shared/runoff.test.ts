@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import data from '../data/stations.json';
-import { PERIODS, curveFor } from '../shared/idf';
-import type { DepthCurve } from '../shared/idf';
-import { parseStations } from '../shared/stations';
+import { PERIODS, curveFor } from './idf';
+import type { DepthCurve } from './idf';
+import { parseStations } from './stations';
 import {
   airport, bransbyWilliams, flowOf, intensityOf, peakFor, peaksFor, raiseFor, raised, siteOf,
 } from './runoff';

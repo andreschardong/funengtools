@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { radiusFor } from './drawing';
-import { MATERIALS, fullSpeed } from './manning';
+import { MATERIALS, fullSpeed } from '../shared/manning';
 import { sizesAround, waterPath } from './sizes';
 import { flattestFor } from './slope';
 

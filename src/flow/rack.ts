@@ -3,7 +3,7 @@ import { s } from '../shared/dom';
 import { PERIODS } from '../shared/idf';
 import { threeDigits } from '../shared/numbers';
 import { flowName } from '../shared/words';
-import type { Peak } from './runoff';
+import type { Peak } from '../shared/runoff';
 
 // In the units of the drawing, which is about as wide as a phone.
 const WIDTH = 348;

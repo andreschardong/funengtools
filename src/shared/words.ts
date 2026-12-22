@@ -43,6 +43,15 @@ export const CUBIC = 999.5;
 /** A flow given in L/s: "352 L/s", "1.24 m³/s" */
 export const flowName = (flow: number): string => (flow < CUBIC ? `${threeDigits(flow)}${NB}L/s` : `${threeDigits(flow / 1000)}${NB}m³/s`);
 
+/** "1050 mm". Pipe sizes are names more than numbers, so they get no comma. */
+export const sizeName = (size: number): string => `${size}${NB}mm`;
+
+/** "0.62 m/s", "2.1 m/s" */
+export const speedName = (speed: number): string => `${numeral(speed, speed < 0.995 ? 2 : 1)}${NB}m/s`;
+
+/** "1%", "0.175%" */
+export const slopeName = (slope: number): string => `${threeDigits(slope)}%`;
+
 /** A share from 0 to 1 as a percentage, with a decimal only below 10 %. */
 export function percent(share: number): string {
   const value = share * 100;

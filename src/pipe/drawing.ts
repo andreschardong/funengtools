@@ -1,22 +1,18 @@
 // The drawing: the pipe cut across, with the water in it and a rubber duck for scale.
 import { s } from '../shared/dom';
 import { makeDraggable } from '../shared/drag';
-import { percent } from '../shared/words';
-import { FULL_LEVEL } from './manning';
-import type { Fill } from './manning';
-import { sizeName } from './words';
+import {
+  DUCK_ABOVE, DUCK_BELOW, DUCK_MM, duck,
+} from '../shared/duck';
+import { percent, sizeName } from '../shared/words';
+import { FULL_LEVEL } from '../shared/manning';
+import type { Fill } from '../shared/manning';
 
 // In the units of the drawing, which is about as wide as a phone.
 const WIDTH = 348;
 const HEIGHT = 436;
 const CENTRE = { x: WIDTH / 2, y: 196 };
 const WALL = 11;
-
-/** A bath duck is about this long, in mm. It is drawn 100 units long, from tail to beak, floating at 0. */
-const DUCK_MM = 100;
-/** From the water up to the top of its head, and down to its bottom. */
-const DUCK_ABOVE = 66;
-const DUCK_BELOW = 15;
 
 /** Bigger pipes are drawn bigger, but much less so than they are: 24 times the size is not even half as wide again. */
 export const radiusFor = (size: number): number => 104 + 38 * (Math.log(size / 150) / Math.log(24));
@@ -34,20 +30,6 @@ export interface View {
 export interface PipeDrawing {
   /** Without a view the pipe is empty. */
   update: (view: View | null) => void;
-}
-
-function duck(): SVGGElement {
-  return s(
-    'g',
-    { class: 'duck' },
-    s('path', { class: 'duck-body', d: 'M-48 -31C-50 -4 -34 15 0 15C32 15 45 0 43 -16C42 -24 38 -29 33 -32C10 -22 -8 -30 -22 -25C-32 -22 -40 -25 -48 -31Z' }),
-    s('circle', { class: 'duck-body', cx: 21, cy: -45, r: 20 }),
-    // Covers the line between the head and the body.
-    s('path', { class: 'duck-neck', d: 'M7 -34L33 -31L30 -22L4 -22Z' }),
-    s('path', { class: 'duck-beak', d: 'M39 -50Q50 -49 52 -43Q46 -37 37 -39Z' }),
-    s('circle', { class: 'duck-eye', cx: 28, cy: -50, r: 3 }),
-    s('path', { class: 'duck-wing', d: 'M-22 -12C-16 4 8 5 14 -10' }),
-  );
 }
 
 export function createPipeDrawing(container: Element, onLevel: (level: number) => void): PipeDrawing {

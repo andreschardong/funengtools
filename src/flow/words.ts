@@ -1,11 +1,14 @@
 // Every sentence of the peak-flow tool that depends on the numbers.
-import { numeral, readNumber, threeDigits } from '../shared/numbers';
+import {
+  numeral, problem, readNumber, threeDigits,
+} from '../shared/numbers';
+import type { Reading } from '../shared/numbers';
 import {
   CUBIC, NB, durationAdjective, flowName, percent,
 } from '../shared/words';
-import { LARGEST_SITE, raiseFor } from './runoff';
-import type { Peak } from './runoff';
-import type { Surface } from './surfaces';
+import { LARGEST_SITE, raiseFor } from '../shared/runoff';
+import type { Peak } from '../shared/runoff';
+import type { Surface } from '../shared/surfaces';
 
 /** The answer in one line. */
 export function headline(flow: number): string {
@@ -71,9 +74,6 @@ export function rangeSentence({ range: [low, high] }: Peak, years: number): stri
   const from = same ? flowName(low).split(NB)[0] : flowName(low);
   return `With ${years} years of data, the rain alone leaves room for ${from} to ${flowName(high)}. The coefficients and the minutes are estimates on top of that.`;
 }
-
-export type Reading = { ok: true; value: number } | { ok: false; problem: string };
-const problem = (text: string): Reading => ({ ok: false, problem: text });
 
 /** Reads an area. `largest` is in the unit it is typed in. */
 export function readArea(text: string, largest: number, unit: string): Reading {

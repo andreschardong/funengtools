@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NB } from '../shared/words';
-import { fill, slopeFor } from './manning';
-import type { Fill, Pipe } from './manning';
+import { fill, slopeFor } from '../shared/manning';
+import type { Fill, Pipe } from '../shared/manning';
 import {
   depthSentence, headline, limitSentence, otherWays, overflowSentence, readFlow, readMetres, readRoughness, readSlope, roomSentence, speedSentence,
 } from './words';

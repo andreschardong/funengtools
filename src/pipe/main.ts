@@ -2,13 +2,13 @@ import { createCopyButton } from '../shared/copy';
 import { byId, h, say } from '../shared/dom';
 import { createEcho } from '../shared/echo';
 import { createNumberField, stepFor } from '../shared/fields';
-import { flowName } from '../shared/words';
+import { flowName, sizeName } from '../shared/words';
 import { createPipeDrawing } from './drawing';
 import { explain } from './how';
 import {
   MATERIALS, capacity, fill, shareOfFull, smallestFor,
-} from './manning';
-import type { Pipe } from './manning';
+} from '../shared/manning';
+import type { Pipe } from '../shared/manning';
 import { createSizeStrip, sizesAround } from './sizes';
 import { createSlopeHelper } from './slope';
 import {
@@ -16,7 +16,7 @@ import {
 } from './state';
 import type { Unit } from './state';
 import {
-  depthSentence, headline, limitSentence, otherWays, overflowSentence, readFlow, readRoughness, readSlope, roomSentence, sizeName, speedSentence,
+  depthSentence, headline, limitSentence, otherWays, overflowSentence, readFlow, readRoughness, readSlope, roomSentence, speedSentence,
 } from './words';
 
 const question = readQuestion(location.search);

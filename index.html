@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fun Eng Tools: small engineering calculators</title>
-  <meta name="description" content="Small engineering calculators for storms, runoff and pipes, with Canada’s rainfall data built in. They open instantly, need no login and show their formulas.">
+  <meta name="description" content="Small engineering calculators for storms, runoff, pipes and streets, with Canada’s rainfall built in. They open instantly, need no login and show every step.">
   <link rel="canonical" href="https://funengtools.com/">
   <meta name="theme-color" content="#ffcf2e" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1c2b35" media="(prefers-color-scheme: dark)">
@@ -104,6 +104,35 @@
         <div>
           <h2><a href="/how-big-a-pipe/">How big a pipe does it need?</a></h2>
           <p>Type a flow and a slope. Get the smallest pipe that carries it, and see how full it runs and how fast.</p>
+        </div>
+      </li>
+      <li class="tool plate">
+        <svg viewBox="0 0 190 250" aria-hidden="true">
+          <defs><clipPath id="above"><path d="M0 0H190V130H0z"/></clipPath><clipPath id="drain"><circle cx="66" cy="193" r="36"/></clipPath></defs>
+          <path class="rain" d="M22 26l-3 13M58 8l-3 13M71 48l-3 13M98 22l-3 13M128 6l-3 13M150 34l-3 13M176 14l-3 13M184 52l-3 13M34 60l-3 13M112 50l-3 13"/>
+          <g clip-path="url(#above)"><rect class="water" x="0" y="94" width="190" height="120"/></g>
+          <g class="boot back" transform="translate(122 114) scale(.66)"><path d="M9-100H50C49-78 51-60 56-47C64-38 86-36 92-19V-6H4V-24C9-42 10-70 9-100Z"/><path class="sole" d="M3-8H93V0H57L53-4H34L30 0H3Z"/></g>
+          <g class="boot" transform="translate(104 115) scale(.66)"><path d="M9-100H50C49-78 51-60 56-47C64-38 86-36 92-19V-6H4V-24C9-42 10-70 9-100Z"/><path class="band" d="M9-100H50V-88H9.5Z"/><path class="sole" d="M3-8H93V0H57L53-4H34L30 0H3Z"/></g>
+          <g clip-path="url(#above)"><g class="water">
+            <g class="duck" transform="translate(80 94) scale(.36)"><path d="M-48-31C-50-4-34 15 0 15C32 15 45 0 43-16C42-24 38-29 33-32C10-22-8-30-22-25C-32-22-40-25-48-31Z"/><circle cx="21" cy="-45" r="20"/><path class="neck" d="M7-34L33-31L30-22L4-22Z"/><path class="beak" d="M39-50Q50-49 52-43Q46-37 37-39Z"/><circle class="eye" cx="28" cy="-50" r="3"/></g>
+            <rect class="front" x="0" y="94" width="190" height="120"/>
+            <path class="water-top" d="M0 94q11.9 4 23.75 0t23.75 0t23.75 0t23.75 0t23.75 0t23.75 0t23.75 0t23.75 0"/>
+          </g></g>
+          <path class="soil" d="M0 84H38L40 118L190 115V236q0 8 -8 8H8q-8 0 -8 -8z"/>
+          <path class="asphalt" d="M40 118L190 115V129L40 132z"/>
+          <path class="kerb" d="M8 84h28q2.5 0 2.7 2.5L40 118V132H8z"/>
+          <path class="grass" d="M0 84H8M1 84v-6M5 84v-7"/>
+          <path class="glass" d="M57 118H75V170H57z"/><path class="full" d="M57 118H75V170H57z"/>
+          <path class="line" d="M57 118V157M75 118V157"/>
+          <circle class="wall" cx="66" cy="193" r="40.5"/>
+          <circle class="full" cx="66" cy="193" r="36"/>
+          <circle class="line" cx="66" cy="193" r="36"/>
+          <circle class="line" cx="66" cy="193" r="45"/>
+          <path class="full" d="M58.5 146H73.5V160H58.5z"/>
+        </svg>
+        <div>
+          <h2><a href="/will-the-street-flood/">Will the street flood?</a></h2>
+          <p>Pick a storm, a street and the pipe under it. Then let it rain, and see how deep the water gets.</p>
         </div>
       </li>
       <li class="tool sheet">

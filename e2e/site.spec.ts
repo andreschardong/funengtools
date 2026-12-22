@@ -1,9 +1,11 @@
 import AxeBuilder from '@axe-core/playwright';
 import {
-  FLOW, PIPE, STORM, expect, open, openStorm, suggestions, test,
+  FLOOD, FLOW, PIPE, STORM, expect, open, openStorm, suggestions, test,
 } from './helpers';
 
-const TOOLS = [STORM, FLOW, PIPE];
+const TOOLS = [STORM, FLOW, PIPE, FLOOD];
+/** The tools whose question names a place. */
+const PLACES = [STORM, FLOW, FLOOD];
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 900 };
 
@@ -38,27 +40,30 @@ for (const colorScheme of ['light', 'dark'] as const) {
         const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
         expect(violations.map(({ id, nodes }) => `${path} ${id}: ${nodes.map(({ target }) => target.join(' ')).join(', ')}`)).toEqual([]);
       };
-      // A site of several surfaces in a rare storm, a site that cannot be read, a pipe that fits and one that does not.
+      // A site of several surfaces in a rare storm, one without data, a pipe that fits, one that does not, and a wet and a dry street.
       await check(`${FLOW}?s=1200_roof_0.9&s=800_clay-flat_0.15&unit=m2&years=100&min=7&station=6158355`);
       await check(`${FLOW}?s=2_homes_0.4&min=5&station=1012055`);
       await check(PIPE);
       await check(`${PIPE}?flow=254&mm=375`);
+      await check(FLOOD);
+      await check(`${FLOOD}?years=2&mm=900`);
     });
   }
 }
 
 test('fits every screen without sideways scrolling', { tag: '@engines' }, async ({ page }) => {
-  // A dozen pages at eleven widths each.
-  test.setTimeout(150_000);
+  // Fifteen pages at eleven widths each.
+  test.setTimeout(180_000);
   const extra = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   for (const path of ['/', '/404', STORM, `${STORM}?mm=100&min=120&station=6158355`, `${STORM}?mm=45&min=180&station=8103201`, `${STORM}?mm=9&min=5&station=1012055`,
     `${FLOW}?s=2_homes_0.4&years=10&min=10&station=6158355`, `${FLOW}?s=12345678_field-rolling_0.45&s=450_pavement_0.88&unit=m2&years=200&min=1440&station=6158355`, `${FLOW}?s=2_duplexes_0.5&min=5&station=1012055`,
-    `${PIPE}?flow=254`, `${PIPE}?flow=254&mm=375`, `${PIPE}?flow=12345.67&unit=m3&pipe=paved&n=0.0225&slope=12.25`]) {
+    `${PIPE}?flow=254`, `${PIPE}?flow=254&mm=375`, `${PIPE}?flow=12345.67&unit=m3&pipe=paved&n=0.0225&slope=12.25`,
+    FLOOD, `${FLOOD}?years=200&station=10551R8&ha=9.75&of=duplexes&mm=250&slope=0.125`, `${FLOOD}?station=1012055`]) {
     await page.goto(path);
     for (const width of [320, 360, 390, 600, 740, 820, 999, 1000, 1024, 1280, 1920]) {
       await page.setViewportSize({ width, height: 800 });
       expect(await extra(), `${path} at ${width}`).toBeLessThanOrEqual(0);
-      if (!path.startsWith(STORM) && !path.startsWith(FLOW)) continue;
+      if (!PLACES.some((tool) => path.startsWith(tool))) continue;
       // The suggestions hang below a field that can be anywhere on the line.
       await page.locator('#station').fill('wa');
       await expect(suggestions(page).first()).toBeVisible();
@@ -71,7 +76,8 @@ test('fits every screen without sideways scrolling', { tag: '@engines' }, async 
 test('shows the working whole on the smallest phones', { tag: '@engines' }, async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   // Moresby Island has the deepest rain in the country, and so the longest numbers.
-  for (const path of [STORM, `${STORM}?mm=312.25&min=1440&station=10551R8`, FLOW, `${FLOW}?s=1234_plants_0.75&s=2345_field-hilly_0.65&years=100&min=1440&station=10551R8`, PIPE, `${PIPE}?flow=12.34&unit=m3&pipe=steel&n=0.0225&slope=0.125`]) {
+  for (const path of [STORM, `${STORM}?mm=312.25&min=1440&station=10551R8`, FLOW, `${FLOW}?s=1234_plants_0.75&s=2345_field-hilly_0.65&years=100&min=1440&station=10551R8`, PIPE, `${PIPE}?flow=12.34&unit=m3&pipe=steel&n=0.0225&slope=0.125`,
+    FLOOD, `${FLOOD}?years=200&station=10551R8&ha=9.75&of=downtown&mm=250&slope=12.25`]) {
     await open(page, path);
     await expect(page.locator('.marks tbody tr')).toHaveCount(7);
     const cut = await page.locator('.marks-block, .formula').evaluateAll((boxes) => boxes.filter((box) => {
@@ -92,7 +98,7 @@ test('links the home page to every tool', { tag: '@engines' }, async ({ page }) 
   await expect(page.locator('body')).toHaveClass(/has-map/);
   await page.getByRole('link', { name: 'Fun Eng Tools' }).click();
   await expect(page).toHaveURL(/\/$/);
-  for (const [name, path] of [['How much water runs off?', FLOW], ['How big a pipe does it need?', PIPE]] as const) {
+  for (const [name, path] of [['How much water runs off?', FLOW], ['How big a pipe does it need?', PIPE], ['Will the street flood?', FLOOD]] as const) {
     await page.getByRole('link', { name }).click();
     await expect(page).toHaveURL(new RegExp(`${path}(\\?|$)`));
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
@@ -141,6 +147,22 @@ test('moves nothing while a page loads', async ({ page }) => {
   }
 });
 
+test('downloads its font once, from the address it preloads', async ({ page }) => {
+  for (const path of ['/', ...TOOLS]) {
+    await page.goto(path, { waitUntil: 'networkidle' });
+    const { preloaded, downloaded, showing } = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return {
+        preloaded: document.querySelector<HTMLLinkElement>('link[rel="preload"][as="font"]')?.href,
+        downloaded: performance.getEntriesByType('resource').map(({ name }) => name).filter((name) => name.endsWith('.woff2')),
+        showing: document.fonts.check('700 1rem "National Park Variable"'),
+      };
+    });
+    expect(downloaded, path).toEqual([preloaded]);
+    expect(showing, path).toBe(true);
+  }
+});
+
 test('sends the security headers', async ({ request }) => {
   for (const path of ['/', ...TOOLS]) {
     const headers = (await request.get(path)).headers();
@@ -166,7 +188,7 @@ test('talks to no other site', async ({ page }) => {
   page.on('request', (request) => {
     if (new URL(request.url()).host !== new URL(page.url() === 'about:blank' ? request.url() : page.url()).host) elsewhere.push(request.url());
   });
-  for (const tool of [STORM, FLOW]) {
+  for (const tool of PLACES) {
     await open(page, tool);
     await page.locator('#station').click();
     await page.keyboard.type('calgary');

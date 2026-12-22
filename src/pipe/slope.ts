@@ -1,11 +1,10 @@
 // The slope of a pipe, worked out from how far it drops over its length.
 import { byId, h, say } from '../shared/dom';
 import { createNumberField, stepFor } from '../shared/fields';
-import { slopeFor } from './manning';
-import type { Pipe } from './manning';
-import {
-  SLOWEST, readMetres, readSlope, sizeName, slopeName,
-} from './words';
+import { slopeFor } from '../shared/manning';
+import type { Pipe } from '../shared/manning';
+import { sizeName, slopeName } from '../shared/words';
+import { SLOWEST, readMetres, readSlope } from './words';
 
 /** The flattest slope in % on which a full pipe still runs at a speed in m/s. */
 export function flattestFor(size: number, roughness: number, speed: number): number {

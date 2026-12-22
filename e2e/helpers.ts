@@ -4,14 +4,20 @@ import type { Page } from '@playwright/test';
 export const STORM = '/how-rare-was-that-storm/';
 export const FLOW = '/how-much-water-runs-off/';
 export const PIPE = '/how-big-a-pipe/';
+export const FLOOD = '/will-the-street-flood/';
 
 /** Every test fails if the page logs an error, throws, or trips its own security policy. */
 export const test = base.extend<{ quiet: string[] }>({
   quiet: [async ({ page }, use) => {
     const problems: string[] = [];
     page.on('console', (message) => {
+      const text = message.text();
       // Firefox also warns about the scripts Playwright itself runs in the page.
-      if (['error', 'warning'].includes(message.type()) && !message.text().includes('debugger eval code')) problems.push(message.text());
+      if (text.includes('debugger eval code')) return;
+      // On a second page the font comes out of the browser's memory, and a preload that was not needed gets a warning when
+      // the page stays open for a few seconds. The test "downloads its font once" checks the preload itself.
+      if (/preload/.test(text) && /within a few seconds/.test(text)) return;
+      if (['error', 'warning'].includes(message.type())) problems.push(text);
     });
     page.on('pageerror', (error) => problems.push(error.message));
     page.on('response', (response) => {

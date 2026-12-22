@@ -12,8 +12,8 @@ export function whatIsMissing({
   station: Station;
   minutes: number;
   stations: readonly Station[];
-  /** What else the visitor can do: "choose another duration" */
-  otherwise: string;
+  /** What else the visitor can do, if anything: "choose another duration" */
+  otherwise?: string;
   onUse: (station: Station) => void;
 }): Child[] {
   const has = DURATIONS.filter((duration) => curveFor(station.fits, duration));
@@ -26,5 +26,5 @@ export function whatIsMissing({
   if (!next) return [coverage];
   const button = h('button', { type: 'button', class: 'text-button' }, `Use ${labelOf(next.station)}`);
   button.addEventListener('click', () => onUse(next.station));
-  return [coverage, button, ` instead, ${kilometres(next.km)} away, or ${otherwise}.`];
+  return [coverage, button, ` instead, ${kilometres(next.km)} away${otherwise ? `, or ${otherwise}` : ''}.`];
 }
