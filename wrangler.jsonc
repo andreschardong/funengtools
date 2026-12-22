@@ -1,0 +1,14 @@
+// The site: static files on Cloudflare Workers. Deploy with `npm run deploy`.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "funengtools",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page"
+  },
+  "routes": [{ "pattern": "funengtools.com", "custom_domain": true }],
+  // One address only: no copy of the site on workers.dev for search engines to find.
+  "workers_dev": false,
+  "preview_urls": false
+}

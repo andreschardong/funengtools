@@ -1,0 +1,81 @@
+.home { padding-block: clamp(48px, 9vw, 112px) 56px; display: grid; gap: clamp(40px, 6vw, 72px); align-content: start; }
+
+.intro h1 { font-size: clamp(2.5rem, 13.4vw, 9.5rem); line-height: 1; letter-spacing: -0.03em; margin-left: -0.065em; }
+.intro p { margin-top: 16px; max-width: 34ch; font-size: clamp(1.25rem, 2.3vw, 1.6rem); font-weight: 550; line-height: 1.35; }
+.intro .button { display: inline-grid; align-items: center; padding-inline: 22px; font-size: 1.125rem; text-decoration: none; }
+
+.tools { list-style: none; padding: 0; display: grid; gap: 40px; align-items: start; }
+
+.tool { position: relative; color: var(--ink); background: var(--paper); --focus: var(--link); }
+.tool h2 { font-size: clamp(1.5rem, 2.6vw, 1.9rem); }
+.tool h2 a { color: inherit; text-decoration: none; }
+.tool h2 a:hover { text-decoration: underline; }
+/* The whole object opens the tool. */
+.tool h2 a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.tool h2 a:focus-visible { outline: none; }
+.tool:has(a:focus-visible) { outline: 4px solid var(--board-title); outline-offset: 5px; }
+.tool p { margin-top: 10px; }
+.tool svg { display: block; width: 100%; height: auto; }
+
+/* The gauge's enamel plate. */
+.plate { padding: 34px 26px 26px; border: 3px solid var(--ink); border-radius: 18px; display: grid; gap: 18px; }
+.plate::before, .plate::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: linear-gradient(45deg, var(--ink) 43%, var(--paper) 43% 57%, var(--ink) 57%);
+}
+.plate::before { left: 13px; }
+.plate::after { right: 13px; }
+.plate svg { width: min(190px, 52vw); margin-inline: auto; }
+
+/* The chart's sheet, held by a clip. */
+.sheet { padding: 46px 28px 28px; display: grid; gap: 18px; margin-top: 16px; }
+.sheet::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -18px;
+  width: 132px;
+  height: 40px;
+  translate: -50% 0;
+  background: var(--clip);
+  clip-path: polygon(0 100%, 8% 42%, 34% 42%, 38% 0, 62% 0, 66% 42%, 92% 42%, 100% 100%);
+}
+.board { --clip: #13212b; }
+
+.glass { fill: var(--glass); }
+.water { fill: var(--water); transition: transform 700ms cubic-bezier(0.22, 0.8, 0.3, 1); }
+.water-top { fill: var(--water-top); }
+.tool:hover .water { transform: translateY(-42px); }
+.line { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.ink { fill: var(--ink); }
+.tick { fill: none; stroke: var(--muted); stroke-width: 1.6; }
+.grid { fill: none; stroke: var(--line); stroke-width: 1.2; }
+.curve { fill: none; stroke: var(--rarity); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.labels text { fill: var(--muted); font-size: 14px; text-anchor: end; }
+.labels .below { text-anchor: middle; }
+
+.rarity-0 { fill: var(--rarity-0); }
+.rarity-1 { fill: var(--rarity-1); --rarity: var(--rarity-1); }
+.rarity-2 { fill: var(--rarity-2); --rarity: var(--rarity-2); }
+.rarity-3 { fill: var(--rarity-3); --rarity: var(--rarity-3); }
+.rarity-4 { fill: var(--rarity-4); }
+.rarity-5 { fill: var(--rarity-5); --rarity: var(--rarity-5); }
+.curve[class*='rarity'] { fill: none; }
+
+.home-foot { padding-block: 0 32px; }
+.home-foot a { color: inherit; }
+
+@media (prefers-color-scheme: dark) {
+  .board { --clip: #a9bac3; }
+}
+
+@media (min-width: 760px) {
+  .tools { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; }
+  .plate { grid-template-columns: 1fr; }
+  .sheet { margin-top: 44px; }
+}

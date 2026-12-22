@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+// Renders the icons and the preview pictures that links show on social media, from the running site itself:
+//   npm run build && npx wrangler dev --port 4180        (in one terminal)
+//   node scripts/make-images.mjs http://localhost:4180   (in another)
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from '@playwright/test';
+
+const base = process.argv[2];
+if (!base) throw new Error('Give the address of the running site, such as http://localhost:4180');
+const output = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
+const browser = await chromium.launch();
+
+// The policy that protects visitors would also refuse the extra styles used here.
+const pictures = await browser.newContext({
+  viewport: { width: 1200, height: 630 }, colorScheme: 'light', reducedMotion: 'reduce', bypassCSP: true,
+});
+async function picture(path, file, css) {
+  const page = await pictures.newPage();
+  await page.goto(`${base}${path}`, { waitUntil: 'networkidle' });
+  await page.addStyleTag({ content: css });
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(output, file) });
+  await page.close();
+}
+await picture('/how-rare-was-that-storm/', 'og-storm.png', `
+  .wrap { width: 1064px; }
+  .place, .facts, .across, .reading, .foot { display: none !important; }
+  .ask { height: 546px; }
+  .ask h1 { font-size: 88px !important; }
+  .sentence { font-size: 36px; margin-top: 34px; }
+  .verdict { position: absolute; left: 68px; bottom: 50px; }
+  .verdict h2 { font-size: 46px; max-width: none; }
+  .answer { padding: 0; }
+  .gauge { margin-top: -594px !important; }
+  .gauge-flag, .gauge-water { transition: none !important; }
+`);
+await picture('/', 'og-home.png', `
+  .home { padding-top: 58px; gap: 44px; }
+  .intro h1 { font-size: 158px; }
+  .intro p { max-width: none; font-size: 27px; }
+`);
+
+const icons = await browser.newContext({ deviceScaleFactor: 1 });
+const svg = readFileSync(join(output, 'favicon.svg'), 'utf8');
+for (const [file, size, square] of [['favicon-48.png', 48, false], ['apple-touch-icon.png', 180, true]]) {
+  const page = await icons.newPage();
+  await page.setViewportSize({ width: size, height: size });
+  // Apple rounds the corners itself, so its icon is a full square.
+  await page.setContent(`<style>body{margin:0}svg{display:block;width:${size}px;height:${size}px}</style>${square ? svg.replace(' rx="14"', '') : svg}`);
+  await page.screenshot({ path: join(output, file), omitBackground: true });
+  await page.close();
+}
+await browser.close();

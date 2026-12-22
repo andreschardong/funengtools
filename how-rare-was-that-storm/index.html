@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How rare was that storm? Rainfall return periods in Canada</title>
+  <meta name="description" content="Type how much it rained and for how long, and see if it was a 1-in-5-year or a 1-in-100-year storm at 751 rain gauges across Canada. Free, no login.">
+  <link rel="canonical" href="https://funengtools.com/how-rare-was-that-storm/">
+  <meta name="theme-color" content="#ffcf2e" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c2b35" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Fun Eng Tools">
+  <meta property="og:title" content="How rare was that storm?">
+  <meta property="og:description" content="Type how much it rained and for how long. Get the odds from 751 rain gauges across Canada.">
+  <meta property="og:url" content="https://funengtools.com/how-rare-was-that-storm/">
+  <meta property="og:image" content="https://funengtools.com/og-storm.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A rain gauge filled to 60 mm next to the words: How rare was that storm?">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "How rare was that storm?",
+    "url": "https://funengtools.com/how-rare-was-that-storm/",
+    "description": "Finds the return period of a rainfall depth and duration at 751 Canadian stations, from the IDF data of Environment and Climate Change Canada.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript",
+    "isAccessibleForFree": true,
+    "inLanguage": "en-CA",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CAD" },
+    "isPartOf": { "@type": "WebSite", "name": "Fun Eng Tools", "url": "https://funengtools.com/" }
+  }
+  </script>
+  <link rel="stylesheet" href="/src/styles/base.css">
+  <link rel="stylesheet" href="/src/styles/storm.css">
+  <script type="module" src="/src/storm/main.ts"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the tool</a>
+  <header class="bar board">
+    <div class="wrap"><a class="brand" href="/">Fun Eng Tools</a></div>
+  </header>
+  <main id="main">
+    <section class="ask board">
+      <div class="wrap">
+        <h1>How rare was that storm?</h1>
+        <noscript><p class="noscript">This tool works out its answers in your browser, so it needs JavaScript turned on.</p></noscript>
+        <form id="storm" class="sentence" autocomplete="off">
+          <span class="phrase">It rained <input id="depth" class="blank" type="text" inputmode="decimal" enterkeyhint="done" value="60" aria-label="Rain in millimetres" aria-describedby="verdict"> mm</span>
+          <span class="phrase">in <span class="select"><select id="minutes" class="blank" aria-label="Duration"><option>2 hours</option></select></span></span>
+          <span class="phrase phrase-place">at <span class="combo"><input id="station" class="blank" type="text" role="combobox" aria-expanded="false" aria-controls="station-list" aria-autocomplete="list" aria-describedby="place-note" aria-label="Station or town" enterkeyhint="search" spellcheck="false" autocapitalize="words" value="Toronto City, ON"><ul id="station-list" class="options" role="listbox" aria-label="Stations and towns" hidden></ul></span></span>
+        </form>
+        <p class="place"><button id="locate" class="text-button" type="button" hidden>Use my location</button> <span id="place-note" role="status"></span></p>
+      </div>
+    </section>
+
+    <div class="wrap answer">
+      <section class="verdict" aria-labelledby="verdict">
+        <h2 id="verdict"></h2>
+        <p id="missing" hidden></p>
+      </section>
+      <div id="gauge" class="gauge"></div>
+      <section id="facts" class="facts" aria-label="What that means" hidden>
+        <p><strong>In any one year,</strong> <span id="fact-one-year"></span></p>
+        <p><strong>Over a 25-year mortgage,</strong> <span id="fact-mortgage"></span></p>
+        <p><strong>On record here,</strong> <span id="fact-record"></span></p>
+        <p><strong>How sure is that?</strong> <span id="fact-range"></span></p>
+        <p><button id="copy" class="button" type="button">Copy link to this storm</button></p>
+      </section>
+      <p id="announcement" class="visually-hidden" role="status"></p>
+    </div>
+
+    <section class="across" aria-labelledby="across-title">
+      <div class="wrap">
+        <div class="across-head">
+          <h2 id="across-title">The same storm across Canada</h2>
+          <p id="map-summary" class="lead"></p>
+        </div>
+        <p class="area"><label for="area">Zoom to</label> <span class="select"><select id="area"><option value="">All of Canada</option></select></span></p>
+        <div id="map" class="map"></div>
+        <div class="key">
+          <h3 id="legend-title">How often it would come</h3>
+          <ul id="legend" class="legend" aria-labelledby="legend-title"></ul>
+          <p class="hint">Each dot is a station. Choose one to read its odds above.</p>
+        </div>
+        <details class="by-province">
+          <summary>See the numbers by province</summary>
+          <div id="map-table" class="scroll" tabindex="0" role="region" aria-label="Stations by province"></div>
+        </details>
+      </div>
+    </section>
+
+    <div class="wrap reading">
+      <section id="how" aria-labelledby="how-title" hidden>
+        <h2 id="how-title">How it’s worked out</h2>
+        <div id="how-body"></div>
+      </section>
+
+      <section aria-labelledby="limits-title">
+        <h2 id="limits-title">What it can’t tell you</h2>
+        <ul class="limits">
+          <li><strong>What fell at your door.</strong> Rain is patchy, and a storm that floods one street can miss the closest gauge. If someone near you measured it, use their number.</li>
+          <li><strong>How bad the worst part was.</strong> If most of the rain came in 15 minutes, try that depth and duration too. The short burst is often the rarer one.</li>
+          <li><strong>What a daily total hides.</strong> Midnight to midnight can hold less rain than the wettest 24 hours, so a daily reading can make a storm look more common than it was.</li>
+          <li><strong>What comes next.</strong> These odds come from past records and assume the climate stays as it was. For future rainfall, use the <a href="https://www.idf-cc-uwo.ca/">IDF_CC Tool</a>.</li>
+          <li><strong>Whether a design is safe.</strong> This is for learning and quick checks. A design needs ECCC’s official files and an engineer’s judgment.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="sources-title">
+        <h2 id="sources-title">Where the numbers come from</h2>
+        <p>The rainfall records are in the <a href="https://climate.weather.gc.ca/prods_servs/engineering_e.html">Engineering Climate Datasets</a> of Environment and Climate Change Canada (ECCC), IDF release 3.40 of December 2025. This tool repeats ECCC’s own calculation, and was checked against all 45,535 rainfall depths in the published tables: every one matches to 0.01&nbsp;mm.</p>
+        <p>Contains information licensed under the <a href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence – Canada</a>. This site is independent: ECCC doesn’t run or endorse it.</p>
+        <p>Towns come from <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) and the map from <a href="https://www.naturalearthdata.com/">Natural Earth</a>.</p>
+      </section>
+    </div>
+  </main>
+  <footer class="foot">
+    <div class="wrap"><p><a href="/">All tools</a></p><p>Made by <a href="https://andreschardong.com/">Andre Schardong</a></p></div>
+  </footer>
+</body>
+</html>
