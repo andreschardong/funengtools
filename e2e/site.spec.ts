@@ -112,6 +112,7 @@ test('shows the working whole on the smallest phones', { tag: '@engines' }, asyn
 test('links the home page to every tool', { tag: '@engines' }, async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'ECCC Rainfall IDF Explorer' })).toHaveAttribute('href', 'https://eccc-idf-explorer.andreschardong.com/');
+  await expect(page.getByRole('link', { name: 'SMAP: from rain to river' })).toHaveAttribute('href', 'https://smap.funengtools.com/en/');
   await page.getByRole('link', { name: 'How rare was that storm?' }).click();
   // The page soon adds the storm it shows to its address.
   await expect(page).toHaveURL(new RegExp(`${STORM}(\\?|$)`));
