@@ -32,6 +32,10 @@ it: the nodes that flood now and the ones that no longer do, the pipes that run 
 the peak at each outfall and every number of SWMM's summary that moved, on the map, in the chart (the version before as
 dashed lines) and in tables.
 
+Up to six versions are kept, each under a name: "The versions side by side" is a table of them and of the model on the
+map, with the flood volume, the pipes that ran full and what left at the outfalls. One of them is the one that the page
+compares with, any of them can be put back on the map, and they stay in the browser (`swmm-web.versions`) with the model.
+
 "The pipes from the side" is a profile: one run of pipes with the ground over it and the water in it, at any report time
 or played through the run, and the highest that the water got as a line (of the version before too, when there is one).
 It opens on the run through the worst flood, from the top of the longest branch above it down to the outfall; the two

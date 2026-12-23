@@ -33,7 +33,7 @@
 .verdict { order: 2; }
 .map-part { order: 4; }
 .props-part { order: 5; }
-.bench { order: 6; }
+.versions-part, .bench { order: 6; }
 .source { order: 7; scroll-margin-top: 12px; padding: 12px; }
 .save { order: 8; }
 .problem:empty, .hint:empty, .warnings:empty, .verdict p:empty { display: none; }
@@ -80,6 +80,31 @@
 .compare .buttons { margin-top: 2px; font-weight: 650; }
 .compare .text-button { min-height: 36px; }
 .text-button:disabled { color: inherit; opacity: 0.55; text-decoration: none; cursor: default; }
+.versions-part .hint { margin-top: 4px; max-width: 46em; }
+.versions-part .scroll { margin-top: 8px; }
+#versions :is(th, td) { padding-block: 4px; vertical-align: middle; }
+#versions td:first-child { width: 1%; padding-left: 0; text-align: left; }
+#versions th:nth-child(2) { padding-left: 12px; text-align: left; }
+#versions tbody th { white-space: nowrap; }
+#versions input[type='radio'] { width: 22px; height: 22px; margin: 0; vertical-align: middle; accent-color: var(--ink); }
+.version-name { width: 11em; max-width: 100%; min-height: 36px; padding: 4px 8px; border: 1.5px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; font-weight: 600; }
+.version-name:hover { border-color: var(--pipe); }
+#versions .is-now th { padding-left: 21px; font-weight: 600; }
+.on-map { margin-left: 8px; color: var(--muted); font-size: 0.9375rem; white-space: nowrap; }
+#versions .text-button { min-height: 36px; font-weight: 650; }
+#versions .text-button + .text-button { margin-left: 12px; }
+/* Seven columns need the whole width of a desk. */
+@media (max-width: 959px) {
+  #versions, #versions tbody { display: block; }
+  #versions thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #versions tbody tr { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 2px 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  #versions tbody :is(th, td) { display: block; padding: 0; border: 0; text-align: left; white-space: normal; }
+  #versions tbody th:nth-child(2) { padding-left: 0; }
+  #versions tbody td[data-head], #versions tbody td:last-child { grid-column: 2; }
+  #versions tbody td[data-head]::before { content: attr(data-head) ': '; color: var(--muted); }
+  #versions tbody td:last-child:empty { display: none; }
+  .version-name { width: 100%; }
+}
 .verdict .problem { background: var(--paper); color: var(--ink); border-radius: 4px; }
 
 .running { margin-top: 12px; padding: 12px 14px; }
@@ -383,6 +408,6 @@ pre { margin: 12px 0 0; max-height: 70vh; overflow: auto; padding: 14px; border:
 
 @media (scripting: none) { .verdict, .source, .own { display: none; } }
 @media print {
-  .source, .buttons, .map-tools, .tools, .edits, .run-row, .compare, .ends, .when, .reading, .foot, .running { display: none; }
+  .source, .buttons, .map-tools, .tools, .edits, .run-row, .compare, .ends, .when, .reading, .foot, .running, #versions .text-button { display: none; }
   .scroll { overflow: visible; }
 }

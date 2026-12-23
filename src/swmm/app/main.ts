@@ -74,7 +74,9 @@ interface Outcome {
 }
 type Ran = Outcome & { done: Done };
 /** The version that the model is compared with: kept from this page, or read from a file. */
-interface Base {
+/** A version of the model that was kept: to compare with, and to come back to. */
+interface Version {
+  id: number;
   /** As the page calls it in the middle of a sentence. */
   name: string;
   doc: Doc;
@@ -114,8 +116,11 @@ const MENU = 3000;
 const ZOOM = 1.6;
 /** Where the model in the making is kept between visits, in this browser only. */
 const KEPT = 'swmm-web.model';
-/** And the version that it is compared with. */
+/** And the versions of it that were kept. The second name is of when there could be only one. */
+const KEPT_VERSIONS = 'swmm-web.versions';
 const KEPT_BASE = 'swmm-web.base';
+/** Each one holds the whole results file of its run. */
+const VERSIONS = 6;
 /** Parts of the model in the list of what is different. */
 const CHANGES = 8;
 const UNDOS = 200;
@@ -145,7 +150,11 @@ let view: View | null = null;
 /** The view is the one that shows everything, and stays so when the page changes size. */
 let whole = true;
 let outcome: Outcome | null = null;
-let base: Base | null = null;
+let versions: Version[] = [];
+/** The one of them that the model on the map is compared with. */
+let base: Version | null = null;
+let versionsMade = 0;
+let versionsRunning = false;
 let against: Against | null = null;
 let runner: AbortController | null = null;
 /** A run that somebody is watching: the page says what it does. */
@@ -181,7 +190,6 @@ const amount = (value: number, unit: string): string => `${digits(value, 3)} ${u
 const percent = (share: number): string => `${numeral(share * 100, 0)}%`;
 const moment = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 /** The clock on the wall, for when a version was kept. */
-const stamp = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const byName = <T extends { id: string }>(rows: readonly T[] | null): Map<string, T> => new Map((rows ?? []).map((row) => [key(row.id), row]));
 const show = (id: string, on: boolean): void => {
   byId(id).hidden = !on;
@@ -241,7 +249,14 @@ async function load(chosenFiles: Iterable<File>): Promise<void> {
     // More files for the model that is already here.
     for (const { name, bytes } of others) project.files.set(name, bytes);
     void run(true);
-    if (base && !base.outcome?.done) void runBase();
+    // A version that did not run may have waited for the same file.
+    for (const version of versions) {
+      if (version.outcome?.done) continue;
+      version.runner?.abort(new DOMException('Replaced', 'AbortError'));
+      [version.runner, version.outcome] = [null, null];
+    }
+    compared();
+    void runVersions();
   } else {
     byId('problem').textContent = `${files.length === 1 ? `${files[0]?.name} is not` : 'None of these is'} a SWMM model. The page needs an .inp file, with [OPTIONS], [JUNCTIONS] and the rest.`;
   }
@@ -252,10 +267,10 @@ function open(name: string, text: string, files: Map<string, Uint8Array>, exampl
   runner?.abort(new DOMException('Replaced', 'AbortError'));
   runner = null;
   clearTimeout(pending);
-  // A version that was kept belongs to the model it was kept from.
-  base?.runner?.abort(new DOMException('Replaced', 'AbortError'));
-  [base, against] = [null, null];
-  keepBase();
+  // The versions that were kept belong to the model they were kept from.
+  for (const version of versions) version.runner?.abort(new DOMException('Replaced', 'AbortError'));
+  [versions, base, against] = [[], null, null];
+  keepVersions();
   byId('compare-problem').textContent = '';
   project = { name, doc: parseDoc(text), files, example, touched };
   stopPlaying();
@@ -480,23 +495,46 @@ function againstNow(): Against | null {
   return against;
 }
 
-function keepBase(): void {
+function keepVersions(): void {
   try {
-    const text = base ? writeDoc(base.doc) : '';
-    if (base && text.length < 2e6) localStorage.setItem(KEPT_BASE, JSON.stringify({ name: base.name, text }));
-    else localStorage.removeItem(KEPT_BASE);
+    localStorage.removeItem(KEPT_BASE);
+    // As many as fit, the first ones first: a browser keeps a few megabytes for a site.
+    const texts: { name: string; text: string }[] = [];
+    let room = 3e6;
+    for (const { name, doc } of versions) {
+      const text = writeDoc(doc);
+      room -= text.length;
+      if (room < 0) break;
+      texts.push({ name, text });
+    }
+    if (texts.length) localStorage.setItem(KEPT_VERSIONS, JSON.stringify({ versus: base ? versions.indexOf(base) : -1, versions: texts }));
+    else localStorage.removeItem(KEPT_VERSIONS);
   } catch {
     // As for the model itself: it is still on the page.
   }
 }
-function keptBase(): { name: string; text: string } | null {
-  try {
-    const found: unknown = JSON.parse(localStorage.getItem(KEPT_BASE) ?? 'null');
-    if (typeof found !== 'object' || found === null) return null;
+function keptVersions(): { versus: number; versions: { name: string; text: string }[] } {
+  const none = { versus: -1, versions: [] };
+  const one = (found: unknown): { name: string; text: string }[] => {
+    if (typeof found !== 'object' || found === null) return [];
     const { name, text } = found as Record<string, unknown>;
-    return typeof name === 'string' && typeof text === 'string' && looksLikeModel(parseModel(text)) ? { name, text } : null;
+    return typeof name === 'string' && typeof text === 'string' && looksLikeModel(parseModel(text)) ? [{ name, text }] : [];
+  };
+  try {
+    const found: unknown = JSON.parse(localStorage.getItem(KEPT_VERSIONS) ?? 'null');
+    if (typeof found !== 'object' || found === null) {
+      // What a visit before this page kept more than one left behind.
+      const old = one(JSON.parse(localStorage.getItem(KEPT_BASE) ?? 'null'));
+      return old.length ? { versus: 0, versions: old } : none;
+    }
+    const { versus, versions: list } = found as Record<string, unknown>;
+    if (!Array.isArray(list)) return none;
+    const read = list.slice(0, VERSIONS).map(one);
+    // One that cannot be read takes its place in the count with it: the one to compare with is told by its place.
+    const at = typeof versus === 'number' && read[versus]?.length ? read.slice(0, versus).flat().length : -1;
+    return { versus: at, versions: read.flat() };
   } catch {
-    return null;
+    return none;
   }
 }
 
@@ -510,39 +548,165 @@ function compared(): void {
   refresh();
 }
 
-function setBase(next: Base | null): void {
-  base?.runner?.abort(new DOMException('Replaced', 'AbortError'));
+/** Picks the version that the model on the map is compared with, or none. */
+function setBase(next: Version | null): void {
   [base, against] = [next, null];
   byId('compare-problem').textContent = '';
-  keepBase();
+  keepVersions();
   compared();
-  if (next && !next.outcome) void runBase();
 }
 
-/** Runs the version to compare with, quietly: the page is about the model on the map. */
-async function runBase(): Promise<void> {
-  const own = base;
-  if (!own || !project) return;
-  own.runner?.abort(new DOMException('Replaced', 'AbortError'));
-  const mine = new AbortController();
-  own.runner = mine;
-  let result: RunResult;
-  try {
-    result = await runModel(writeDoc(own.doc), { files: project.files, saveAll: true, signal: mine.signal });
-  } catch {
-    return;
+/** One more version to keep. The first is also the one to compare with, and so is one that was asked for by name. */
+function addVersion(name: string, doc: Doc, known: Outcome | null, versus: boolean): Version | null {
+  if (versions.length >= VERSIONS) {
+    byId('compare-problem').textContent = `${count(VERSIONS, 'version')} are kept, and that is the most. Remove one first.`;
+    return null;
   }
-  if (base !== own || own.runner !== mine) return;
-  own.runner = null;
-  own.outcome = outcomeOf(own.doc, result);
-  compared();
+  versionsMade += 1;
+  const version: Version = { id: versionsMade, name, doc, outcome: known, runner: null };
+  versions = [...versions, version];
+  setBase(versus || base === null ? version : base);
+  void runVersions();
+  return version;
+}
+
+/** Runs the versions that have no results yet, one after the other and quietly: the page is about the model on the map. */
+async function runVersions(): Promise<void> {
+  if (versionsRunning) return;
+  versionsRunning = true;
+  // One that fails for a reason of its own is not tried again and again.
+  const tried = new Set<Version>();
+  const next = (): Version | undefined => versions.find((version) => version.outcome === null && !tried.has(version));
+  try {
+    for (let own = next(); own && project; own = next()) {
+      const mine = new AbortController();
+      own.runner = mine;
+      let result: RunResult | null = null;
+      try {
+        result = await runModel(writeDoc(own.doc), { files: project.files, saveAll: true, signal: mine.signal });
+      } catch {
+        // Stopped: it was removed, or it is to run again with other files.
+      }
+      if (own.runner !== mine) continue;
+      own.runner = null;
+      if (result) own.outcome = outcomeOf(own.doc, result);
+      else tried.add(own);
+      if (versions.includes(own)) compared();
+    }
+  } finally {
+    versionsRunning = false;
+  }
+}
+
+/** "Version 3" for the third, or one more than the largest number that such a name has. */
+function versionName(): string {
+  const numbers = versions.map(({ name }) => Number(/^Version (\d+)$/.exec(name)?.[1] ?? 0));
+  return `Version ${Math.max(versions.length, ...numbers) + 1}`;
 }
 
 /** Keeps the model as it is now, to see later what a change did. */
 function keep(): void {
   if (!project) return;
-  setBase({ name: `the version kept on ${stamp.format(new Date())}`, doc: project.doc, outcome: fresh() ? outcome : null, runner: null });
-  byId('compare-state').focus();
+  if (addVersion(versionName(), project.doc, fresh() ? outcome : null, false)) byId('compare-state').focus();
+}
+
+function removeVersion(version: Version): void {
+  version.runner?.abort(new DOMException('Removed', 'AbortError'));
+  version.runner = null;
+  versions = versions.filter((other) => other !== version);
+  setBase(base === version ? null : base);
+}
+
+function renameVersion(version: Version, name: string): void {
+  const clean = name.replace(/\s+/g, ' ').trim().slice(0, 40);
+  const same = clean === '' || clean === version.name;
+  if (!same) version.name = clean;
+  // The field shows the name as it was taken, or the one before when it was none.
+  for (const field of byId('versions').querySelectorAll<HTMLInputElement>(`[data-key="name:${version.id}"]`)) field.value = version.name;
+  if (same) return;
+  keepVersions();
+  compared();
+}
+
+/** The versions that were kept with what SWMM made of each, and the model on the map beside them. */
+function showVersions(): void {
+  const body = byId('versions');
+  show('versions-part', versions.length > 0 && project !== null);
+  if (versions.length === 0 || !project) {
+    body.replaceChildren();
+    return;
+  }
+  const { doc } = project;
+  const here = versions.find((version) => version.doc === doc) ?? null;
+  const heads = ['Compare', 'Version', 'Water out of nodes', 'Pipes that ran full', 'Peak at the outfalls', 'Left at the outfalls', 'Open or remove'];
+  const figures = (one: Outcome | null, waiting: string): string[] => {
+    if (!one) return [waiting, '–', '–', '–'];
+    if (!ran(one)) return ['does not run', '–', '–', '–'];
+    const { unit, floods, floodVolume, full, conduits, peakOut, volumeOut } = figuresOf(one);
+    return [floods ? `${amount(floodVolume, unit.volume)} out of ${count(floods, 'node')}` : 'none', `${numeral(full, 0)} of ${numeral(conduits, 0)}`, amount(peakOut, unit.flow), amount(volumeOut, unit.volume)];
+  };
+  const numbers = (cells: string[]): HTMLElement[] => cells.map((cell, i) => h('td', { role: 'cell', 'data-head': heads[i + 2] }, cell));
+  // Whoever is typing a name, or stands on a button, stays there while the table is made again.
+  const held = body.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+  const typed = held instanceof HTMLInputElement && held.type === 'text' ? held.value : null;
+  body.setAttribute('role', 'table');
+  body.replaceChildren(
+    h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, ...heads.map((head, i) => h('th', { scope: 'col', role: 'columnheader', class: i === heads.length - 1 ? 'visually-hidden' : null }, head)))),
+    h('tbody', { role: 'rowgroup' },
+      ...versions.map((version) => h('tr', { role: 'row', class: version === base ? 'is-base' : null },
+        h('td', { role: 'cell' }, h('input', { type: 'radio', name: 'versus', 'data-key': `versus:${version.id}`, 'aria-label': `Compare with ${version.name}`, checked: version === base })),
+        h('th', { scope: 'row', role: 'rowheader' },
+          h('input', { class: 'version-name', type: 'text', value: version.name, maxlength: 40, 'data-key': `name:${version.id}`, 'aria-label': `Name of ${version.name}`, autocomplete: 'off', spellcheck: 'false' }),
+          version === here ? h('span', { class: 'on-map' }, 'on the map') : null),
+        ...numbers(figures(version.outcome, version.runner || versionsRunning ? 'SWMM is running it' : 'not run')),
+        h('td', { role: 'cell' },
+          h('button', { class: 'text-button', type: 'button', 'data-key': `open:${version.id}`, 'aria-label': `Open ${version.name} on the map`, disabled: version === here }, 'Open'), ' ',
+          h('button', { class: 'text-button', type: 'button', 'data-key': `remove:${version.id}`, 'aria-label': `Remove ${version.name}` }, 'Remove')))),
+      here ? null : h('tr', { role: 'row', class: 'is-now' },
+        h('td', { role: 'cell' }),
+        h('th', { scope: 'row', role: 'rowheader' }, 'The model on the map'),
+        ...numbers(figures(fresh() ? outcome : null, 'not run yet')),
+        h('td', { role: 'cell' }))));
+  const again = held?.dataset['key'] ? body.querySelector<HTMLElement>(`[data-key="${held.dataset['key']}"]`) : null;
+  if (again instanceof HTMLInputElement && typed !== null) again.value = typed;
+  if (again && !(again as HTMLButtonElement).disabled) again.focus();
+  byId('versions-note').textContent = `The dot picks the one that the page compares with. They stay in this browser until you remove them or open another model.${versions.length >= VERSIONS ? ` ${count(VERSIONS, 'version')} is the most.` : ''}`;
+}
+
+function watchVersions(): void {
+  const body = byId('versions');
+  const versionOf = (target: EventTarget | null): [string, Version] | null => {
+    const [what, id] = (target as Element | null)?.closest<HTMLElement>('[data-key]')?.dataset['key']?.split(':') ?? [];
+    const version = versions.find((one) => String(one.id) === id);
+    return what && version ? [what, version] : null;
+  };
+  body.addEventListener('change', (event) => {
+    const [what, version] = versionOf(event.target) ?? [];
+    if (!version) return;
+    if (what === 'versus') setBase(version);
+    if (what === 'name') renameVersion(version, (event.target as HTMLInputElement).value);
+  });
+  body.addEventListener('keydown', (event) => {
+    const input = event.target as HTMLInputElement;
+    if (!input.classList.contains('version-name')) return;
+    const [, version] = versionOf(input) ?? [];
+    // Enter keeps the name, and Escape the one before.
+    if (event.key === 'Escape' && version) input.value = version.name;
+    if (event.key === 'Enter' && version) renameVersion(version, input.value);
+  });
+  body.addEventListener('click', (event) => {
+    const [what, version] = versionOf(event.target) ?? [];
+    if (!version || !(event.target as Element).closest('button')) return;
+    if (what === 'open') {
+      apply(version.doc, `The map shows ${version.name} again. Undo brings your changes back.`);
+      byId('compare-state').focus();
+    }
+    if (what === 'remove') {
+      removeVersion(version);
+      say(`${version.name} was removed.`);
+      byId('compare-state').focus();
+    }
+  });
 }
 
 async function loadBase(file: File | undefined): Promise<void> {
@@ -553,8 +717,7 @@ async function loadBase(file: File | undefined): Promise<void> {
     byId('compare-problem').textContent = `${file.name} is not a SWMM model, so there is nothing to compare with.`;
     return;
   }
-  setBase({ name: file.name, doc: parseDoc(text), outcome: null, runner: null });
-  byId('compare-state').focus();
+  if (addVersion(file.name, parseDoc(text), null, true)) byId('compare-state').focus();
 }
 
 /** The sentence under the verdict: what the model does differently from the version it is compared with. */
@@ -644,11 +807,13 @@ function showState(): void {
   byId<HTMLButtonElement>('save-report').disabled = !outcome;
   byId<HTMLButtonElement>('save-results').disabled = !outcome?.result.output;
   show('report-part', outcome !== null);
-  byId('compare-state').textContent = base ? `Comparing with ${base.name}.` : 'Trying a larger pipe or a pond? Keep this version first, and the page says what the change did.';
-  byId('keep').textContent = base ? 'Keep this one instead' : 'Keep this version';
-  byId('base-pick').textContent = base ? 'Compare with another file' : 'Compare with a file';
-  for (const id of ['back', 'forget']) show(id, base !== null);
-  byId<HTMLButtonElement>('back').disabled = base?.doc === project.doc;
+  showVersions();
+  byId('compare-state').textContent = base ? `Comparing with ${base.name}.`
+    : versions.length ? 'Not comparing with any version. Pick one in the table to see what is different.'
+      : 'Trying a larger pipe or a pond? Keep this version first, and the page says what the change did.';
+  // What is on the map and was not changed since is kept already.
+  byId<HTMLButtonElement>('keep').disabled = versions.some((version) => version.doc === project?.doc);
+  show('forget', base !== null);
   if (watched) return;
   byId('against').textContent = current ? againstText() : '';
   const [verdict, more, warnings] = [byId('verdict'), byId('more'), byId('warnings')];
@@ -913,7 +1078,7 @@ function showBeside(chosen: Chosen): void {
   const id = nameOf(found.now.done, chosen);
   const part = found.found.objects.find((one) => one.kind === chosen.kind && key(one.id) === key(id));
   const unit = unitsOf(found.was.done.output);
-  byId('beside-title').textContent = `${id} against ${(base as Base).name}`;
+  byId('beside-title').textContent = `${id} against ${(base as Version).name}`;
   table('beside', ['What', 'Before', 'Now', 'Change'], (part?.changes ?? []).map((change) => ({
     id: change.label,
     cells: [valueOf(change, change.before, unit), valueOf(change, change.after, unit), moveOf(change, change === part?.lead ? part.flag : null, unit)],
@@ -936,7 +1101,7 @@ function showChosen(): void {
   const lines = own.flatMap((strip) => strip.lines);
   byId('chart-legend').replaceChildren(
     ...(lines.length > 2 ? lines.map(({ name, look, tone }) => h('li', { class: look === 'bars' ? 'is-bars' : look === 'area' && tone === 'water' ? 'is-water' : tone === 'second' ? 'is-second' : null }, name)) : []),
-    ...(dashes.some((twins) => twins.length) ? [h('li', { class: 'is-before' }, `Dashed: ${(base as Base).name}`)] : []),
+    ...(dashes.some((twins) => twins.length) ? [h('li', { class: 'is-before' }, `Dashed: ${(base as Version).name}`)] : []),
   );
   showBeside(chosen);
   const value = chosen.kind === 'system' ? 'system' : `${chosen.kind}:${chosen.index}`;
@@ -1145,7 +1310,7 @@ function showProfile(): void {
   byId('profile-legend').replaceChildren(
     h('li', { class: 'is-water' }, 'Water at the time shown'),
     h('li', { class: 'is-second' }, 'Highest in the run'),
-    ...(before ? [h('li', { class: 'is-before is-second' }, `Dashed: highest in ${(base as Base).name}`)] : []),
+    ...(before ? [h('li', { class: 'is-before is-second' }, `Dashed: highest in ${(base as Version).name}`)] : []),
     ...(out.length ? [h('li', { class: 'is-puddle' }, 'Comes out here')] : []),
   );
   table('along', ['Node', `Ground (${unit})`, `Highest water (${unit})`, `Room left (${unit})`, ...(before ? [`Highest before (${unit})`] : [])], route.stops.slice(0, 5 * ROWS).map(({ id, type, ground }, i) => {
@@ -1925,13 +2090,11 @@ byId<HTMLInputElement>('base-file').addEventListener('change', (event) => {
     input.value = '';
   });
 });
-byId('back').addEventListener('click', () => {
-  if (base) apply(base.doc, `The map shows ${base.name} again. Undo brings your changes back.`);
-});
 byId('forget').addEventListener('click', () => {
   setBase(null);
-  byId('keep').focus();
+  byId('compare-state').focus();
 });
+watchVersions();
 byId('tools').addEventListener('click', (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>('.draw-tool');
   if (button) setTool(button.dataset['tool'] as Tool);
@@ -2011,8 +2174,13 @@ wide.addEventListener('change', () => {
 });
 
 const before = kept();
-// A version that was kept comes back with the model it was kept for.
-const beside = before ? keptBase() : null;
+// The versions that were kept come back with the model they were kept for.
+const beside = before ? keptVersions() : null;
 if (before) open(before.name, before.text, new Map(), before.example, false, true);
 else useExample(false);
-if (beside) setBase({ name: beside.name, doc: parseDoc(beside.text), outcome: null, runner: null });
+if (beside?.versions.length) {
+  versions = beside.versions.map(({ name, text }, i) => ({ id: i + 1, name, doc: parseDoc(text), outcome: null, runner: null }));
+  versionsMade = versions.length;
+  setBase(versions[beside.versus] ?? null);
+  void runVersions();
+}

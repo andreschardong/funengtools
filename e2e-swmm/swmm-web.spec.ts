@@ -354,9 +354,12 @@ test('keeps a version and says what a change did', { tag: '@engines' }, async ({
   await expect(state).toContainText('Keep this version first');
   await expect(page.locator('#versus')).toBeHidden();
   await page.click('#keep');
-  await expect(state).toContainText('Comparing with the version kept on');
-  await expect(against).toContainText('Change the model, and the page says what the change did.');
-  await expect(page.locator('#back')).toBeDisabled();
+  const back = page.getByRole('button', { name: 'Open Version 1 on the map' });
+  await expect(state).toHaveText('Comparing with Version 1.');
+  await expect(against).toHaveText('This is Version 1. Change the model, and the page says what the change did.');
+  // What is on the map is kept already, and open already.
+  await expect(page.locator('#keep')).toBeDisabled();
+  await expect(back).toBeDisabled();
   await expect(page.locator('#versus-lead')).toContainText('The model on the map is that version');
   await expect(page.locator('#tiles')).not.toContainText('Before:');
   await expect(page.locator('[data-versus]').first()).toBeHidden();
@@ -365,7 +368,8 @@ test('keeps a version and says what a change did', { tag: '@engines' }, async ({
   await page.selectOption('#find', { label: 'P1' });
   await expect(page.locator('#props-title')).toContainText('P1');
   await type(page, 'Diameter', '0.6');
-  await expect(against).toHaveText(/^Against the version kept on .+: \S+ less water comes out in all\.$/);
+  await expect(against).toHaveText(/^Against Version 1: \S+ less water comes out in all\.$/);
+  await expect(page.locator('#keep')).toBeEnabled();
   await expect(page.locator('#changes li')).toHaveText(['Pipe P1 Height or diameter: 0.375 m → 0.6 m (+60%)']);
   await expect(page.locator('#moved .pick').first()).toHaveText('MH1');
   await expect(cells(page, 'moved', 'MH1')).toHaveText(['Flood volume', '16 m³', '1 m³', '−94%']);
@@ -376,8 +380,8 @@ test('keeps a version and says what a change did', { tag: '@engines' }, async ({
   // The pipe itself, with the version before as dashes behind it.
   await expect(page.locator('#chart-title')).toHaveText('Pipe P1');
   await expect(page.locator('#chart .line.is-before')).toHaveCount(2);
-  await expect(page.locator('#chart-legend')).toContainText('Dashed: the version kept on');
-  await expect(page.locator('#beside-title')).toContainText('P1 against the version kept on');
+  await expect(page.locator('#chart-legend')).toContainText('Dashed: Version 1');
+  await expect(page.locator('#beside-title')).toHaveText('P1 against Version 1');
   await expect(cells(page, 'beside', 'Peak depth')).toHaveText(['0.375 m', '0.6 m', '+60%']);
   await expect(cells(page, 'beside', 'Peak flow over full flow')).toHaveText(['119%', '39%', '−80 points']);
 
@@ -392,24 +396,151 @@ test('keeps a version and says what a change did', { tag: '@engines' }, async ({
   await expect(page.locator('#chart .line.is-before')).toHaveCount(3);
 
   // Back to what was kept, and forward again.
-  await page.click('#back');
-  await expect(note(page)).toContainText('The map shows the version kept on');
-  await expect(against).toContainText('This is the version kept on');
-  await expect(page.locator('#back')).toBeDisabled();
+  await back.click();
+  await expect(note(page)).toHaveText('The map shows Version 1 again. Undo brings your changes back.');
+  await expect(against).toContainText('This is Version 1.');
+  await expect(back).toBeDisabled();
   await expect(page.locator('#tiles')).not.toContainText('Before:');
   await page.click('#undo');
   await expect(against).toContainText('less water comes out in all');
   await page.selectOption('#find', { label: 'P1' });
   await expect(field(page, 'Diameter')).toHaveValue('0.6');
 
+  // The version stays when the comparing stops, and goes when it is removed.
   await page.click('#forget');
   await expect(page.locator('#versus')).toBeHidden();
   await expect(against).toBeHidden();
-  await expect(state).toContainText('Keep this version first');
+  await expect(state).toHaveText('Not comparing with any version. Pick one in the table to see what is different.');
+  await expect(page.locator('#forget')).toBeHidden();
   await expect(page.locator('#tiles')).not.toContainText('Before:');
   await expect(page.locator('#chart .line.is-before')).toHaveCount(0);
   await expect(page.locator('#beside-part')).toBeHidden();
   await expect(page.locator('[data-versus]').first()).toBeHidden();
+  await page.getByRole('radio', { name: 'Compare with Version 1' }).check();
+  await expect(against).toContainText('less water comes out in all');
+  await page.getByRole('button', { name: 'Remove Version 1' }).click();
+  await expect(note(page)).toHaveText('Version 1 was removed.');
+  await expect(page.locator('#versions-part')).toBeHidden();
+  await expect(page.locator('#versus')).toBeHidden();
+  await expect(state).toContainText('Keep this version first');
+});
+
+test('keeps several versions side by side', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  const state = page.locator('#compare-state');
+  const against = page.locator('#against');
+  const rows = page.locator('#versions tbody tr');
+  const name = (row: number) => rows.nth(row).locator('.version-name');
+  const dot = (row: number) => rows.nth(row).locator('input[type="radio"]');
+  const numbers = (row: number) => rows.nth(row).locator('td[data-head]');
+  const existing = ['29 m³ out of 3 nodes', '10 of 11', '373 L/s', '3,380 m³'];
+  const larger = ['27 m³ out of 3 nodes', '10 of 11', '374 L/s', '3,390 m³'];
+  const both = ['18 m³ out of 5 nodes', '10 of 11', '377 L/s', '3,390 m³'];
+  await expect(page.locator('#versions-part')).toBeHidden();
+
+  // The model as it is, under a name of its own.
+  await page.click('#keep');
+  await expect(page.locator('#versions thead th')).toHaveText(['Compare', 'Version', 'Water out of nodes', 'Pipes that ran full', 'Peak at the outfalls', 'Left at the outfalls', 'Open or remove']);
+  await expect(rows).toHaveCount(1);
+  await expect(name(0)).toHaveValue('Version 1');
+  await expect(rows.nth(0)).toContainText('on the map');
+  await expect(numbers(0)).toHaveText(existing);
+  await name(0).fill('  Existing ');
+  await name(0).press('Enter');
+  await expect(name(0)).toHaveValue('Existing');
+  await expect(name(0)).toBeFocused();
+  await expect(state).toHaveText('Comparing with Existing.');
+  // A name that is nothing is not a name.
+  await name(0).fill(' ');
+  await page.keyboard.press('Tab');
+  await expect(name(0)).toHaveValue('Existing');
+
+  // A larger pipe is the model on the map, until it is kept too.
+  await page.selectOption('#find', { label: 'P1' });
+  await expect(page.locator('#props-title')).toContainText('P1');
+  await type(page, 'Diameter', '0.6');
+  await expect(against).toHaveText(/^Against Existing: \S+ less water comes out in all\.$/);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).not.toContainText('on the map');
+  await expect(rows.nth(1).locator('th')).toHaveText('The model on the map');
+  await expect(numbers(1)).toHaveText(larger);
+  await page.click('#keep');
+  await expect(rows).toHaveCount(2);
+  await expect(name(1)).toHaveValue('Version 2');
+  await name(1).fill('Larger P1');
+  await page.keyboard.press('Tab');
+  await expect(dot(1)).toHaveAccessibleName('Compare with Larger P1');
+  // The first one stays the one to compare with.
+  await expect(dot(0)).toBeChecked();
+  await expect(state).toHaveText('Comparing with Existing.');
+
+  // A third state of the model, against either of the two.
+  await page.selectOption('#find', { label: 'P2' });
+  await expect(page.locator('#props-title')).toContainText('P2');
+  await type(page, 'Diameter', '0.6');
+  await expect(against).toHaveText('Against Existing: MH3 floods now, 38% less water comes out in all and the peak at Creek is up 1.2%.');
+  await expect(rows).toHaveCount(3);
+  await expect(numbers(0)).toHaveText(existing);
+  await expect(numbers(1)).toHaveText(larger);
+  await expect(numbers(2)).toHaveText(both);
+  await dot(1).check();
+  await expect(state).toHaveText('Comparing with Larger P1.');
+  await expect(against).toHaveText('Against Larger P1: MH3 floods now and 33% less water comes out in all.');
+  await expect(page.locator('#versus-title')).toHaveText('Against Larger P1');
+  await expect(page.locator('#changes li')).toHaveText([/^Pipe P2 Height or diameter: /]);
+  await expect(page.locator('#tiles .tile').first()).toContainText('Before: 27 m³ out of 3 nodes');
+
+  // One of them on the map again, and back.
+  await page.getByRole('button', { name: 'Open Existing on the map' }).click();
+  await expect(note(page)).toHaveText('The map shows Existing again. Undo brings your changes back.');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('on the map');
+  await expect(against).toHaveText(/^Against Larger P1: \S+ more water comes out in all\.$/);
+  await page.click('#undo');
+  await expect(rows).toHaveCount(3);
+  await expect(numbers(2)).toHaveText(both);
+
+  // They are there on the next visit, with their names and the one that was picked.
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('swmm-web.versions') ?? '{}').versus)).toBe(1);
+  await expect.poll(() => page.evaluate(() => /P2\s+CIRCULAR\s+0\.6\s/.test(JSON.parse(localStorage.getItem('swmm-web.model') ?? '{"text":""}').text))).toBe(true);
+  await page.reload();
+  await expect(against).toHaveText('Against Larger P1: MH3 floods now and 33% less water comes out in all.');
+  await expect(name(0)).toHaveValue('Existing');
+  await expect(name(1)).toHaveValue('Larger P1');
+  await expect(dot(1)).toBeChecked();
+  await expect(numbers(0)).toHaveText(existing);
+  await expect(numbers(1)).toHaveText(larger);
+  await expect(numbers(2)).toHaveText(both);
+
+  // Six is the most.
+  await page.click('#keep');
+  await expect(name(2)).toHaveValue('Version 3');
+  for (const [file, diameter] of [['a.inp', '0.3'], ['b.inp', '0.35'], ['c.inp', '0.4']] as const) {
+    await page.setInputFiles('#base-file', { name: file, mimeType: 'text/plain', buffer: Buffer.from(EXAMPLE.replace(/^(P6\s+CIRCULAR\s+)\S+/m, `$1${diameter}`)) });
+    await expect(state).toHaveText(`Comparing with ${file}.`);
+  }
+  await expect(rows).toHaveCount(6);
+  await expect(page.locator('#versions-note')).toContainText('6 versions is the most.');
+  await expect(numbers(3).first()).toHaveText('165 m³ out of 3 nodes');
+  await expect(numbers(5).first()).toHaveText(/ m³ out of \d nodes?$/);
+  await page.setInputFiles('#base-file', { name: 'd.inp', mimeType: 'text/plain', buffer: Buffer.from(EXAMPLE) });
+  await expect(page.locator('#compare-problem')).toHaveText('6 versions are kept, and that is the most. Remove one first.');
+  await expect(rows).toHaveCount(6);
+  await expect(state).toHaveText('Comparing with c.inp.');
+
+  // The one that is compared with goes, and with it the comparison.
+  await page.getByRole('button', { name: 'Remove c.inp' }).click();
+  await expect(rows).toHaveCount(5);
+  await expect(state).toHaveText('Not comparing with any version. Pick one in the table to see what is different.');
+  await expect(page.locator('#versus')).toBeHidden();
+  await expect(page.locator('#compare-problem')).toBeEmpty();
+  // Another model has no versions yet.
+  await page.click('#new');
+  await expect(verdict(page)).toHaveText('An empty map');
+  await expect(page.locator('#versions-part')).toBeHidden();
+  await expect(state).toContainText('Keep this version first');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('swmm-web.versions'))).toBeNull();
 });
 
 test('shows a run of pipes from the side, with the water in it', { tag: '@engines' }, async ({ page }) => {
@@ -496,7 +627,7 @@ test('shows a run of pipes from the side, with the water in it', { tag: '@engine
   await type(page, 'Diameter', '0.6');
   await expect(page.locator('#against')).toContainText('less water comes out in all');
   await expect(lead).toContainText('From MH1 to MH10: 6 pipes, 600 m.');
-  await expect(page.locator('#profile-legend')).toContainText('Dashed: highest in the version kept on');
+  await expect(page.locator('#profile-legend')).toContainText('Dashed: highest in Version 1');
   await expect(page.locator('#profile .line.is-before')).toHaveCount(1);
   await expect(page.locator('#along thead th')).toHaveText(['Node', 'Ground (m)', 'Highest water (m)', 'Room left (m)', 'Highest before (m)']);
   await expect(cells(page, 'along', 'MH3')).toHaveText([/^104\.6$/, /^104\.\d+$/, /^0\.\d+$/, '104.36']);
@@ -609,6 +740,11 @@ test('compares with a model from a file', { tag: '@engines' }, async ({ page }) 
   await expect(page.locator('#map .puddle.is-fresh')).toHaveCount(1);
   await expect(page.locator('#tiles .tile').first()).toContainText('Before: 165 m³ out of 3 nodes');
   await expect(page.locator('#tiles .tile').nth(2)).toContainText('Before: 327 L/s, 3,260 m³');
+  // The file is a version like one that was kept, with the model on the map under it.
+  await expect(page.locator('#versions tbody tr')).toHaveCount(2);
+  await expect(page.locator('#versions .version-name')).toHaveValue('smaller.inp');
+  await expect(page.locator('#versions tbody tr').first().locator('td[data-head]')).toHaveText(['165 m³ out of 3 nodes', '10 of 11', '327 L/s', '3,260 m³']);
+  await expect(page.locator('#versions tbody tr').nth(1).locator('td[data-head]')).toHaveText(['29 m³ out of 3 nodes', '10 of 11', '373 L/s', '3,380 m³']);
 
   await page.setInputFiles('#base-file', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Call the city about the culvert.') });
   await expect(page.locator('#compare-problem')).toHaveText('notes.txt is not a SWMM model, so there is nothing to compare with.');
@@ -617,6 +753,7 @@ test('compares with a model from a file', { tag: '@engines' }, async ({ page }) 
   await page.setInputFiles('#base-file', fixture('lost.inp'));
   await expect(against).toHaveText('There is nothing to compare with: lost.inp does not run.');
   await expect(page.locator('#versus-lead')).toContainText('ERROR 209');
+  await expect(page.locator('#versions tbody tr').nth(1).locator('td[data-head]')).toHaveText(['does not run', '–', '–', '–']);
   await expect(page.locator('#compare-problem')).toBeEmpty();
   await expect(page.locator('#map .puddle.is-gone')).toHaveCount(0);
   await expect(verdict(page)).toHaveText('3 nodes flood');
@@ -638,15 +775,32 @@ test('keeps the comparison for the next visit', async ({ page }) => {
   await expect(page.locator('#against')).toContainText('less water comes out in all');
   await expect.poll(() => page.evaluate(() => /P1\s+CIRCULAR\s+0\.6\s/.test(JSON.parse(localStorage.getItem('swmm-web.model') ?? '{"text":""}').text))).toBe(true);
   await page.reload();
-  await expect(page.locator('#compare-state')).toContainText('Comparing with the version kept on');
+  await expect(page.locator('#compare-state')).toHaveText('Comparing with Version 1.');
   await expect(page.locator('#against')).toContainText('less water comes out in all');
   await expect(page.locator('#changes li')).toHaveText(['Pipe P1 Height or diameter: 0.375 m → 0.6 m (+60%)']);
+  // Not comparing is remembered too, and so is a version that was removed.
   await page.click('#forget');
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('swmm-web.base'))).toBeNull();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('swmm-web.versions') ?? '{}').versus)).toBe(-1);
+  await page.reload();
+  await expect(page.locator('#compare-state')).toContainText('Not comparing with any version.');
+  await expect(page.locator('#versions .version-name')).toHaveValue('Version 1');
+  await expect(page.locator('#versus')).toBeHidden();
+  await page.getByRole('button', { name: 'Remove Version 1' }).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('swmm-web.versions'))).toBeNull();
   await page.reload();
   await expect(page.locator('#compare-state')).toContainText('Keep this version first');
   await expect(page.locator('#loaded')).toContainText('kept in this browser');
   await expect(page.locator('#versus')).toBeHidden();
+
+  // The one version that a visit before there could be several left behind.
+  await page.evaluate(() => {
+    const { text } = JSON.parse(localStorage.getItem('swmm-web.model') ?? '{"text":""}') as { text: string };
+    localStorage.setItem('swmm-web.base', JSON.stringify({ name: 'the version kept on Dec 1, 10:00', text: text.replace(/(P1\s+CIRCULAR\s+)0\.6/, '$10.375') }));
+  });
+  await page.reload();
+  await expect(page.locator('#compare-state')).toHaveText('Comparing with the version kept on Dec 1, 10:00.');
+  await expect(page.locator('#against')).toContainText('less water comes out in all');
+  await expect.poll(() => page.evaluate(() => [localStorage.getItem('swmm-web.base'), JSON.parse(localStorage.getItem('swmm-web.versions') ?? '{}').versus])).toEqual([null, 0]);
 });
 
 test('reads the chart with the pointer and with the keyboard', async ({ page }) => {
@@ -821,6 +975,8 @@ test('fits every screen', { tag: '@engines' }, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), { message: `${width} px` }).toBeLessThanOrEqual(0);
     await expect(page.locator('#map svg')).toBeVisible();
+    await expect(page.locator('#versions .version-name')).toBeVisible();
+    expect(await page.evaluate(() => { const box = document.querySelector('#versions-part .scroll')!; return box.scrollWidth - box.clientWidth; }), `the versions at ${width} px`).toBeLessThanOrEqual(0);
     // The two tables of the comparison show every column, and no name is squeezed into a letter a line.
     for (const id of ['moved', 'beside']) {
       const fit = await page.evaluate((table) => {

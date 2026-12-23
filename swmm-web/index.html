@@ -70,7 +70,7 @@
           <p class="run-row"><button id="run" class="button" type="button">Run SWMM</button> <label class="check"><input id="auto" type="checkbox" checked> Run again after every change</label></p>
           <div class="compare" role="group" aria-label="Compare with another version">
             <p id="compare-state" class="compare-state" tabindex="-1"></p>
-            <p class="buttons"><button id="keep" class="text-button" type="button">Keep this version</button> <button id="base-pick" class="text-button" type="button">Compare with a file</button> <button id="back" class="text-button" type="button" hidden>Go back to it</button> <button id="forget" class="text-button" type="button" hidden>Stop comparing</button></p>
+            <p class="buttons"><button id="keep" class="text-button" type="button">Keep this version</button> <button id="base-pick" class="text-button" type="button">Compare with a file</button> <button id="forget" class="text-button" type="button" hidden>Stop comparing</button></p>
             <input id="base-file" type="file" accept=".inp,.txt,text/plain" hidden>
             <p id="compare-problem" class="problem" role="alert"></p>
           </div>
@@ -122,6 +122,12 @@
           </section>
           <section class="props-part panel" aria-label="The numbers of what is selected"><div id="props" class="props"></div></section>
         </div>
+
+        <section id="versions-part" class="versions-part panel" aria-labelledby="versions-title" hidden>
+          <h2 id="versions-title">The versions side by side</h2>
+          <p id="versions-note" class="hint"></p>
+          <div class="scroll" tabindex="0" role="group" aria-label="The versions side by side"><table id="versions"></table></div>
+        </section>
 
         <div id="work" class="work" hidden>
           <div id="bench" class="bench">
@@ -193,6 +199,7 @@
         <p>“The pipes from the side” is what drawings call a profile: one run of pipes, the ground over it and the water in it at any time of the run, with the highest the water got as a line. It starts with the run through the worst flood. Pick another start or end, or select a part on the map and draw it through that. Heights are stretched, or a kilometre of sewer would be a line.</p>
         <p>The map first shows what the whole run did. Move the time under it, or press Play, and it shows one time of the run: how full every pipe is and where water is coming out just then. The picture from the side follows the same time, and so does a dotted line in the chart. A click in the chart picks the time too. “Show the whole run” puts the map back.</p>
         <p>To see what a change does, press “Keep this version” first, or “Compare with a file” for a model you have on disk. The page runs both and lists what is different: in the model, and in what SWMM made of it. A difference under 1% is left out, because SWMM’s own tolerances move a number that far.</p>
+        <p>Up to six versions can be kept, each under a name of your own: the street as it is, the larger pipe, the pond. A table puts them side by side with the model on the map. The dot in it picks the one that everything else on the page compares with, and “Open” puts a version back on the map.</p>
         <p>A model that you draw or change is kept in this browser, so a reload does not lose it. It is nowhere else: save the .inp file to keep it. What the page has no form for, such as control rules, pollutants or LID units, stays in the file as it was and runs as it was.</p>
       </section>
       <section aria-labelledby="limits-title">
