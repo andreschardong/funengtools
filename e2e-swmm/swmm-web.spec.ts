@@ -297,6 +297,7 @@ test('keeps the model for the next visit', async ({ page }) => {
   await open(page);
   await expect(page.locator('#loaded')).toHaveText('Model: maple-court.inp (example)');
   await page.selectOption('#find', { label: 'MH1' });
+  await expect(page.locator('#props-title')).toContainText('MH1');
   await type(page, 'Depth to the rim', '3.5');
   await expect(page.locator('#loaded')).toContainText('kept in this browser');
   await expect(verdict(page)).not.toHaveText('3 nodes flood');
@@ -362,6 +363,7 @@ test('keeps a version and says what a change did', { tag: '@engines' }, async ({
 
   // A larger pipe at the top of Maple Street: less water out of MH1, and more out of the next manhole.
   await page.selectOption('#find', { label: 'P1' });
+  await expect(page.locator('#props-title')).toContainText('P1');
   await type(page, 'Diameter', '0.6');
   await expect(against).toHaveText(/^Against the version kept on .+: \S+ less water comes out in all\.$/);
   await expect(page.locator('#changes li')).toHaveText(['Pipe P1 Height or diameter: 0.375 m → 0.6 m (+60%)']);
@@ -490,6 +492,7 @@ test('shows a run of pipes from the side, with the water in it', { tag: '@engine
   // The run stays while the model changes, and shows the version before beside it.
   await page.click('#keep');
   await page.selectOption('#find', { label: 'P1' });
+  await expect(page.locator('#props-title')).toContainText('P1');
   await type(page, 'Diameter', '0.6');
   await expect(page.locator('#against')).toContainText('less water comes out in all');
   await expect(lead).toContainText('From MH1 to MH10: 6 pipes, 600 m.');
@@ -501,6 +504,92 @@ test('shows a run of pipes from the side, with the water in it', { tag: '@engine
   await page.click('#new');
   await expect(verdict(page)).toHaveText('An empty map');
   await expect(page.locator('#profile-part')).toBeHidden();
+});
+
+test('shows the water on the map at any time of the run', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  const now = page.locator('#map-now');
+  const time = page.locator('#map-time');
+  const legend = page.locator('#map-legend li:visible');
+  const drawn = (look: string) => page.locator(`#map ${look}`).getAttribute('d');
+  const whole = 'The whole run: where water came out, and the pipes that ran full.';
+  // First what the whole run did.
+  await expect(now).toHaveText(whole);
+  await expect(page.locator('#map-whole')).toBeHidden();
+  await expect(legend).toHaveText(['Flooded, larger for more water', 'Pipe that ran full', 'Storage', 'Outfall', 'Rain gauge']);
+  await expect(page.locator('#map .puddle')).toHaveCount(3);
+  expect(await drawn('.links.is-full')).toMatch(/^M/);
+  expect(await drawn('.spill')).toBe('');
+
+  // The worst of the storm: what comes out, and how full every pipe is.
+  await time.fill('19');
+  const worst = 'Jul 1, 00:40: water comes out of 3 nodes, and 9 of 11 pipes are full.';
+  await expect(now).toHaveText(worst);
+  await expect(time).toHaveAttribute('aria-valuetext', worst);
+  await expect(page.locator('#map svg')).toHaveAttribute('aria-label', new RegExp(`subcatchments\\. At the time shown: ${worst.replaceAll('.', '\\.')}$`));
+  await expect(legend).toHaveText(['Water coming out, larger for more', 'Water in a pipe, thicker for fuller', 'Full pipe', 'Storage', 'Outfall', 'Rain gauge']);
+  await expect(page.locator('#map .puddle')).toHaveCount(0);
+  expect(await drawn('.links.is-full')).toBe('');
+  expect(await drawn('.spill')).toMatch(/^M/);
+  expect(await drawn('.links.is-brim')).toMatch(/^M/);
+  // The picture from the side is at the same time.
+  await expect(page.locator('#profile-clock')).toHaveText('Jul 1, 00:40');
+  // Before the storm got there.
+  await time.fill('5');
+  await expect(now).toHaveText('Jul 1, 00:12: no water comes out, and no pipe is full.');
+  expect(await drawn('.spill')).toBe('');
+  expect(await drawn('.links.is-brim')).toBe('');
+  expect(await drawn('.links.is-wet-1')).toMatch(/^M/);
+  await expect(page.locator('#profile-clock')).toHaveText('Jul 1, 00:12');
+  // The other slider moves the map too.
+  await page.locator('#profile-time').fill('30');
+  await expect(now).toContainText('Jul 1, 01:02:');
+  await expect(time).toHaveValue('30');
+
+  // The storm plays in both, from either button.
+  await page.click('#map-play');
+  await expect(page.locator('#map-play')).toHaveText('Pause');
+  await expect(page.locator('#profile-play')).toHaveText('Pause');
+  await expect(now).not.toContainText('Jul 1, 01:02:');
+  await page.click('#profile-play');
+  await expect(page.locator('#map-play')).toHaveText('Play');
+
+  // A time picked in the chart, with the pointer and with the keys. A dotted line stays there.
+  const chart = page.locator('#chart');
+  await chart.scrollIntoViewIfNeeded();
+  const box = (await chart.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.locator('#profile-clock')).toHaveText(/^Jul 1, 0[23]:\d\d$/);
+  await expect(now).toContainText(`${await page.locator('#profile-clock').textContent()}:`);
+  await expect(page.locator('#chart .moment')).toHaveAttribute('d', /^M/);
+  await page.mouse.move(0, 0);
+  await expect(page.locator('#reading')).toHaveText(/^(Move over the chart to read a value\. A click|Touch the chart to read a value\. A tap) shows that time in the pictures: the dotted line\.$/);
+  await chart.locator('svg').focus();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Enter');
+  await expect(now).toContainText('Jul 1, 00:02:');
+  await expect(page.locator('#profile-clock')).toHaveText('Jul 1, 00:02');
+
+  // The time stays while the model changes.
+  await time.fill('19');
+  await page.selectOption('#find', { label: 'P1' });
+  await expect(page.locator('#props-title')).toContainText('P1');
+  await type(page, 'Diameter', '0.6');
+  await expect(now).toHaveText('Jul 1, 00:40: water comes out of 2 nodes, and 9 of 11 pipes are full.');
+  await expect(time).toBeEnabled();
+  // And the whole run again.
+  await page.click('#map-whole');
+  await expect(now).toHaveText(whole);
+  await expect(page.locator('#map-whole')).toBeHidden();
+  await expect(page.locator('#map .puddle')).toHaveCount(3);
+  expect(await drawn('.spill')).toBe('');
+  expect(await drawn('.links.is-wet-4')).toBe('');
+  await expect(legend).toHaveText(['Flooded, larger for more water', 'Pipe that ran full', 'Storage', 'Outfall', 'Rain gauge']);
+  // A model without results has no time to pick.
+  await page.click('#new');
+  await expect(verdict(page)).toHaveText('An empty map');
+  await expect(page.locator('#map-when')).toBeHidden();
+  await expect(now).toBeHidden();
 });
 
 test('compares with a model from a file', { tag: '@engines' }, async ({ page }) => {
@@ -544,6 +633,7 @@ test('keeps the comparison for the next visit', async ({ page }) => {
   await open(page);
   await page.click('#keep');
   await page.selectOption('#find', { label: 'P1' });
+  await expect(page.locator('#props-title')).toContainText('P1');
   await type(page, 'Diameter', '0.6');
   await expect(page.locator('#against')).toContainText('less water comes out in all');
   await expect.poll(() => page.evaluate(() => /P1\s+CIRCULAR\s+0\.6\s/.test(JSON.parse(localStorage.getItem('swmm-web.model') ?? '{"text":""}').text))).toBe(true);
@@ -691,9 +781,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.click('#keep');
     expect(await problems()).toEqual([]);
     await page.selectOption('#find', { label: 'P1' });
+    await expect(page.locator('#props-title')).toContainText('P1');
     await type(page, 'Diameter', '0.6');
     await expect(page.locator('#against')).toContainText('less water comes out in all');
     await expect(page.locator('#beside tbody tr')).not.toHaveCount(0);
+    expect(await problems()).toEqual([]);
+    // The map at one time of the run.
+    await page.locator('#map-time').fill('19');
+    await expect(page.locator('#map-now')).toContainText('Jul 1, 00:40:');
     expect(await problems()).toEqual([]);
     await page.setInputFiles('#files', fixture('lost.inp'));
     await expect(verdict(page)).toHaveText('SWMM stopped at an error');
@@ -714,11 +809,14 @@ test('fits every screen', { tag: '@engines' }, async ({ page }) => {
   // With the most on it: a version to compare with, a part picked and every tool unfolded.
   await page.click('#keep');
   await page.selectOption('#find', { label: 'P1' });
+  await expect(page.locator('#props-title')).toContainText('P1');
   await type(page, 'Diameter', '0.6');
   await expect(page.locator('#against')).toContainText('less water comes out in all');
   await page.locator('#floods .pick').first().click();
   await expect(page.locator('#beside tbody tr')).not.toHaveCount(0);
   await page.click('#more-tools');
+  await page.locator('#map-time').fill('19');
+  await expect(page.locator('#map-whole')).toBeVisible();
   for (const width of [320, 390, 700, 768, 1024, 1140, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), { message: `${width} px` }).toBeLessThanOrEqual(0);

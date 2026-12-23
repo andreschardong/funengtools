@@ -140,6 +140,8 @@
 .when-time { font-weight: 600; }
 .when input { flex: 1 1 180px; min-width: 0; height: 40px; margin: 0; accent-color: var(--ink); }
 .when output { min-width: 7.5em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.map-now { margin-top: 8px; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.map-now.is-stale { opacity: 0.5; }
 .chart.is-side { min-height: 260px; cursor: pointer; }
 .is-side .earth { fill: var(--area); }
 .is-side .ground { stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
@@ -251,6 +253,7 @@
 .legend .is-bars::before { height: 12px; width: 6px; border-radius: 0; background: var(--wet); }
 .legend .is-puddle::before { width: 16px; height: 16px; border-radius: 50%; background: var(--wet); box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--wet); margin-inline: 3px; }
 .legend .is-full::before { height: 6px; background: var(--full); }
+.legend .is-wet::before { height: 5px; background: var(--wet); }
 .legend .is-storage::before { width: 12px; height: 12px; border-radius: 0; background: var(--paper); border: 2px solid var(--ink); }
 .legend .is-outfall::before { width: 0; height: 0; border-radius: 0; background: none; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 12px solid var(--ink); }
 .legend .is-gauge::before { width: 11px; height: 11px; border-radius: 0 50% 50% 50%; background: var(--wet); rotate: 45deg; margin-inline: 4px; }
@@ -283,11 +286,17 @@
 .map .links.is-full { stroke: var(--full); stroke-width: 5.5; }
 .map .links.is-fresh { stroke: var(--ink); stroke-width: 10; }
 .map .links.is-eased { stroke: var(--full); stroke-width: 4.5; stroke-dasharray: 2 8; }
+.map .links.is-wet { stroke: var(--wet); }
+.map .links.is-wet-1 { stroke-width: 3; stroke-opacity: 0.5; }
+.map .links.is-wet-2 { stroke-width: 4; stroke-opacity: 0.65; }
+.map .links.is-wet-3 { stroke-width: 5; stroke-opacity: 0.8; }
+.map .links.is-wet-4 { stroke-width: 6; }
+.map .links.is-brim { stroke: var(--full); stroke-width: 6.5; }
 .map .nodes { fill: var(--paper); stroke: var(--ink); stroke-width: 1.5; }
 .map .nodes.is-many { fill: var(--pipe); stroke: none; }
 .map .nodes.is-storage { fill: var(--paper); stroke: var(--ink); stroke-width: 2; }
 .map .nodes.is-outfall { fill: var(--ink); stroke: var(--paper); stroke-width: 1.5; }
-.map .puddle { fill: var(--wet); fill-opacity: 0.82; stroke: var(--paper); stroke-width: 2; }
+.map .puddle, .map .spill { fill: var(--wet); fill-opacity: 0.82; stroke: var(--paper); stroke-width: 2; }
 .map .puddle.is-fresh { stroke: var(--ink); stroke-width: 3; }
 .map .puddle.is-gone { fill: none; stroke: var(--wet); stroke-width: 2.5; stroke-dasharray: 4 4; }
 .map .chosen { stroke: var(--ink); stroke-width: 3; }
@@ -316,6 +325,7 @@
 .chart .level { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .chart .level-name { fill: var(--ink); font-weight: 600; }
 .chart .cursor { stroke: var(--ink); stroke-width: 1; }
+.chart .moment { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 2 4; }
 .chart .dot { stroke: var(--paper); stroke-width: 2; }
 .chart .dot.is-ink { fill: var(--ink); }
 .chart .dot.is-second { fill: var(--second); }

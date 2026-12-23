@@ -34,6 +34,8 @@ export interface Drawn {
   indexAt: (clientX: number) => number;
   /** Moves the line that follows the pointer; -1 takes it away. */
   point: (period: number) => void;
+  /** Moves the dotted line of the time that the other pictures show; -1 takes it away. */
+  mark: (period: number) => void;
 }
 
 const RIGHT = 12;
@@ -171,8 +173,9 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
     const late = x > width - 26;
     svg.append(s('path', { class: 'grid is-time', d: `M${fix(x)} ${bottom}v5` }), s('text', { x: late ? width - 1 : fix(x), y: bottom + 20, 'text-anchor': late ? 'end' : 'middle' }, tick.label));
   }
+  const moment = s('path', { class: 'moment', d: '' });
   const cursor = s('path', { class: 'cursor', d: '' });
-  svg.append(cursor, ...dots.map(({ circle }) => circle));
+  svg.append(moment, cursor, ...dots.map(({ circle }) => circle));
 
   return {
     svg,
@@ -180,6 +183,9 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
       const box = svg.getBoundingClientRect();
       const x = ((clientX - box.left) / Math.max(box.width, 1)) * width;
       return Math.min(Math.max(Math.round(((x - left) / inner) * last), 0), periods - 1);
+    },
+    mark: (period) => {
+      moment.setAttribute('d', period < 0 || period >= periods ? '' : `M${fix(xOf(period))} ${TITLE}V${bottom}`);
     },
     point: (period) => {
       cursor.setAttribute('d', period < 0 ? '' : `M${fix(xOf(period))} ${TITLE}V${bottom}`);

@@ -37,12 +37,19 @@ or played through the run, and the highest that the water got as a line (of the 
 It opens on the run through the worst flood, from the top of the longest branch above it down to the outfall; the two
 ends can be picked, and a part selected on the map can be made part of it.
 
+The map shows what the whole run did, or one time of it: how full every pipe is (thicker for fuller) and where water
+comes out just then, with a sentence that counts both. One time is shared by the map, the profile and a dotted line in
+the chart; it is set by either slider, by Play or by a click in the chart.
+
 - The file is edited as text, line by line (`src/swmm/edit/doc.ts`): a change rewrites the lines it is about and
   nothing else, so comments, column widths and the sections that the page has no form for come back as they were.
 
 - The run of pipes of a profile is found in `src/swmm/app/route.ts` (what joins what comes from the model, heights and
   lengths from the results file) and drawn in `profile.ts`. The highest water is the larger of the report's number and
   of what the results file has: the report knows what happened between two report times.
+- The water of one time on the map is read in `src/swmm/app/wet.ts`, a whole record of the results file at once, and
+  put into a map that is already drawn (`fill` in `map.ts`): a model of thousands of pipes plays without drawing the
+  map again. Play goes by the clock, so a slow screen leaves times out and does not take longer.
 - Two runs are compared part by part (`src/swmm/results/compare.ts`), and `src/swmm/app/versus.ts` puts it in words. A
   difference under 1% is left out, because SWMM's own tolerances move a number that far.
 - The engine is EPA's C code, unchanged, compiled to WebAssembly and run in a worker (`engine/`, `src/swmm/engine/`).
@@ -197,7 +204,7 @@ real ones.
 | `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/`, `will-the-street-flood/`, `how-big-a-pond/`, `how-big-a-rain-garden/`, `can-you-spot-a-100-year-storm/` | The page of each tool |
 | `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
 | `what-changed-in-that-swmm-model/`, `src/compare/` | The SWMM comparison: reading a model (`model.ts`), what its sections mean (`parts.ts`), the differences (`diff.ts`) and the checks (`checks.ts`) |
-| `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the words of a comparison (`versus.ts`) and the example model |
+| `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the words of a comparison (`versus.ts`) and the example model |
 | `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), and an empty model (`blank.ts`) |
 | `engine/`, `src/swmm/engine/` | EPA SWMM 5.2.4 as WebAssembly: how it is built (`engine/build.mjs`, `shim.c`), the compiled engine, and the worker that runs a model (`run.ts`) |
 | `src/swmm/results/` | Reading SWMM's results file (`read.ts`) and report (`report.ts`), peaks and volumes (`summary.ts`), and two runs side by side (`compare.ts`) |

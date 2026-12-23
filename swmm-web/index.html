@@ -105,14 +105,19 @@
               <p id="map-note" class="hint" role="status"></p>
             </div>
             <div id="map" class="map" tabindex="0" role="application" aria-label="The map of the model. The arrow keys move a cross over it, and Enter does there what a tap would." aria-describedby="map-note"></div>
-            <ul class="legend">
-              <li class="is-puddle">Flooded, larger for more water</li>
-              <li class="is-full">Pipe that ran full</li>
+            <div id="map-when" class="when" hidden><button id="map-play" class="edit" type="button">Play</button><label class="when-time" for="map-time">Time</label><input id="map-time" type="range" min="0" max="0" step="1" value="0"><button id="map-whole" class="edit" type="button" hidden>Show the whole run</button></div>
+            <p id="map-now" class="map-now" hidden></p>
+            <ul id="map-legend" class="legend">
+              <li class="is-puddle" data-when="run">Flooded, larger for more water</li>
+              <li class="is-full" data-when="run">Pipe that ran full</li>
+              <li class="is-puddle" data-when="now" hidden>Water coming out, larger for more</li>
+              <li class="is-wet" data-when="now" hidden>Water in a pipe, thicker for fuller</li>
+              <li class="is-full" data-when="now" hidden>Full pipe</li>
               <li class="is-storage">Storage</li>
               <li class="is-outfall">Outfall</li>
               <li class="is-gauge">Rain gauge</li>
-              <li class="is-fresh" data-versus hidden>Floods or runs full now, and did not</li>
-              <li class="is-gone" data-versus hidden>Flooded or ran full before, not now</li>
+              <li class="is-fresh" data-when="run" data-versus hidden>Floods or runs full now, and did not</li>
+              <li class="is-gone" data-when="run" data-versus hidden>Flooded or ran full before, not now</li>
             </ul>
           </section>
           <section class="props-part panel" aria-label="The numbers of what is selected"><div id="props" class="props"></div></section>
@@ -186,6 +191,7 @@
         <p>The page asks SWMM to save results for every node, link and subcatchment, whatever the [REPORT] section of the file says. Nothing else in your model is changed.</p>
         <p>The numbers in the tiles and under “Worst first” are those of SWMM’s report, which counts every routing step. The chart shows what SWMM saved at each report step, so a peak between two report times is in the report and not on the chart.</p>
         <p>“The pipes from the side” is what drawings call a profile: one run of pipes, the ground over it and the water in it at any time of the run, with the highest the water got as a line. It starts with the run through the worst flood. Pick another start or end, or select a part on the map and draw it through that. Heights are stretched, or a kilometre of sewer would be a line.</p>
+        <p>The map first shows what the whole run did. Move the time under it, or press Play, and it shows one time of the run: how full every pipe is and where water is coming out just then. The picture from the side follows the same time, and so does a dotted line in the chart. A click in the chart picks the time too. “Show the whole run” puts the map back.</p>
         <p>To see what a change does, press “Keep this version” first, or “Compare with a file” for a model you have on disk. The page runs both and lists what is different: in the model, and in what SWMM made of it. A difference under 1% is left out, because SWMM’s own tolerances move a number that far.</p>
         <p>A model that you draw or change is kept in this browser, so a reload does not lose it. It is nowhere else: save the .inp file to keep it. What the page has no form for, such as control rules, pollutants or LID units, stays in the file as it was and runs as it was.</p>
       </section>

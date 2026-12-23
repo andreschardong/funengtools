@@ -39,6 +39,8 @@ import { drawSide } from './profile';
 import type { DrawnSide } from './profile';
 import { below, fullest, routeOf, through, wayDown, webOf } from './route';
 import type { Edge, Route, Web } from './route';
+import { framesOf } from './wet';
+import type { Frame, Frames } from './wet';
 import { alignerOf, differenceText, familyOfPart, headlineOf, moveOf, partName, signed, span, valueOf } from './versus';
 import type { Units } from './versus';
 
@@ -164,6 +166,9 @@ let timed = false;
 /** The stop of the run under the pointer. */
 let stopped = -1;
 let playing = 0;
+/** Whether the map shows the water of that time, and not what the whole run did. */
+let mapTimed = false;
+let frames: { of: Done; network: Network; at: Frames } | null = null;
 const wide = matchMedia('(min-width: 960px)');
 const touch = matchMedia('(pointer: coarse)');
 
@@ -254,7 +259,7 @@ function open(name: string, text: string, files: Map<string, Uint8Array>, exampl
   byId('compare-problem').textContent = '';
   project = { name, doc: parseDoc(text), files, example, touched };
   stopPlaying();
-  [wanted, profile, side, timed, stopped] = [null, null, null, false, -1];
+  [wanted, profile, side, timed, stopped, mapTimed, frames] = [null, null, null, false, -1, false, null];
   [past, future, selected, tool, chain, corners, hover, cross, moving, outcome, view, whole, message, cursor] = [[], [], null, 'select', null, [], null, null, null, null, null, true, '', -1];
   const units = key(mapWord(modelNow(), 'UNITS')[0] ?? '');
   // A map in metres or feet can be measured. One in degrees, or in nobody knows what, cannot.
@@ -574,7 +579,6 @@ function showVersus(): void {
   const found = on ? againstNow() : null;
   show('versus', on);
   byId('bench').classList.toggle('is-versus', on);
-  for (const item of document.querySelectorAll<HTMLElement>('[data-versus]')) item.hidden = found === null;
   if (!base || !on) return;
   byId('versus-title').textContent = `Against ${base.name}`;
   show('versus-cols', found !== null);
@@ -959,6 +963,12 @@ function drawChart(): void {
   box.replaceChildren(chart.svg);
   if (focused) chart.svg.focus();
   point(cursor);
+  markChart();
+}
+
+/** The dotted line in the chart: the time of the other pictures, while one of them shows a time. */
+function markChart(): void {
+  chart?.mark(ran(outcome) && (profile !== null || (mapTimed && fresh())) ? Math.min(shownTime, outcome.done.output.periods - 1) : -1);
 }
 
 function point(period: number): void {
@@ -967,7 +977,7 @@ function point(period: number): void {
   if (!done || !chart) return;
   chart.point(period);
   byId('reading').textContent = period < 0
-    ? `${touch.matches ? 'Touch' : 'Move over'} the chart to read a value.`
+    ? `${touch.matches ? 'Touch' : 'Move over'} the chart to read a value.${profile !== null || mapTimed ? ` A ${touch.matches ? 'tap' : 'click'} shows that time in the pictures: the dotted line.` : ''}`
     : `${moment.format(done.output.time(period))}: ${strips.flatMap(({ title, lines }) => lines.filter(({ values }) => !Number.isNaN(values[period] as number)).map(({ name, values }) => `${name.toLowerCase()} ${digits(values[period] as number, 3)} ${/\(([^)]+)\)/.exec(title)?.[1] ?? ''}`)).join(', ')}`;
 }
 
@@ -981,8 +991,19 @@ function watchChart(): void {
   box.addEventListener('pointerleave', (event) => {
     if (event.pointerType === 'mouse') point(-1);
   });
+  box.addEventListener('click', (event) => {
+    if (!chart || !ran(outcome)) return;
+    stopPlaying();
+    setTime(chart.indexAt(event.clientX));
+  });
   box.addEventListener('keydown', (event) => {
     const done = outcome?.done;
+    if (done && cursor >= 0 && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      stopPlaying();
+      setTime(cursor);
+      return;
+    }
     if (!done || !['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape'].includes(event.key)) return;
     event.preventDefault();
     const last = done.output.periods - 1;
@@ -1012,7 +1033,19 @@ const level = (value: number, unit: string): string => `${numeral(value, 2)} ${u
 function stopPlaying(): void {
   clearInterval(playing);
   playing = 0;
-  byId('profile-play').textContent = 'Play';
+  for (const id of ['profile-play', 'map-play']) byId(id).textContent = 'Play';
+}
+
+/** Moves every picture that shows one time to another one. The map does when it is asked to, and from then on. */
+function setTime(period: number, onMap = false): void {
+  [shownTime, timed] = [period, true];
+  if (onMap && !mapTimed) {
+    mapTimed = true;
+    showMap();
+    point(cursor);
+  } else fillMap();
+  fillProfile();
+  markChart();
 }
 
 /** The node to draw the first picture through: where the most water came out, or else the outfall that took the most. */
@@ -1189,22 +1222,25 @@ function pointStop(stop: number): void {
     : `${at.id}: ground at ${level(at.ground, unit)}, water at ${level(head, unit)}, ${output.value('node', at.node, 'flooding', period) > 0 || room <= 0 ? 'and coming out' : `${level(room, unit)} under it`}. Highest ${level(top, unit)}.`;
 }
 
-function play(): void {
+function play(onMap: boolean): void {
   if (playing || !ran(outcome)) {
     stopPlaying();
     return;
   }
   const last = outcome.done.output.periods - 1;
-  // A quarter of a minute for the whole run, however many times it has.
-  const jump = Math.max(1, Math.round(last / 240));
-  if (shownTime >= last) shownTime = 0;
-  timed = true;
-  byId('profile-play').textContent = 'Pause';
+  if (last < 1) return;
+  const from = shownTime >= last ? 0 : shownTime;
+  // By the clock, so that a large model that draws slowly leaves times out and does not take longer. The whole run
+  // takes a quarter of a minute at most, and a short one is not over before anybody saw it.
+  const each = Math.min(Math.max(last * 60, 6000), 15000) / last;
+  const began = performance.now();
+  setTime(from, onMap);
+  for (const id of ['profile-play', 'map-play']) byId(id).textContent = 'Pause';
   playing = window.setInterval(() => {
-    shownTime = Math.min(shownTime + jump, last);
-    fillProfile();
-    if (shownTime >= last) stopPlaying();
-  }, 60);
+    const period = Math.min(from + Math.floor((performance.now() - began) / each), last);
+    if (period !== shownTime) setTime(period);
+    if (period >= last) stopPlaying();
+  }, 50);
 }
 
 function watchProfile(): void {
@@ -1236,10 +1272,9 @@ function watchProfile(): void {
   });
   byId('profile-time').addEventListener('input', (event) => {
     stopPlaying();
-    [shownTime, timed] = [Number((event.currentTarget as HTMLInputElement).value), true];
-    fillProfile();
+    setTime(Number((event.currentTarget as HTMLInputElement).value));
   });
-  byId('profile-play').addEventListener('click', play);
+  byId('profile-play').addEventListener('click', () => play(false));
   const pick = (stop: number): void => {
     const at = profile?.route.stops[stop];
     if (at && project) select(find(modelNow(), 'node', at.id));
@@ -1310,7 +1345,9 @@ function showMap(): void {
   const { height } = mapSize;
   if (whole || !view) view = fit(extent(), width, height);
   const network = shownNetwork();
-  const marks = fresh() ? outcome?.done?.marks ?? null : null;
+  const now = frameNow();
+  // What the whole run did, or the water of one time: not the two on each other.
+  const marks = !now && fresh() ? outcome?.done?.marks ?? null : null;
   const model = modelNow();
   const units = key(mapWord(model, 'UNITS')[0] ?? '');
   const from = chain === null ? undefined : network.nodes.find(({ id }) => key(id) === key(chain as string))?.at;
@@ -1322,11 +1359,78 @@ function showMap(): void {
     unit: measured ? (isMetric(model) ? 'm' : 'ft') : units === 'METERS' ? 'm' : units === 'FEET' ? 'ft' : units === 'DEGREES' ? '°' : '',
     label: `Map of the model: ${count(network.nodes.length, 'node')}, ${count(network.links.length, 'link')} and ${count(network.areas.length, 'subcatchment')}.${marks ? ` ${count(marks.flooded.size, 'node')} flooded and ${count(marks.full.size, 'pipe')} ran full; they are listed under Worst first.` : ''}`,
   }, view, width, height);
+  map.fill(now?.wet ?? null);
+  showWhen(now);
   box.replaceChildren(map.svg);
   box.classList.toggle('is-drawing', tool !== 'select');
   // With everything in view and nothing in hand, a finger on the map scrolls the page, as it would anywhere else.
   box.classList.toggle('is-still', whole && tool === 'select' && selected === null);
   byId<HTMLButtonElement>('zoom-fit').disabled = whole;
+}
+
+/** The water of the time that is shown, while the map is asked for it and the results are of the model as it is. */
+function frameNow(): Frame | null {
+  if (!mapTimed || !ran(outcome) || !fresh()) return null;
+  const { done } = outcome;
+  const network = networkNow();
+  if (frames?.of !== done || frames.network !== network) frames = { of: done, network, at: framesOf(done.output, done.summary, network) };
+  return frames.at(Math.min(shownTime, done.output.periods - 1));
+}
+
+/** "Jul 1, 00:40: water comes out of 2 nodes, and 5 of 11 pipes are full." */
+function wordsOf({ spilling, full, pipes }: Frame): string {
+  if (!ran(outcome)) return '';
+  const { output } = outcome.done;
+  const out = spilling ? `water comes out of ${count(spilling, 'node')}` : 'no water comes out';
+  const filled = full ? `${numeral(full, 0)} of ${count(pipes, 'pipe')} ${full === 1 ? 'is' : 'are'} full` : 'no pipe is full';
+  return `${moment.format(output.time(Math.min(shownTime, output.periods - 1)))}: ${out}${pipes ? `, and ${filled}` : ''}.`;
+}
+
+/** The row under the map that picks a time, the line that says what the map shows, and the legend of that. */
+function showWhen(now: Frame | null): void {
+  const on = ran(outcome) && outcome.done.output.periods > 1;
+  // While the model is ahead of its results the row waits where it is: a page that jumps at every key is no help.
+  const stale = !fresh();
+  const timedNow = on && mapTimed;
+  show('map-when', on);
+  show('map-now', on);
+  byId('map-now').classList.toggle('is-stale', stale);
+  for (const id of ['map-play', 'map-time', 'map-whole']) byId<HTMLButtonElement | HTMLInputElement>(id).disabled = stale;
+  const versus = !timedNow && againstNow() !== null;
+  for (const item of document.querySelectorAll<HTMLElement>('#map-legend [data-when]')) item.hidden = (item.dataset['when'] === 'now') !== timedNow || ('versus' in item.dataset && !versus);
+  if (!on || stale || !ran(outcome)) return;
+  const { output } = outcome.done;
+  const slider = byId<HTMLInputElement>('map-time');
+  const words = now ? wordsOf(now) : 'The whole run: where water came out, and the pipes that ran full.';
+  slider.max = String(output.periods - 1);
+  slider.value = String(Math.min(shownTime, output.periods - 1));
+  slider.setAttribute('aria-valuetext', words);
+  byId('map-now').textContent = words;
+  show('map-whole', now !== null);
+  // The picture says the same to who cannot see it.
+  if (map) map.svg.setAttribute('aria-label', `${(map.svg.getAttribute('aria-label') ?? '').split(' At the time shown: ')[0]}${now ? ` At the time shown: ${words}` : ''}`);
+}
+
+/** Puts the water of another time on the map that is drawn. */
+function fillMap(): void {
+  const now = frameNow();
+  map?.fill(now?.wet ?? null);
+  showWhen(now);
+}
+
+function watchWhen(): void {
+  byId('map-time').addEventListener('input', (event) => {
+    stopPlaying();
+    setTime(Number((event.currentTarget as HTMLInputElement).value), true);
+  });
+  byId('map-play').addEventListener('click', () => play(true));
+  byId('map-whole').addEventListener('click', () => {
+    stopPlaying();
+    mapTimed = false;
+    showMap();
+    point(cursor);
+    markChart();
+  });
 }
 
 function zoom(by: number, clientX?: number, clientY?: number): void {
@@ -1884,6 +1988,7 @@ byId<HTMLDetailsElement>('report-part').addEventListener('toggle', (event) => {
 watchMap();
 watchChart();
 watchProfile();
+watchWhen();
 let widths = '';
 let redraw = 0;
 new ResizeObserver(() => {

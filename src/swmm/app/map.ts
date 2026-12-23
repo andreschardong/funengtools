@@ -5,6 +5,8 @@ import { s } from '../../shared/dom';
 import { familyOf, middleOf } from '../edit/objects';
 import type { Ref } from '../edit/objects';
 import type { Box, Network, Point } from './network';
+import { FULL } from './wet';
+import type { Wet } from './wet';
 
 export interface Marks {
   /** The flood volume of every node that flooded, by its name in capitals. */
@@ -43,6 +45,8 @@ export interface DrawnMap {
   screen: (place: Point) => { clientX: number; clientY: number };
   /** Units of the model to a pixel. */
   perPixel: number;
+  /** Puts in the water of one time, or takes it out again. Nothing else of the map is drawn anew. */
+  fill: (now: Wet | null) => void;
 }
 
 const PAD = 36;
@@ -50,6 +54,8 @@ const NAMED = 6;
 /** More names than this on one map are a grey cloud. */
 const NAMES = 90;
 const ARROWS = 400;
+/** A pipe with less of it filled than this is drawn dry. */
+const DAMP = 0.03;
 
 /** The view that shows everything in a box. A model that is one point, or one line, still gets a scale. */
 export function fit(box: Box, width: number, height: number): View {
@@ -115,10 +121,13 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
   const lines = { plain: '', control: '', full: '', fresh: '', eased: '' };
   let arrows = '';
   const pointed = network.links.length <= ARROWS;
+  const drawn: string[] = [];
   for (const { id, kind, path } of network.links) {
     const full = marks.full.has(key(id));
-    lines[full ? 'full' : kind === 'conduit' ? 'plain' : 'control'] += lineOf(path);
-    if (before && full !== before.full.has(key(id))) lines[full ? 'fresh' : 'eased'] += lineOf(path);
+    const line = lineOf(path);
+    drawn.push(line);
+    lines[full ? 'full' : kind === 'conduit' ? 'plain' : 'control'] += line;
+    if (before && full !== before.full.has(key(id))) lines[full ? 'fresh' : 'eased'] += line;
     if (!pointed) continue;
     // An arrow in the middle of the longest stretch says which way the link goes.
     let longest = 0;
@@ -137,14 +146,19 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
     s('path', { class: 'links', d: lines.plain }), s('path', { class: 'links is-control', d: lines.control }),
     // A pipe that runs full now and did not gets a dark edge. One that no longer does keeps a dashed trace of it.
     s('path', { class: 'links is-fresh', d: lines.fresh }), s('path', { class: 'links is-full', d: lines.full }), s('path', { class: 'links is-eased', d: lines.eased }),
-    s('path', { class: 'arrows', d: arrows }),
   );
+  // The water of one time: four widths for how full a pipe is, and the look of a full one.
+  const flowing = [1, 2, 3, 4].map((step) => s('path', { class: `links is-wet is-wet-${step}`, d: '' }));
+  const brimming = s('path', { class: 'links is-brim', d: '' });
+  svg.append(...flowing, brimming, s('path', { class: 'arrows', d: arrows }));
 
   const many = network.nodes.length > 1500;
   const dot = many ? 1.6 : 4;
   const shapes = { junction: '', outfall: '', storage: '', gauge: '' };
+  const spots: Point[] = [];
   for (const { kind, at } of network.nodes) {
     const { x, y } = on(at);
+    spots.push({ x, y });
     if (kind === 'outfall') shapes.outfall += `M${fix(x - 7)} ${fix(y - 6)}h14l-7 12z`;
     else if (kind === 'storage') shapes.storage += boxOf({ x, y }, 6);
     else shapes.junction += ringOf({ x, y }, dot);
@@ -173,6 +187,9 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
     const fresh = before !== null && !((before.flooded.get(key(id)) ?? 0) > 0);
     svg.append(s('circle', { class: fresh ? 'puddle is-fresh' : 'puddle', cx: fix(x), cy: fix(y), r: sized(marks.flooded.get(key(id)) as number) }));
   }
+
+  const spilling = s('path', { class: 'spill', d: '' });
+  svg.append(spilling);
 
   const family = selected ? familyOf(selected.kind) : null;
   const is = (id: string): boolean => selected !== null && key(id) === key(selected.id);
@@ -254,6 +271,24 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
   return {
     svg,
     perPixel: 1 / scale,
+    fill: (now) => {
+      const wet = ['', '', '', '', ''];
+      let rings = '';
+      if (now) {
+        drawn.forEach((line, i) => {
+          const share = now.fullness[i] as number;
+          // What is not a number is not more than anything: a pump keeps its own look.
+          if (share > DAMP) wet[share >= FULL ? 4 : Math.min(Math.floor(share * 4), 3)] += line;
+        });
+        spots.forEach((spot, i) => {
+          const rate = now.flooding[i] as number;
+          if (rate > 0) rings += ringOf(spot, Number((puddle * (0.4 + 0.6 * Math.sqrt(Math.min(rate / (now.most || rate), 1)))).toFixed(1)));
+        });
+      }
+      flowing.forEach((path, i) => path.setAttribute('d', wet[i] as string));
+      brimming.setAttribute('d', wet[4] as string);
+      spilling.setAttribute('d', rings);
+    },
     at: (clientX, clientY) => {
       const [px, py] = local(clientX, clientY);
       return { x: view.x + (px - width / 2) / scale, y: view.y - (py - height / 2) / scale };
