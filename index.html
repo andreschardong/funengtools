@@ -33,7 +33,6 @@
   }
   </script>
   <link rel="preload" href="/node_modules/@fontsource-variable/national-park/files/national-park-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/src/styles/base.css">
   <link rel="stylesheet" href="/src/styles/home.css">
 </head>
 <body class="board">
@@ -42,6 +41,35 @@
       <h1>Fun Eng Tools</h1>
       <p>Small engineering calculators that open instantly, need no login and show their formulas.</p>
     </div>
+
+    <ul class="tools for-work">
+      <li class="tool sheet">
+        <svg viewBox="0 0 364 190" aria-hidden="true">
+          <path class="soil" d="M20 52L132 58L236 50L344 46V176H20z"/>
+          <path class="wall hole" d="M28 53V102M132 58V122M236 51V136M336 47V150"/>
+          <path class="full line" d="M28 88L132 107V121L28 102zM132 107L236 122V136L132 121zM236 122L336 136V150L236 136z"/>
+          <path class="wrong" d="M132 107L236 88V102L132 121z"/>
+          <path class="grass" d="M20 52L132 58L236 50L344 46"/>
+          <g class="labels"><text class="below" x="34" y="40">MH1</text><text class="below" x="132" y="44">MH2</text><text class="below" x="236" y="37">MH3</text><text class="below" x="328" y="33">Out</text></g>
+        </svg>
+        <div>
+          <h2><a href="/what-changed-in-that-swmm-model/">What changed in that SWMM model?</a></h2>
+          <p>Drop in two versions of an .inp file. See every pipe, area and storm that’s different, and what looks wrong, such as a pipe that now runs uphill. The files stay on your computer.</p>
+        </div>
+      </li>
+      <li class="tool sheet">
+        <svg viewBox="0 0 364 190" aria-hidden="true">
+          <path class="full" d="M46 160V148H62V160zM68 160V126H84V160zM90 160V96H106V160zM112 160V30H128V160zM134 160V78H150V160zM156 160V132H172V160zM244 160V140H260V160zM266 160V112H282V160zM288 160V124H304V160zM310 160V146H326V160z"/>
+          <path class="gap" d="M179 30H237V160H179z"/>
+          <path class="line" d="M36 20V160H344"/>
+          <g class="labels"><text class="below" x="208" y="102">missing</text><text class="below" x="54" y="180">08:00</text><text class="below" x="318" y="180">20:00</text></g>
+        </svg>
+        <div>
+          <h2><a href="/canadian-weather-data/">Canadian weather data, ready to use</a></h2>
+          <p>Pick an ECCC station and dates. Get clean hourly or daily rain and temperature for Excel, SWMM or <span class="nowrap">HEC-HMS</span>, with every gap listed.</p>
+        </div>
+      </li>
+    </ul>
 
     <ul class="tools">
       <li class="tool plate">

@@ -1,7 +1,5 @@
 // Finding a station or a town by typing part of its name.
-import {
-  labelOf, nearestStation, recordLength,
-} from './stations';
+import { labelOf, nearestStation } from './stations';
 import type { Nearest, Place, Station } from './stations';
 import { PROVINCES } from './words';
 
@@ -84,36 +82,38 @@ function rank<T extends Place>(entries: readonly Entry<T>[], query: string, atLe
     .map(({ entry }) => entry.place);
 }
 
-export type Match =
-  | { kind: 'station'; station: Station }
-  | { kind: 'town'; town: Place; nearest: Nearest };
+export type Match<S extends Place = Station> =
+  | { kind: 'station'; station: S }
+  | { kind: 'town'; town: Place; nearest: Nearest<S> };
 
 const MOST_STATIONS = 8;
 const MOST_TOWNS = 3;
 
-export interface PlaceSearch {
-  find: (text: string) => Match[];
+export interface PlaceSearch<S extends Place = Station> {
+  /** `accept` says which stations a town may lead to. */
+  find: (text: string, accept?: (station: S) => boolean) => Match<S>[];
   /** Towns arrive later than stations, so the page does not wait for them. */
   addTowns: (towns: readonly Place[]) => void;
 }
 
-export function createPlaceSearch(stations: readonly Station[]): PlaceSearch {
-  const stationEntries = stations.map((station) => entryFor(station, recordLength(station), station.id));
+/** Of stations that fit what was typed equally well, the one with the largest `weightOf` comes first. */
+export function createPlaceSearch<S extends Place & { id: string }>(stations: readonly S[], weightOf: (station: S) => number): PlaceSearch<S> {
+  const stationEntries = stations.map((station) => entryFor(station, weightOf(station), station.id));
   let townEntries: Entry<Place>[] = [];
   return {
     addTowns(towns) {
       townEntries = towns.map((town, i) => entryFor(town, -i));
     },
-    find(text) {
+    find(text, accept) {
       const query = fold(text);
       if (!query) return [];
       const found = rank(stationEntries, query, 1).slice(0, MOST_STATIONS);
-      const matches: Match[] = found.map((station) => ({ kind: 'station', station }));
+      const matches: Match<S>[] = found.map((station) => ({ kind: 'station', station }));
       // A town is only another way to reach its closest station, so it is left out when that station is already listed.
       let towns = 0;
       for (const town of rank(townEntries, query, 60)) {
         if (towns === MOST_TOWNS) break;
-        const nearest = nearestStation(stations, town);
+        const nearest = nearestStation(stations, town, accept);
         if (!nearest || found.includes(nearest.station)) continue;
         matches.push({ kind: 'town', town, nearest });
         towns += 1;

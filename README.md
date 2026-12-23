@@ -3,6 +3,30 @@
 Small engineering calculators at [funengtools.com](https://funengtools.com). They open instantly, need no login and
 show their formulas.
 
+## What changed in that SWMM model?
+
+[funengtools.com/what-changed-in-that-swmm-model](https://funengtools.com/what-changed-in-that-swmm-model/)
+
+Two versions of an EPA SWMM 5 `.inp` file in, every difference out: what was added, removed, renamed or changed, by name
+and with units. The files are read in the browser and never sent anywhere.
+
+- A thing that SWMM spreads over several sections, such as a conduit with its shape and losses, is compared as one thing.
+  Layout, comments, capitals and other ways to write the same number are no change.
+- The page also lists what looks wrong, and says which of it stops SWMM. `src/compare/checks.test.ts` has a broken model
+  for each check. EPA's SWMM 5.2.4 was run on every one of them, and it stops exactly where the page says so.
+
+## Canadian weather data, ready to use
+
+[funengtools.com/canadian-weather-data](https://funengtools.com/canadian-weather-data/)
+
+Hourly or daily data of any ECCC station and period, for Excel, SWMM and HEC-HMS, with the gaps listed. The browser reads
+it straight from ECCC's service at `api.weather.gc.ca`, and this is the only page that may talk to another site.
+
+- ECCC stamps an hour at its end. SWMM wants the start and HEC the end, so each file has its own times. The proof is in
+  the daily totals: the hours from 06:00 to 06:00 UTC add up to them only that way.
+- `scripts/build-weather-stations.mjs` lists the stations and looks for a year in which each one had hourly rain. Many
+  airports report every hour and never an hourly rain amount.
+
 ## How rare was that storm?
 
 [funengtools.com/how-rare-was-that-storm](https://funengtools.com/how-rare-was-that-storm/)
@@ -131,14 +155,16 @@ real ones.
 | `index.html`, `404.html` | The home page and the page for wrong addresses |
 | `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/`, `will-the-street-flood/`, `how-big-a-pond/`, `how-big-a-rain-garden/`, `can-you-spot-a-100-year-storm/` | The page of each tool |
 | `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
+| `what-changed-in-that-swmm-model/`, `src/compare/` | The SWMM comparison: reading a model (`model.ts`), what its sections mean (`parts.ts`), the differences (`diff.ts`) and the checks (`checks.ts`) |
+| `canadian-weather-data/`, `src/weather/` | The weather data: asking ECCC (`eccc.ts`), gaps and totals (`record.ts`) and the files (`files.ts`) |
 | `src/quiz/` | The quiz: the round of a day (`rounds.ts`), the points, what the browser remembers (`memory.ts`) and every sentence |
 | `src/shared/` | What tools share: ECCC's rainfall (`idf.ts`, `gumbel.ts`), how rare a storm is (`rarity.ts`, `gauge.ts`), runoff (`runoff.ts`, `surfaces.ts`), pipes (`manning.ts`), the station search, the blanks in the sentence, numbers and units |
-| `src/styles/` | `base.css` for every page, `tool.css` for every tool, and one file for each page |
+| `src/styles/` | One file for each page, which imports what it shares: `base.css` for every page, `tool.css` for the calculators, `work.css` for the two tools for work |
 | `src/data/` | Stations, towns and map outlines, built by `scripts/build-data.mjs`, and the storms of the quiz, picked by `scripts/build-quiz.mjs` |
 | `public/data/years/` | The yearly record of each station, loaded when the station is opened |
 | `redirects/` | A small Worker that sends `www.funengtools.com` and plain `http` to the main address |
 
-There is no framework and no tracking. A visitor's browser talks to this site only.
+There is no framework and no tracking. A visitor's browser talks to this site only, and on the weather page also to ECCC.
 
 ## Rebuild the data
 

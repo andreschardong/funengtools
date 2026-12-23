@@ -1,0 +1,52 @@
+/* One stylesheet for a page: with several, the build may load them in another order. */
+@import './base.css';
+@import './work.css';
+
+.drops { margin-top: 26px; display: grid; gap: 14px; }
+@media (min-width: 700px) { .drops { grid-template-columns: 1fr 1fr; } }
+.drop {
+  display: grid;
+  gap: 2px;
+  min-height: 112px;
+  min-width: 0;
+  align-content: center;
+  padding: 16px 20px;
+  border: 3px dashed var(--field-rule);
+  border-radius: 10px;
+  background: var(--field);
+  color: var(--field-ink);
+  cursor: pointer;
+}
+.drop:hover, .drop.is-over { border-style: solid; }
+.drop:focus-within { outline: 3px solid var(--focus); outline-offset: 3px; }
+.drop.is-full { border-style: solid; }
+.drop-title { font-size: 1.25rem; font-weight: 750; }
+.drop-name { overflow-wrap: anywhere; }
+
+.findings { list-style: none; margin-top: 20px; padding: 0; display: grid; gap: 26px; }
+.finding { padding-left: 16px; border-left: 5px solid var(--muted); max-width: 62em; }
+.finding.is-stop { border-color: var(--bad); }
+.finding h3 { font-size: 1.25rem; }
+.finding p { margin-top: 4px; max-width: 46em; }
+.finding ul { margin-top: 8px; padding: 0; list-style: none; columns: 26rem auto; column-gap: 40px; }
+.finding li { padding-block: 2px; break-inside: avoid; overflow-wrap: anywhere; }
+.tag { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 99px; background: var(--ink); color: var(--paper); font-size: 0.875rem; font-weight: 650; }
+
+.filters { margin-block: 18px 6px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: end; }
+.filters .control { flex: 0 1 22rem; }
+.kind { margin-top: 30px; }
+.kind h3 { font-size: 1.25rem; margin-bottom: 6px; }
+.kind table { width: 100%; table-layout: fixed; }
+.kind :is(th, td) { text-align: left; vertical-align: top; overflow-wrap: anywhere; padding-left: 0; }
+.kind :is(th, td):nth-child(5) { text-align: right; padding-right: 0; }
+.kind th:nth-child(1) { width: 20%; }
+.kind th:nth-child(2) { width: 24%; }
+.kind th:nth-child(5) { width: 11%; }
+.is-added .how { color: var(--good); font-weight: 650; }
+.is-removed .how { color: var(--bad); font-weight: 650; }
+
+@media (max-width: 599px) {
+  .result :is(th, td) { padding-inline: 0 8px; font-size: 0.9375rem; line-height: 1.35; }
+  .kind th:nth-child(1) { width: 21%; }
+  .kind th:nth-child(5) { width: 16%; }
+}

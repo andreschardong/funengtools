@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Canadian weather data for Excel, SWMM and HEC-HMS</title>
+  <meta name="description" content="Pick an ECCC station and dates. Get clean hourly or daily rain and temperature for Excel, SWMM or HEC-HMS, with every gap listed. Free, no login.">
+  <link rel="canonical" href="https://funengtools.com/canadian-weather-data/">
+  <meta name="theme-color" content="#ffcf2e" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c2b35" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Fun Eng Tools">
+  <meta property="og:title" content="Canadian weather data, ready to use">
+  <meta property="og:description" content="Pick a station and dates. Get clean hourly or daily data for Excel, SWMM or HEC-HMS, with every gap listed.">
+  <meta property="og:url" content="https://funengtools.com/canadian-weather-data/">
+  <meta property="og:image" content="https://funengtools.com/og-weather.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The words: Canadian weather data, ready to use, above a station, two dates and the number of hours that are missing.">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Canadian weather data, ready to use",
+    "url": "https://funengtools.com/canadian-weather-data/",
+    "description": "Downloads hourly or daily data of any ECCC weather station for any period, lists every gap, and writes it for Excel, SWMM and HEC-HMS.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript",
+    "isAccessibleForFree": true,
+    "inLanguage": "en-CA",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CAD" },
+    "isPartOf": { "@type": "WebSite", "name": "Fun Eng Tools", "url": "https://funengtools.com/" }
+  }
+  </script>
+  <link rel="preload" href="/node_modules/@fontsource-variable/national-park/files/national-park-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/src/styles/weather.css">
+  <script type="module" src="/src/weather/main.ts"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the tool</a>
+  <header class="bar board">
+    <div class="wrap"><a class="brand" href="/">Fun Eng Tools</a></div>
+  </header>
+  <main id="main">
+    <section class="ask board">
+      <div class="wrap">
+        <h1>Canadian weather data, ready to use</h1>
+        <p class="intro">Pick a station and dates. Get hourly or daily data for HEC-HMS, SWMM or Excel, with every gap listed.</p>
+        <noscript><p class="noscript">This tool puts the files together in your browser, so it needs JavaScript turned on.</p></noscript>
+        <form id="question" class="question" autocomplete="off" novalidate>
+          <div class="control is-place"><label for="station">Station, town or climate ID</label><div class="combo"><input id="station" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="station-list" spellcheck="false" autocapitalize="off" value="Toronto City, ON"><ul id="station-list" class="options" role="listbox" aria-label="Stations and towns" hidden></ul></div></div>
+          <label class="control">Every <select id="step"><option value="hour">hour</option><option value="day">day</option></select></label>
+          <label class="control">From <input id="from" type="date" min="1840-01-01" aria-describedby="problem"></label>
+          <label class="control">To <input id="to" type="date" min="1840-01-01" aria-describedby="problem"></label>
+          <button id="get" class="button" type="submit">Get the data</button>
+        </form>
+        <p id="station-note" class="station-note"></p>
+        <p id="problem" class="problem" role="alert"></p>
+      </div>
+    </section>
+
+    <div id="result" class="wrap result">
+      <section class="verdict" aria-labelledby="verdict">
+        <h2 id="verdict" tabindex="-1">Nothing picked yet</h2>
+        <p id="more">Press “Get the data” for the month of Toronto’s July 2024 flood.</p>
+        <p id="warning" class="warning" hidden></p>
+        <p id="others" class="buttons" hidden></p>
+        <p id="stop-row" class="buttons" hidden><button id="stop" class="button is-quiet" type="button">Stop</button></p>
+      </section>
+      <section id="files-part" aria-labelledby="files-title" hidden>
+        <h2 id="files-title">Take it with you</h2>
+        <ul id="files" class="files"></ul>
+        <p class="buttons"><button id="copy" class="text-button" type="button">Copy link to this data</button></p>
+      </section>
+      <section id="gaps-part" aria-labelledby="gaps-title" hidden>
+        <h2 id="gaps-title">What’s missing</h2>
+        <p id="gaps-lead" class="lead"></p>
+        <div id="gaps-scroll" class="scroll" tabindex="0" role="group" aria-labelledby="gaps-title"><table id="gaps"></table></div>
+        <p id="gaps-more" class="buttons" hidden></p>
+      </section>
+      <section id="months-part" aria-labelledby="months-title" hidden>
+        <h2 id="months-title">Month by month</h2>
+        <p id="months-lead" class="lead"></p>
+        <div class="scroll" tabindex="0" role="group" aria-labelledby="months-title"><table id="months" class="months"></table></div>
+      </section>
+      <section id="check-part" aria-labelledby="check-title" hidden>
+        <h2 id="check-title">Do the hours add up?</h2>
+        <p id="check-lead" class="lead"></p>
+        <div id="check-scroll" class="scroll" tabindex="0" role="group" aria-labelledby="check-title"><table id="check"></table></div>
+      </section>
+    </div>
+
+    <div class="wrap reading">
+      <section aria-labelledby="times-title">
+        <h2 id="times-title">The hour everybody gets wrong</h2>
+        <p>ECCC writes an hour’s rain at the time the hour <strong>ends</strong>: 45&nbsp;mm at 11:00 fell between 10:00 and 11:00. SWMM reads a time as the <strong>start</strong> of the interval, so pasting ECCC’s times into SWMM makes every storm an hour late. HEC-HMS uses the end. Each file here has the times its program expects.</p>
+        <p>We checked this against ECCC’s own daily totals. Its day runs from 06:00 to 06:00 UTC, and the hours only add up to those totals when each time is the end of its hour. All times are standard time, in summer too, so a storm at 5&nbsp;p.m. on your phone is at 16:00 here.</p>
+      </section>
+      <section aria-labelledby="limits-title">
+        <h2 id="limits-title">What to watch for</h2>
+        <ul class="limits">
+          <li><strong>Many airports have no hourly rain.</strong> Toronto Pearson, Ottawa, Calgary and Vancouver report the weather every hour, but not how much it rained. The page says so and offers the closest station that does.</li>
+          <li><strong>SWMM takes a gap as dry.</strong> Its rain file has no way to say “missing”. Look at the gaps before you trust a dry spell. The HEC file has −901 there, which HEC’s programs read as missing.</li>
+          <li><strong>An hour is long for a small site.</strong> A burst of ten minutes disappears in an hourly total. For sewers, use shorter intervals if you can get them.</li>
+          <li><strong>Precipitation includes snow,</strong> as the water it melts to. In winter, that water may not run off for weeks.</li>
+          <li><strong>Gauges make mistakes.</strong> Wind blows rain past them, snow blocks them, and birds are birds. ECCC corrects some of it, later.</li>
+        </ul>
+      </section>
+      <section aria-labelledby="sources-title">
+        <h2 id="sources-title">Where the data comes from</h2>
+        <p>Data Source: Environment and Climate Change Canada. Your browser gets it straight from ECCC’s <a href="https://api.weather.gc.ca/">public data service</a> when you press the button, under its <a href="https://eccc-msc.github.io/open-data/en/licence/">licence for open data</a>. What the flags mean is from its <a href="https://climate.weather.gc.ca/doc/Technical_Documentation.pdf">technical documentation</a>. Fun Eng Tools has no link with ECCC.</p>
+      </section>
+    </div>
+  </main>
+  <footer class="foot">
+    <div class="wrap"><p><a href="/">All tools</a></p><p>Made by <a href="https://andreschardong.com/">Andre Schardong</a></p></div>
+  </footer>
+</body>
+</html>

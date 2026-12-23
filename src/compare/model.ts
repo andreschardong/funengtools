@@ -1,0 +1,82 @@
+// Reads a SWMM input file (.inp) the way SWMM does: sections by the start of their name, words split at blanks unless
+// they are in quotes, comments after a semicolon, and names in any mix of capitals.
+
+/** The sections as SWMM looks for them. A longer word may follow: "[JUNC" also reads [JUNCTIONS]. */
+const SECTIONS = {
+  TITLE: 'TITLE', OPTION: 'OPTIONS', FILE: 'FILES', RAINGAGE: 'RAINGAGES', TEMPERATURE: 'TEMPERATURE', EVAP: 'EVAPORATION',
+  SUBCATCHMENT: 'SUBCATCHMENTS', SUBAREA: 'SUBAREAS', INFIL: 'INFILTRATION', AQUIFER: 'AQUIFERS', GROUNDWATER: 'GROUNDWATER',
+  SNOWPACK: 'SNOWPACKS', JUNC: 'JUNCTIONS', OUTFALL: 'OUTFALLS', STORAGE: 'STORAGE', DIVIDER: 'DIVIDERS', CONDUIT: 'CONDUITS',
+  PUMP: 'PUMPS', ORIFICE: 'ORIFICES', WEIR: 'WEIRS', OUTLET: 'OUTLETS', XSECT: 'XSECTIONS', TRANSECT: 'TRANSECTS', LOSS: 'LOSSES',
+  CONTROL: 'CONTROLS', POLLUT: 'POLLUTANTS', LANDUSE: 'LANDUSES', BUILDUP: 'BUILDUP', WASHOFF: 'WASHOFF', COVERAGE: 'COVERAGES',
+  INFLOW: 'INFLOWS', DWF: 'DWF', PATTERN: 'PATTERNS', RDII: 'RDII', HYDROGRAPH: 'HYDROGRAPHS', LOADING: 'LOADINGS',
+  TREATMENT: 'TREATMENT', CURVE: 'CURVES', TIMESERIES: 'TIMESERIES', REPORT: 'REPORT', COORDINATE: 'COORDINATES', VERTICES: 'VERTICES',
+  POLYGON: 'POLYGONS', LABEL: 'LABELS', SYMBOL: 'SYMBOLS', BACKDROP: 'BACKDROP', TAG: 'TAGS', PROFILE: 'PROFILES', MAP: 'MAP',
+  LID_CONTROL: 'LID_CONTROLS', LID_USAGE: 'LID_USAGE', GW_FLOW: 'GWF', GWF: 'GWF', ADJUSTMENT: 'ADJUSTMENTS', EVENT: 'EVENTS',
+  STREET: 'STREETS', INLET_USAGE: 'INLET_USAGE', INLET: 'INLETS',
+} as const;
+export type Section = (typeof SECTIONS)[keyof typeof SECTIONS];
+
+export type Row = readonly string[];
+
+export interface Model {
+  sections: ReadonlyMap<Section, readonly Row[]>;
+  /** Sections this page does not know, which SWMM would stop at too. */
+  unknown: readonly string[];
+}
+
+/** What SWMM compares names by. */
+export const key = (name: string): string => name.toUpperCase();
+
+export function words(line: string): string[] {
+  const text = line.split(';', 1)[0] as string;
+  return [...text.matchAll(/"([^"]*)"?|[^\s]+/g)].map(([word, quoted]) => quoted ?? word);
+}
+
+/** SWMM takes the first section whose name the word starts with, in this order, but INLET would hide INLET_USAGE. */
+const STARTS = Object.entries(SECTIONS).sort(([a], [b]) => b.length - a.length);
+
+export function parseModel(text: string): Model {
+  const sections = new Map<Section, Row[]>();
+  const unknown: string[] = [];
+  let rows: Row[] | null = null;
+  for (const line of text.split(/\r\n|\n|\r/)) {
+    const row = words(line);
+    const [first] = row;
+    if (first === undefined) continue;
+    if (first.startsWith('[')) {
+      const name = key(first.slice(1));
+      const found = STARTS.find(([start]) => name.startsWith(start));
+      if (found) {
+        rows = sections.get(found[1]) ?? [];
+        sections.set(found[1], rows);
+      } else {
+        rows = null;
+        unknown.push(first);
+      }
+    } else rows?.push(row);
+  }
+  return { sections, unknown };
+}
+
+/** A model is recognized by its parts, not by the name of its file. */
+export const looksLikeModel = ({ sections }: Model): boolean => sections.has('OPTIONS') || sections.has('JUNCTIONS') || sections.has('SUBCATCHMENTS');
+
+export const rowsOf = (model: Model, section: Section): readonly Row[] => model.sections.get(section) ?? [];
+
+export function optionOf(model: Model, name: string): string {
+  // SWMM reads the options from the top, so a later line wins.
+  return key(rowsOf(model, 'OPTIONS').findLast(([option]) => option !== undefined && key(option) === name)?.[1] ?? '');
+}
+
+const METRIC = ['CMS', 'LPS', 'MLD'];
+export const isMetric = (model: Model): boolean => METRIC.includes(optionOf(model, 'FLOW_UNITS'));
+export const flowUnits = (model: Model): string => optionOf(model, 'FLOW_UNITS') || 'CFS';
+/** SWMM runs dynamic wave unless the file asks for another method. */
+export const isDynamic = (model: Model): boolean => ['', 'DYNWAVE', 'DW'].includes(optionOf(model, 'FLOW_ROUTING')) || optionOf(model, 'ROUTING_MODEL') === 'DYNWAVE';
+export const hasElevationOffsets = (model: Model): boolean => optionOf(model, 'LINK_OFFSETS') === 'ELEVATION';
+
+/** The number a word stands for, or null when it is not one. */
+export function numberOf(word: string | undefined): number | null {
+  if (word === undefined || !/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(word)) return null;
+  return Number(word);
+}

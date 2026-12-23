@@ -1,0 +1,62 @@
+/* What the pages for work share: wide tables under a short board, instead of the one drawing of the other tools. */
+@import './combo.css';
+
+:root { --bad: #b3261e; --good: #1b6e35; }
+@media (prefers-color-scheme: dark) {
+  :root { --bad: #ff9d92; --good: #7fd698; }
+}
+
+.ask { padding-bottom: 36px; }
+.ask h1 { font-size: clamp(2.4rem, 5.6vw, 4.4rem); }
+.intro { margin-top: 14px; max-width: 34em; font-size: 1.25rem; font-weight: 550; line-height: 1.4; }
+.noscript { margin-top: 24px; max-width: 26em; font-weight: 650; }
+.private { margin-top: 10px; font-weight: 600; }
+.buttons { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+
+.result { display: grid; grid-template-columns: minmax(0, 1fr); gap: 52px; padding-block: 40px 64px; }
+.verdict h2 { font-size: clamp(1.9rem, 4.4vw, 3.1rem); line-height: 1.08; max-width: 22em; }
+/* It gets the focus so that a screen reader reads it, but there is nothing to press. */
+.verdict h2:focus-visible { outline: none; }
+.verdict p { margin-top: 12px; max-width: 44em; }
+.warning { color: var(--bad); font-weight: 600; }
+.lead { margin-top: 10px; max-width: 40em; }
+.hint { color: var(--muted); font-size: 1rem; }
+.scroll { overflow-x: auto; position: relative; }
+
+table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+caption { text-align: left; padding-block: 4px 10px; color: var(--muted); }
+th, td { padding: 7px 14px; border-bottom: 1px solid var(--line); text-align: right; font-weight: 400; }
+thead th { font-weight: 700; vertical-align: bottom; }
+th:first-child { padding-left: 0; text-align: left; }
+tbody th { font-weight: 650; }
+
+.control { display: grid; gap: 4px; font-size: 1rem; font-weight: 600; min-width: 0; }
+.control :is(input, select) {
+  height: 44px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 10px;
+  border: 2px solid var(--muted);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--field-ink);
+  font-weight: 500;
+  font-size: 1.0625rem;
+}
+.control [aria-invalid='true'] { border: 2px dashed var(--bad); }
+.joke { color: var(--muted); }
+
+.reading { display: grid; grid-template-columns: minmax(0, 1fr); gap: 56px; padding-block: 8px 80px; }
+.reading > section { border-top: 1px solid var(--line); padding-top: 44px; }
+.reading h2 { margin-bottom: 18px; }
+.reading p + p { margin-top: 14px; }
+.reading section > p { max-width: 41.5em; }
+.limits { padding: 0; list-style: none; display: grid; gap: 18px; max-width: 41.5em; }
+
+@media (scripting: none) {
+  .result { display: none; }
+}
+@media print {
+  .ask :is(.buttons, .private), .result .buttons, .reading, .foot, .joke, .filters { display: none; }
+  .scroll { overflow: visible; }
+}

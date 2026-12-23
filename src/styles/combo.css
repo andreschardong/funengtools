@@ -1,0 +1,28 @@
+/* The list of places under a station field. */
+.combo { position: relative; display: inline-block; min-width: 0; }
+.options {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  top: calc(100% + 6px);
+  width: max(100%, min(27rem, calc(100vw - 72px)));
+  max-height: min(24rem, 56vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--field-ink);
+  box-shadow: 0 0 0 2px var(--field-rule), 0 14px 30px rgb(10 20 28 / 0.28);
+  font-size: 1.125rem;
+  font-weight: 400;
+  line-height: 1.35;
+  white-space: normal;
+}
+.options li { display: grid; padding: 9px 12px; border-radius: 4px; cursor: pointer; }
+.options li[aria-selected='true'] { background: var(--field-ink); color: var(--field); }
+.option-title { font-weight: 700; }
+.option-detail { font-size: 1rem; }
+.options .option-none { cursor: default; }

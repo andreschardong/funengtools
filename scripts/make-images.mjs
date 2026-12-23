@@ -16,9 +16,10 @@ const browser = await chromium.launch();
 const pictures = await browser.newContext({
   viewport: { width: 1200, height: 630 }, colorScheme: 'light', reducedMotion: 'reduce', bypassCSP: true,
 });
-async function picture(path, file, css) {
+async function picture(path, file, css, act = () => undefined) {
   const page = await pictures.newPage();
   await page.goto(`${base}${path}`, { waitUntil: 'networkidle' });
+  await act(page);
   await page.addStyleTag({ content: css });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(300);
@@ -52,6 +53,19 @@ await picture('/can-you-spot-a-100-year-storm/?round=216', 'og-quiz.png', `${que
   #lead-in { font-size: 27px; }
   .choice-row { font-size: 19px !important; }
 `);
+// The tools for work show their question and the answer below it.
+const work = (h1) => `
+  .wrap { width: 1080px !important; }
+  .ask h1 { font-size: ${h1}px !important; }
+  .verdict h2 { font-size: 50px !important; outline: none !important; }
+  .verdict p { font-size: 26px !important; max-width: none !important; }
+  .buttons, .result > :not(.verdict), .reading, .foot { display: none !important; }
+`;
+await picture('/what-changed-in-that-swmm-model/', 'og-swmm.png', work(84), (page) => page.click('#example'));
+await picture('/canadian-weather-data/', 'og-weather.png', work(84), async (page) => {
+  await page.click('#get');
+  await page.locator('#files button').first().waitFor();
+});
 await picture('/', 'og-home.png', `
   .home { padding-top: 58px; gap: 44px; }
   .intro h1 { font-size: 158px; }

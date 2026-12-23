@@ -1,6 +1,8 @@
 import { test as base, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
+export const SWMM = '/what-changed-in-that-swmm-model/';
+export const WEATHER = '/canadian-weather-data/';
 export const STORM = '/how-rare-was-that-storm/';
 export const FLOW = '/how-much-water-runs-off/';
 export const PIPE = '/how-big-a-pipe/';
@@ -17,6 +19,8 @@ export const test = base.extend<{ quiet: string[] }>({
       const text = message.text();
       // Firefox also warns about the scripts Playwright itself runs in the page.
       if (text.includes('debugger eval code')) return;
+      // Firefox's own note when a script starts a download.
+      if (text.includes('execution of microtasks on this page was reordered')) return;
       // On a second page the font comes out of the browser's memory, and a preload that was not needed gets a warning when
       // the page stays open for a few seconds. The test "downloads its font once" checks the preload itself.
       if (/preload/.test(text) && /within a few seconds/.test(text)) return;

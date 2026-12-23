@@ -1,3 +1,8 @@
+/* One stylesheet for a page: with several, the build may load them in another order. */
+@import './base.css';
+@import './tool.css';
+@import './gauge.css';
+
 /* ---------------------------------------------------------------- the map */
 .across .wrap { display: grid; gap: 24px; }
 .no-map .across :is(.area, .map, .key, .by-province) { display: none; }

@@ -13,6 +13,8 @@ export default defineConfig({
     flood: page('will-the-street-flood/index.html'),
     pond: page('how-big-a-pond/index.html'),
     garden: page('how-big-a-rain-garden/index.html'),
+    swmm: page('what-changed-in-that-swmm-model/index.html'),
+    weather: page('canadian-weather-data/index.html'),
     quiz: page('can-you-spot-a-100-year-storm/index.html'),
     notFound: page('404.html'),
   },

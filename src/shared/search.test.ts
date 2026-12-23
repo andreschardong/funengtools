@@ -11,7 +11,7 @@ import { PROVINCES } from './words';
 
 const stations = parseStations(data);
 const towns = parseTowns(townRows);
-const search = createPlaceSearch(stations);
+const search = createPlaceSearch(stations, recordLength);
 search.addTowns(towns);
 
 const said = (match: Match): string => (match.kind === 'station'

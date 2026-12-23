@@ -69,16 +69,16 @@ export function distanceKm(a: Position, b: Position): number {
   return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-export interface Nearest {
-  station: Station;
+export interface Nearest<S extends Place = Station> {
+  station: S;
   km: number;
 }
 
 /** The closest station that `accept` allows, or null when it allows none. */
-export function nearestStation(
-  stations: readonly Station[], to: Position, accept: (station: Station) => boolean = () => true,
-): Nearest | null {
-  let best: Nearest | null = null;
+export function nearestStation<S extends Place>(
+  stations: readonly S[], to: Position, accept: (station: S) => boolean = () => true,
+): Nearest<S> | null {
+  let best: Nearest<S> | null = null;
   for (const station of stations) {
     if (!accept(station)) continue;
     const km = distanceKm(station, to);

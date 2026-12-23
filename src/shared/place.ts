@@ -37,7 +37,7 @@ export function createPlacePicker({ stations, start, onPick }: {
     onPick(station);
   }
 
-  const search = createPlaceSearch(stations);
+  const search = createPlaceSearch(stations, recordLength);
   let townsLoading: Promise<void> | null = null;
   const loadTowns = (): Promise<void> => {
     townsLoading ??= import('../data/towns.json').then((towns) => search.addTowns(parseTowns(towns.default)), () => {

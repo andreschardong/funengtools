@@ -1,3 +1,7 @@
+/* One stylesheet for a page: with several, the build may load them in another order. */
+@import './base.css';
+@import './tool.css';
+
 /* ---------------------------------------------------------------- the street */
 #street { --drawing: 348 / 466; }
 /* Room for the button under the drawing, before the script has put it there. */

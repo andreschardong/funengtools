@@ -1,0 +1,35 @@
+/* One stylesheet for a page: with several, the build may load them in another order. */
+@import './base.css';
+@import './work.css';
+
+/* Two lines on every phone, in this font and in its stand-in. */
+@media (max-width: 599px) {
+  .ask h1 { font-size: min(2.4rem, 9.2vw); }
+  /* Room for three lines, whichever font breaks them. */
+  .intro { min-height: 4.2em; }
+}
+.question { margin-top: 26px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; align-items: end; }
+.question :is(.is-place, .button) { grid-column: 1 / -1; }
+.question .combo { display: block; }
+.question .button { min-height: 44px; }
+.station-note, .problem { margin-top: 12px; max-width: 44em; font-weight: 600; }
+.station-note:empty, .problem:empty { display: none; }
+@media (min-width: 900px) {
+  .question { grid-template-columns: minmax(0, 1fr) 7.5rem 11rem 11rem auto; }
+  .question :is(.is-place, .button) { grid-column: auto; }
+}
+/* Before the first question is answered the lists would jump the page about. */
+.files { list-style: none; margin-top: 20px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 28px 40px; }
+.files p { margin-top: 8px; font-size: 1rem; }
+.files code { font: inherit; font-weight: 650; }
+
+.months { margin-top: 14px; font-size: 1rem; }
+.months :is(th, td) { padding: 6px 9px; }
+.months td.is-short { background: color-mix(in srgb, var(--bad) 14%, transparent); }
+.short { display: block; font-size: 0.875rem; color: var(--bad); font-weight: 600; white-space: nowrap; }
+#gaps, #check { margin-top: 14px; }
+#gaps td { white-space: nowrap; }
+@media (max-width: 599px) {
+  .result :is(th, td) { padding-inline: 0 12px; }
+  .result .months :is(th, td) { padding-inline: 6px; }
+}

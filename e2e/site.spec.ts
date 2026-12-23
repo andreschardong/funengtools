@@ -1,11 +1,11 @@
 import AxeBuilder from '@axe-core/playwright';
 import {
-  FLOOD, FLOW, GARDEN, PIPE, POND, QUIZ, STORM, expect, open, openStorm, suggestions, test,
+  FLOOD, FLOW, GARDEN, PIPE, POND, QUIZ, STORM, SWMM, WEATHER, expect, open, openStorm, suggestions, test,
 } from './helpers';
 
-const TOOLS = [STORM, FLOW, PIPE, FLOOD, POND, GARDEN, QUIZ];
+const TOOLS = [SWMM, WEATHER, STORM, FLOW, PIPE, FLOOD, POND, GARDEN, QUIZ];
 /** The tools whose question names a place. */
-const PLACES = [STORM, FLOW, FLOOD, POND, GARDEN];
+const PLACES = [WEATHER, STORM, FLOW, FLOOD, POND, GARDEN];
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 900 };
 
@@ -68,29 +68,29 @@ for (const colorScheme of ['light', 'dark'] as const) {
   }
 }
 
-test('fits every screen without sideways scrolling', { tag: '@engines' }, async ({ page }) => {
-  // Twenty-three pages at eleven widths each.
-  test.setTimeout(240_000);
-  const extra = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  for (const path of ['/', '/404', STORM, `${STORM}?mm=100&min=120&station=6158355`, `${STORM}?mm=45&min=180&station=8103201`, `${STORM}?mm=9&min=5&station=1012055`,
-    `${FLOW}?s=2_homes_0.4&years=10&min=10&station=6158355`, `${FLOW}?s=12345678_field-rolling_0.45&s=450_pavement_0.88&unit=m2&years=200&min=1440&station=6158355`, `${FLOW}?s=2_duplexes_0.5&min=5&station=1012055`,
-    `${PIPE}?flow=254`, `${PIPE}?flow=254&mm=375`, `${PIPE}?flow=12345.67&unit=m3&pipe=paved&n=0.0225&slope=12.25`,
-    FLOOD, `${FLOOD}?years=200&station=10551R8&ha=9.75&of=duplexes&mm=250&slope=0.125`, `${FLOOD}?station=1012055`, `${QUIZ}?round=1`,
-    POND, `${POND}?years=200&station=10551R8&area=98.5&unit=ac&of=duplexes&c=0.68&in=lot&deep=22.5&out=rate&flow=123.45`, `${POND}?area=350000&unit=m2&of=downtown&c=0.83&in=tank&deep=1.25&out=flow&flow=1234.5`, `${POND}?station=1012055`,
-    GARDEN, `${GARDEN}?years=200&station=10551R8&roof=85999.5&unit=ft2&barrels=10&deep=22.5&soil=loamy-sand&soak=12.75`, `${GARDEN}?station=1012055`]) {
+const WIDTHS = [320, 360, 390, 600, 740, 820, 999, 1000, 1024, 1280, 1920];
+// A test for each page, so that they can run side by side.
+for (const path of ['/', '/404', STORM, `${STORM}?mm=100&min=120&station=6158355`, `${STORM}?mm=45&min=180&station=8103201`, `${STORM}?mm=9&min=5&station=1012055`,
+  `${FLOW}?s=2_homes_0.4&years=10&min=10&station=6158355`, `${FLOW}?s=12345678_field-rolling_0.45&s=450_pavement_0.88&unit=m2&years=200&min=1440&station=6158355`, `${FLOW}?s=2_duplexes_0.5&min=5&station=1012055`,
+  `${PIPE}?flow=254`, `${PIPE}?flow=254&mm=375`, `${PIPE}?flow=12345.67&unit=m3&pipe=paved&n=0.0225&slope=12.25`,
+  FLOOD, `${FLOOD}?years=200&station=10551R8&ha=9.75&of=duplexes&mm=250&slope=0.125`, `${FLOOD}?station=1012055`, `${QUIZ}?round=1`,
+  POND, `${POND}?years=200&station=10551R8&area=98.5&unit=ac&of=duplexes&c=0.68&in=lot&deep=22.5&out=rate&flow=123.45`, `${POND}?area=350000&unit=m2&of=downtown&c=0.83&in=tank&deep=1.25&out=flow&flow=1234.5`, `${POND}?station=1012055`,
+  GARDEN, `${GARDEN}?years=200&station=10551R8&roof=85999.5&unit=ft2&barrels=10&deep=22.5&soil=loamy-sand&soak=12.75`, `${GARDEN}?station=1012055`, SWMM, WEATHER]) {
+  test(`fits every screen without sideways scrolling: ${path}`, { tag: '@engines' }, async ({ page }) => {
+    const extra = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     await page.goto(path);
-    for (const width of [320, 360, 390, 600, 740, 820, 999, 1000, 1024, 1280, 1920]) {
+    for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 800 });
-      expect(await extra(), `${path} at ${width}`).toBeLessThanOrEqual(0);
+      expect(await extra(), `at ${width}`).toBeLessThanOrEqual(0);
       if (!PLACES.some((tool) => path.startsWith(tool))) continue;
       // The suggestions hang below a field that can be anywhere on the line.
       await page.locator('#station').fill('wa');
       await expect(suggestions(page).first()).toBeVisible();
-      expect(await extra(), `${path} at ${width} with suggestions`).toBeLessThanOrEqual(0);
+      expect(await extra(), `at ${width} with suggestions`).toBeLessThanOrEqual(0);
       await page.keyboard.press('Escape');
     }
-  }
-});
+  });
+}
 
 test('shows the working whole on the smallest phones', { tag: '@engines' }, async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
@@ -119,6 +119,12 @@ test('links the home page to every tool', { tag: '@engines' }, async ({ page }) 
   await expect(page.locator('body')).toHaveClass(/has-map/);
   await page.getByRole('link', { name: 'Fun Eng Tools' }).click();
   await expect(page).toHaveURL(/\/$/);
+  for (const [name, path] of [['What changed in that SWMM model?', SWMM], ['Canadian weather data, ready to use', WEATHER]] as const) {
+    await page.getByRole('link', { name }).click();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+    await page.getByRole('link', { name: 'All tools' }).click();
+  }
   for (const [name, path] of [['How much water runs off?', FLOW], ['How big a pipe does it need?', PIPE], ['Will the street flood?', FLOOD], ['How big a pond does it need?', POND], ['How big a rain garden does your roof need?', GARDEN], ['Can you spot a 100-year storm?', QUIZ]] as const) {
     await page.getByRole('link', { name }).click();
     await expect(page).toHaveURL(new RegExp(`${path}(\\?|$)`));
@@ -189,6 +195,8 @@ test('sends the security headers', async ({ request }) => {
     const headers = (await request.get(path)).headers();
     expect(headers['content-security-policy'], path).toContain("default-src 'none'");
     expect(headers['content-security-policy'], path).not.toContain('unsafe');
+    // Only the weather page may read from another site, and only from ECCC.
+    expect(/connect-src ([^;]*)/.exec(headers['content-security-policy'] ?? '')?.[1], path).toBe(path === WEATHER ? "'self' https://api.weather.gc.ca" : "'self'");
     expect(headers['x-content-type-options'], path).toBe('nosniff');
     expect(headers['permissions-policy'], path).toContain('geolocation=(self)');
   }
@@ -213,11 +221,15 @@ test('talks to no other site', async ({ page }) => {
     await open(page, tool);
     await page.locator('#station').click();
     await page.keyboard.type('calgary');
+    await expect(suggestions(page).first()).toContainText('Calgary');
     await page.keyboard.press('Enter');
     await expect(page.locator('#station')).toHaveValue(/^Calgary/);
   }
   await open(page, PIPE);
   await expect(page.locator('#how-body')).not.toBeEmpty();
+  await open(page, SWMM);
+  await page.locator('#example').click();
+  await expect(page.locator('.kind').first()).toBeVisible();
   await open(page, QUIZ);
   await page.locator('.choice').first().click();
   expect(elsewhere).toEqual([]);

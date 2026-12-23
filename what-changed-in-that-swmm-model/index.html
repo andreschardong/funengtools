@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What changed in that SWMM model? Compare two .inp files</title>
+  <meta name="description" content="Compare two SWMM input files in your browser. See every pipe, area and storm that changed, and what looks wrong. Nothing is uploaded. Free, no login.">
+  <link rel="canonical" href="https://funengtools.com/what-changed-in-that-swmm-model/">
+  <meta name="theme-color" content="#ffcf2e" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c2b35" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Fun Eng Tools">
+  <meta property="og:title" content="What changed in that SWMM model?">
+  <meta property="og:description" content="Drop in two versions of a SWMM file. See what is different, and what looks wrong.">
+  <meta property="og:url" content="https://funengtools.com/what-changed-in-that-swmm-model/">
+  <meta property="og:image" content="https://funengtools.com/og-swmm.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The words: What changed in that SWMM model? above a list of what is different between two versions of a model.">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "What changed in that SWMM model?",
+    "url": "https://funengtools.com/what-changed-in-that-swmm-model/",
+    "description": "Compares two SWMM input files, lists every change and points out values that look wrong. The files stay on the visitor’s computer.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript",
+    "isAccessibleForFree": true,
+    "inLanguage": "en-CA",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CAD" },
+    "isPartOf": { "@type": "WebSite", "name": "Fun Eng Tools", "url": "https://funengtools.com/" }
+  }
+  </script>
+  <link rel="preload" href="/node_modules/@fontsource-variable/national-park/files/national-park-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/src/styles/compare.css">
+  <script type="module" src="/src/compare/main.ts"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the tool</a>
+  <header class="bar board">
+    <div class="wrap"><a class="brand" href="/">Fun Eng Tools</a></div>
+  </header>
+  <main id="main">
+    <section class="ask board">
+      <div class="wrap">
+        <h1>What changed in that SWMM model?</h1>
+        <p class="intro">Drop in two versions of an .inp file. See every pipe, area and storm that’s different, and what looks wrong. One file works too.</p>
+        <noscript><p class="noscript">This tool reads the files in your browser, so it needs JavaScript turned on.</p></noscript>
+        <div class="drops">
+          <label class="drop" id="drop-before"><span class="drop-title">The older version</span><span id="name-before" class="drop-name">Choose a file or drop it here</span><input id="file-before" type="file" class="visually-hidden" accept=".inp,.txt"></label>
+          <label class="drop" id="drop-after"><span class="drop-title">The newer version</span><span id="name-after" class="drop-name">Choose a file or drop it here</span><input id="file-after" type="file" class="visually-hidden" accept=".inp,.txt"></label>
+        </div>
+        <p class="buttons"><button id="example" class="text-button" type="button">Try an example</button> <button id="swap" class="text-button" type="button" hidden>Swap the two</button> <button id="clear" class="text-button" type="button" hidden>Start over</button></p>
+        <p class="private">Nothing is uploaded. Your files never leave your computer.</p>
+      </div>
+    </section>
+
+    <div id="result" class="wrap result">
+      <section class="verdict" aria-labelledby="verdict">
+        <h2 id="verdict" tabindex="-1">No files yet</h2>
+        <p id="more">Try the example to see what comes out.</p>
+        <p id="warning" class="warning" hidden></p>
+        <p id="actions" class="buttons" hidden><button id="excel" class="button" type="button">Download for Excel</button> <button id="copy" class="button is-quiet" type="button">Copy the list</button></p>
+      </section>
+      <section id="findings-part" aria-labelledby="findings-title" hidden>
+        <h2 id="findings-title">What looks wrong</h2>
+        <p id="findings-lead" class="lead"></p>
+        <ul id="findings" class="findings"></ul>
+      </section>
+      <section id="totals-part" aria-labelledby="totals-title" hidden>
+        <h2 id="totals-title">The big numbers</h2>
+        <div class="scroll" tabindex="0" role="group" aria-labelledby="totals-title"><table id="totals"></table></div>
+      </section>
+      <section id="changes-part" aria-labelledby="changes-title" hidden>
+        <h2 id="changes-title">Everything that changed</h2>
+        <div class="filters"><label class="control">Find a name or a value <input id="filter" type="search" autocomplete="off" spellcheck="false"></label> <p id="filtered" class="hint" role="status"></p></div>
+        <div id="changes"></div>
+        <p id="map-note" class="hint" hidden></p>
+      </section>
+    </div>
+
+    <div class="wrap reading">
+      <section aria-labelledby="how-title">
+        <h2 id="how-title">How it compares</h2>
+        <p>The page reads the files the way SWMM does, and matches things by name. A pipe’s ends, shape and losses are in three sections of the file, but here they are one pipe. Moving a line, adding a comment or writing 0.013 as .0130 is no change. If something only got a new name, it says so.</p>
+        <p>The checks follow the rules in <a href="https://github.com/USEPA/Stormwater-Management-Model">EPA’s own source code</a>, version 5.2. Where the page says SWMM stops, version 5.2.4 of the real program did stop, with that error.</p>
+      </section>
+      <section aria-labelledby="limits-title">
+        <h2 id="limits-title">What it can’t tell you</h2>
+        <ul class="limits">
+          <li><strong>What the change does.</strong> The page doesn’t run the model. For flows and water levels, run both versions in SWMM.</li>
+          <li><strong>What’s in other files.</strong> Rain, tides or flows in a file of their own are listed by name only.</li>
+          <li><strong>Whether a model is right.</strong> A clean list means none of these checks found anything. It does not mean the pipe is really there.</li>
+          <li><strong>Files of PCSWMM, InfoSWMM and others.</strong> Export the model as a SWMM 5 .inp file first.</li>
+        </ul>
+      </section>
+    </div>
+  </main>
+  <footer class="foot">
+    <div class="wrap"><p><a href="/">All tools</a></p><p>Made by <a href="https://andreschardong.com/">Andre Schardong</a></p></div>
+  </footer>
+</body>
+</html>

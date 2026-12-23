@@ -1,3 +1,8 @@
+/* One stylesheet for a page: with several, the build may load them in another order. */
+@import './base.css';
+@import './tool.css';
+@import './gauge.css';
+
 /* ---------------------------------------------------------------- the question */
 .ask h1 { max-width: 8.6em; }
 /* "100-year storm?" stays on one line, also on the smallest phones. */

@@ -7,7 +7,7 @@ import { MORTGAGE_YEARS } from './storm/words';
 const SITE = 'https://funengtools.com';
 const file = (path: string): URL => new URL(`../${path}`, import.meta.url);
 const read = (path: string): string => readFileSync(file(path), 'utf8');
-const tools = ['how-rare-was-that-storm', 'how-much-water-runs-off', 'how-big-a-pipe', 'will-the-street-flood', 'how-big-a-pond', 'how-big-a-rain-garden', 'can-you-spot-a-100-year-storm'];
+const tools = ['what-changed-in-that-swmm-model', 'canadian-weather-data', 'how-rare-was-that-storm', 'how-much-water-runs-off', 'how-big-a-pipe', 'will-the-street-flood', 'how-big-a-pond', 'how-big-a-rain-garden', 'can-you-spot-a-100-year-storm'];
 const pages: Record<string, string> = { '/': read('index.html'), ...Object.fromEntries(tools.map((tool) => [`/${tool}/`, read(`${tool}/index.html`)])) };
 const storm = pages['/how-rare-was-that-storm/'] as string;
 const sitemap = read('public/sitemap.xml');
