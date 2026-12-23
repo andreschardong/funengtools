@@ -410,6 +410,99 @@ test('keeps a version and says what a change did', { tag: '@engines' }, async ({
   await expect(page.locator('[data-versus]').first()).toBeHidden();
 });
 
+test('shows a run of pipes from the side, with the water in it', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  const lead = page.locator('#profile-lead');
+  const clock = page.locator('#profile-clock');
+  const reading = page.locator('#profile-reading');
+  const water = () => page.locator('#profile .water').first().getAttribute('d');
+  // Through the node where the most water came out, from the top of its street down to the creek.
+  await expect(lead).toHaveText(/^From MH1 to Creek: 9 links, 775 m\. Heights are drawn \d+ times larger than lengths\.$/);
+  await expect(page.locator('#profile-from')).toHaveValue('MH1');
+  await expect(page.locator('#profile-to')).toHaveValue('CREEK');
+  await expect(page.locator('#profile-to option')).toHaveText(['MH2', 'MH3', 'MH4', 'MH7', 'MH8', 'MH10', 'Pond', 'MH11', 'Creek']);
+  await expect(page.locator('#profile-least')).toHaveText('Water came out at MH1 and MH2.');
+  await expect(page.locator('#profile-legend li')).toHaveText(['Water at the time shown', 'Highest in the run', 'Comes out here']);
+  await expect(page.locator('#profile .stop-name').first()).toHaveText('MH1');
+  await expect(page.locator('#profile .stop-name', { hasText: 'Creek' })).toHaveCount(1);
+  // It opens at the time when these pipes held the most.
+  await expect(clock).toHaveText('Jul 1, 00:40');
+  await expect(page.locator('#profile-time')).toHaveAttribute('aria-valuetext', 'Jul 1, 00:40');
+  await expect(page.locator('#profile .spill')).toHaveAttribute('d', /^M.+z$/);
+  const full = await water();
+  expect(full).toMatch(/^M/);
+
+  // Another time, by hand and by itself.
+  await page.locator('#profile-time').fill('3');
+  await expect(clock).toHaveText('Jul 1, 00:08');
+  expect(await water()).not.toBe(full);
+  await expect(page.locator('#profile .spill')).toHaveAttribute('d', '');
+  await page.click('#profile-play');
+  await expect(page.locator('#profile-play')).toHaveText('Pause');
+  await expect(clock).not.toHaveText('Jul 1, 00:08');
+  await page.click('#profile-play');
+  await expect(page.locator('#profile-play')).toHaveText('Play');
+  await page.locator('#profile-time').fill('19');
+
+  // With the keyboard: from node to node, and Enter for the map and the chart.
+  await page.mouse.move(0, 0);
+  await page.locator('#profile svg').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(reading).toHaveText('MH1: ground at 105.4 m, water at 105.4 m, and coming out. Highest 105.4 m.');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(reading).toHaveText(/^MH3: ground at 104\.6 m, water at 104\.3\d? m, 0\.\d+ m under it\. Highest 104\.36 m\.$/);
+  await page.keyboard.press('End');
+  await expect(reading).toHaveText(/^Creek: the pipe ends at 97\.9 m\. Water at 98\.\d+ m, highest 98\.3 m\.$/);
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#chart-title')).toHaveText('Node MH2');
+  await expect(page.locator('#props-title')).toHaveText('Junction MH2');
+  await expect(page.locator('#profile .stop-name.is-chosen')).toHaveText('MH2');
+  await expect(page.locator('#profile svg')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(reading).toContainText('the picture to read a node');
+
+  // A part that is not on the run offers to be.
+  await expect(page.locator('#profile-other')).toBeHidden();
+  await page.selectOption('#find', { label: 'MH9' });
+  await expect(page.locator('#profile-through')).toHaveText('Draw it through MH9 instead');
+  await page.click('#profile-through');
+  await expect(lead).toContainText('From MH9 to Creek: 5 links, 375 m.');
+  await expect(page.locator('#profile-least')).toHaveText('Nowhere on this run did the water reach the ground. It came closest at Pond: 0.45 m to spare.');
+  await expect(page.locator('#profile-legend li')).toHaveText(['Water at the time shown', 'Highest in the run']);
+  await expect(page.locator('#profile-other')).toBeHidden();
+  await page.selectOption('#find', { label: 'P5' });
+  await page.click('#profile-through');
+  await expect(lead).toContainText('From MH5 to Creek: 8 links, 675 m.');
+  // The two ends by hand.
+  await page.selectOption('#profile-to', { label: 'MH10' });
+  await expect(lead).toContainText('From MH5 to MH10: 5 pipes, 500 m.');
+  await page.selectOption('#profile-from', { label: 'MH1' });
+  await expect(lead).toContainText('From MH1 to MH10: 6 pipes, 600 m.');
+  await expect(page.locator('#profile-to')).toHaveValue('MH10');
+  await page.locator('#along-part summary').click();
+  await expect(page.locator('#along tbody tr')).toHaveCount(7);
+  await expect(cells(page, 'along', 'MH1')).toHaveText(['105.4', '105.4', 'none']);
+  await expect(cells(page, 'along', 'MH3')).toHaveText(['104.6', '104.36', '0.24']);
+
+  // The run stays while the model changes, and shows the version before beside it.
+  await page.click('#keep');
+  await page.selectOption('#find', { label: 'P1' });
+  await type(page, 'Diameter', '0.6');
+  await expect(page.locator('#against')).toContainText('less water comes out in all');
+  await expect(lead).toContainText('From MH1 to MH10: 6 pipes, 600 m.');
+  await expect(page.locator('#profile-legend')).toContainText('Dashed: highest in the version kept on');
+  await expect(page.locator('#profile .line.is-before')).toHaveCount(1);
+  await expect(page.locator('#along thead th')).toHaveText(['Node', 'Ground (m)', 'Highest water (m)', 'Room left (m)', 'Highest before (m)']);
+  await expect(cells(page, 'along', 'MH3')).toHaveText([/^104\.6$/, /^104\.\d+$/, /^0\.\d+$/, '104.36']);
+  // A model without pipes has no side to see it from.
+  await page.click('#new');
+  await expect(verdict(page)).toHaveText('An empty map');
+  await expect(page.locator('#profile-part')).toBeHidden();
+});
+
 test('compares with a model from a file', { tag: '@engines' }, async ({ page }) => {
   await open(page);
   const state = page.locator('#compare-state');

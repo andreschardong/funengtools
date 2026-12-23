@@ -116,19 +116,43 @@
 /* Results of the model as it was before the last change. */
 .work.is-stale .bench { opacity: 0.5; }
 @media (min-width: 960px) {
-  .bench { grid-template-columns: minmax(0, 1fr) 400px; grid-template-areas: 'tiles tiles' 'chart side'; align-items: start; }
-  .bench.is-versus { grid-template-areas: 'tiles tiles' 'versus versus' 'chart side'; }
+  .bench { grid-template-columns: minmax(0, 1fr) 400px; grid-template-areas: 'tiles tiles' 'profile profile' 'chart side'; align-items: start; }
+  .bench.is-versus { grid-template-areas: 'tiles tiles' 'versus versus' 'profile profile' 'chart side'; }
   .versus { grid-area: versus; }
+  .profile-part { grid-area: profile; }
   .tiles { grid-area: tiles; }
   .chart-part { grid-area: chart; }
   .side { grid-area: side; }
 }
 @media (max-width: 959px) {
   .versus { order: 0; }
-  .chart-part { order: 1; }
-  .side { order: 2; }
-  .tiles { order: 3; }
+  .profile-part { order: 1; }
+  .chart-part { order: 2; }
+  .side { order: 3; }
+  .tiles { order: 4; }
 }
+
+/* A run of pipes from the side, with the water of one time in it. */
+.ends { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.profile-part > .hint { margin-top: 4px; max-width: 52em; }
+.profile-part > .buttons { margin-top: 8px; }
+.when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.when-time { font-weight: 600; }
+.when input { flex: 1 1 180px; min-width: 0; height: 40px; margin: 0; accent-color: var(--ink); }
+.when output { min-width: 7.5em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.chart.is-side { min-height: 260px; cursor: pointer; }
+.is-side .earth { fill: var(--area); }
+.is-side .ground { stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+.is-side .pipe { fill: var(--paper); stroke: var(--pipe); stroke-width: 1.5; stroke-linejoin: round; }
+.is-side .wall { stroke: var(--pipe); stroke-width: 1.5; stroke-linejoin: round; }
+.is-side .control { stroke: var(--pipe); stroke-width: 2; stroke-dasharray: 5 4; }
+.is-side .shaft { fill: var(--paper); stroke: var(--pipe); stroke-width: 1.5; }
+.is-side .shaft.is-chosen { fill: none; stroke: var(--ink); stroke-width: 3; }
+.is-side .water { fill: var(--wet); fill-opacity: 0.6; }
+.is-side .spill { fill: var(--wet); stroke: var(--paper); stroke-width: 2; }
+.is-side .stop-name { fill: var(--ink); font-size: 14px; font-weight: 600; paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; }
+.is-side .stop-name.is-chosen { font-weight: 800; }
+.least { margin-top: 6px; font-weight: 600; }
 
 /* Two versions of the model: what is different in the file, and in what SWMM made of it. */
 .versus > .hint { margin-top: 4px; max-width: 46em; }
@@ -233,6 +257,7 @@
 .legend .is-fresh::before { width: 16px; height: 16px; border-radius: 50%; background: var(--wet); border: 3px solid var(--ink); margin-inline: 3px; }
 .legend .is-gone::before { width: 16px; height: 16px; border-radius: 50%; background: none; border: 2.5px dashed var(--wet); margin-inline: 3px; }
 .legend .is-before::before { height: 0; border-radius: 0; background: none; border-top: 3px dashed var(--ink); }
+.legend .is-before.is-second::before { border-top-color: var(--second); }
 
 .map { margin-top: 10px; min-height: 300px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; touch-action: none; }
 /* A map that shows everything, with nothing picked, lets a finger scroll the page past it. */
@@ -348,6 +373,6 @@ pre { margin: 12px 0 0; max-height: 70vh; overflow: auto; padding: 14px; border:
 
 @media (scripting: none) { .verdict, .source, .own { display: none; } }
 @media print {
-  .source, .buttons, .map-tools, .tools, .edits, .run-row, .compare, .reading, .foot, .running { display: none; }
+  .source, .buttons, .map-tools, .tools, .edits, .run-row, .compare, .ends, .when, .reading, .foot, .running { display: none; }
   .scroll { overflow: visible; }
 }

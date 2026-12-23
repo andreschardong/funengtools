@@ -35,6 +35,10 @@ import type { Draft, DrawnMap, Marks, View } from './map';
 import { filesOf, networkOf } from './network';
 import type { Box, LinkKind, Network, Point } from './network';
 import { fieldRow, fillPanel } from './panel';
+import { drawSide } from './profile';
+import type { DrawnSide } from './profile';
+import { below, fullest, routeOf, through, wayDown, webOf } from './route';
+import type { Edge, Route, Web } from './route';
 import { alignerOf, differenceText, familyOfPart, headlineOf, moveOf, partName, signed, span, valueOf } from './versus';
 import type { Units } from './versus';
 
@@ -75,6 +79,19 @@ interface Base {
   /** Null until SWMM has run it. */
   outcome: Outcome | null;
   runner: AbortController | null;
+}
+/** A run of pipes of the last run of the model, from the side. */
+interface Profile {
+  of: Ran;
+  web: Web;
+  from: string;
+  edges: Edge[];
+  route: Route;
+  /** The highest water at each stop of the run. */
+  highest: Float64Array;
+  /** The same of the version before, and the comparison that it was read from. */
+  before: Float64Array | null;
+  against: Against | null;
 }
 /** What is different between that version and the last run of the model. */
 interface Against {
@@ -137,6 +154,16 @@ let map: DrawnMap | null = null;
 let chart: Drawn | null = null;
 let strips: Strip[] = [];
 let cursor = -1;
+/** The run of pipes that is drawn from the side, kept while the model still has it. */
+let wanted: { from: string; edges: Edge[] } | null = null;
+let profile: Profile | null = null;
+let side: DrawnSide | null = null;
+/** The report time of the water in that picture, and whether the visitor chose it. */
+let shownTime = 0;
+let timed = false;
+/** The stop of the run under the pointer. */
+let stopped = -1;
+let playing = 0;
 const wide = matchMedia('(min-width: 960px)');
 const touch = matchMedia('(pointer: coarse)');
 
@@ -226,6 +253,8 @@ function open(name: string, text: string, files: Map<string, Uint8Array>, exampl
   keepBase();
   byId('compare-problem').textContent = '';
   project = { name, doc: parseDoc(text), files, example, touched };
+  stopPlaying();
+  [wanted, profile, side, timed, stopped] = [null, null, null, false, -1];
   [past, future, selected, tool, chain, corners, hover, cross, moving, outcome, view, whole, message, cursor] = [[], [], null, 'select', null, [], null, null, null, null, null, true, '', -1];
   const units = key(mapWord(modelNow(), 'UNITS')[0] ?? '');
   // A map in metres or feet can be measured. One in degrees, or in nobody knows what, cannot.
@@ -416,8 +445,10 @@ function finish(doc: Doc, result: RunResult): void {
     showWorst(outcome);
     fillPick(outcome.done);
   }
+  routeAgain();
   showVersus();
   showState();
+  showProfile();
   showChosen();
   refresh();
 }
@@ -469,6 +500,7 @@ function compared(): void {
   if (outcome?.done) showTiles();
   showVersus();
   showState();
+  showProfile();
   showChosen();
   refresh();
 }
@@ -959,6 +991,280 @@ function watchChart(): void {
   });
 }
 
+// ---------------------------------------------------------------- the pipes from the side
+
+/**
+ * The highest water at some nodes of a run, not a number where the run has no such node. SWMM's report knows what
+ * happened between two report times, and rounds it; the results file has every digit of the report times only.
+ */
+function topsOf({ report, done }: Ran, ids: readonly string[]): Float64Array {
+  const told = byName(report.nodeDepth);
+  return Float64Array.from(ids, (id) => {
+    const index = done.indexOf.node.get(key(id));
+    const seen = index === undefined ? NaN : done.output.series('node', index, 'head').reduce((most, head) => Math.max(most, head), -Infinity);
+    const said = told.get(key(id))?.maxHGL ?? NaN;
+    return Number.isNaN(said) ? seen : Number.isNaN(seen) ? said : Math.max(seen, said);
+  });
+}
+/** A height over the sea, or over whatever the model counts from. */
+const level = (value: number, unit: string): string => `${numeral(value, 2)} ${unit}`;
+
+function stopPlaying(): void {
+  clearInterval(playing);
+  playing = 0;
+  byId('profile-play').textContent = 'Play';
+}
+
+/** The node to draw the first picture through: where the most water came out, or else the outfall that took the most. */
+function worthSeeing({ summary, marks }: Done, web: Web): string | null {
+  const joined = (node: string): boolean => web.down.has(node) || web.up.has(node);
+  const [worst] = [...marks.flooded].filter(([node]) => joined(node)).sort(([, a], [, b]) => b - a);
+  if (worst) return worst[0];
+  const [busiest] = summary.nodes.filter(({ id, type }) => type === 'outfall' && joined(key(id))).sort((a, b) => b.inflow.value - a.inflow.value);
+  return busiest ? key(busiest.id) : web.down.keys().next().value ?? null;
+}
+
+/** The run through a node or a link that says the most about it. */
+function runThrough({ output, summary }: Done, web: Web, part: string | Edge): { from: string; edges: Edge[] } {
+  const peaks = new Map(summary.links.map(({ id, flow }) => [key(id), flow.value]));
+  return through(web, part, output, ({ id }) => peaks.get(key(id)) ?? 0);
+}
+
+function setProfile(web: Web, from: string, edges: Edge[]): void {
+  if (!ran(outcome)) return;
+  const { output } = outcome.done;
+  const route = routeOf(modelOf(outcome.doc), output, web, from, edges);
+  profile = route ? { of: outcome, web, from, edges, route, highest: topsOf(outcome, route.stops.map(({ id }) => id)), before: null, against: null } : null;
+  if (!profile) return;
+  wanted = { from, edges };
+  stopped = -1;
+  if (!timed || shownTime >= output.periods) shownTime = fullest(output, profile.route);
+}
+
+/** After a run: the same pipes as before while the model still has them, or else the ones most worth a look. */
+function routeAgain(): void {
+  stopPlaying();
+  profile = null;
+  if (!ran(outcome)) return;
+  const { done } = outcome;
+  const web = webOf(modelOf(outcome.doc), done.output);
+  const same = wanted?.edges.map((old) => (web.down.get(old.from) ?? []).find((edge) => key(edge.id) === key(old.id) && edge.to === old.to));
+  if (wanted && same && same.every((edge) => edge !== undefined)) setProfile(web, wanted.from, same as Edge[]);
+  if (profile) return;
+  const start = worthSeeing(done, web);
+  if (start === null) return;
+  const { from, edges } = runThrough(done, web, start);
+  setProfile(web, from, edges);
+}
+
+/** The node or link that is selected, when the picture could go through it and does not. */
+function offTheRun(): string | Edge | null {
+  if (!profile || !selected) return null;
+  const { web, route, edges } = profile;
+  const family = familyOf(selected.kind);
+  const name = key(selected.id);
+  if (family === 'node') return (web.down.has(name) || web.up.has(name)) && !route.stops.some(({ id }) => key(id) === name) ? name : null;
+  if (family !== 'link' || edges.some(({ id }) => key(id) === name)) return null;
+  for (const group of web.down.values()) {
+    const edge = group.find(({ id }) => key(id) === name);
+    if (edge) return edge;
+  }
+  return null;
+}
+
+function showProfile(): void {
+  const on = profile !== null && ran(outcome) && profile.of === outcome;
+  show('profile-part', on);
+  if (!on || !profile || !ran(outcome)) return;
+  const { done } = outcome;
+  const { route, web } = profile;
+  const unit = unitsOf(done.output).depth;
+  const found = againstNow();
+  if (profile.against !== found) {
+    // Heights in feet beside heights in metres would be a picture of nothing.
+    const old = found && found.was.done.output.metric === done.output.metric ? topsOf(found.was, route.stops.map(({ id }) => id)) : null;
+    [profile.against, profile.before] = [found, old?.some((one) => !Number.isNaN(one)) ? old : null];
+  }
+  const { before } = profile;
+  const nameOfNode = (node: string): string => done.output.nodes[web.nodes.get(node) as number]?.id ?? node;
+  const option = (node: string): HTMLOptionElement => h('option', { value: node }, nameOfNode(node));
+  const [first, last] = [route.stops[0] as Route['stops'][number], route.stops.at(-1) as Route['stops'][number]];
+  // In the order of the model, and of a large model only the start that is shown and the first few thousand.
+  const starts = done.output.nodes.map(({ id }) => key(id)).filter((node) => web.down.has(node));
+  const from = byId<HTMLSelectElement>('profile-from');
+  from.replaceChildren(...starts.slice(0, MENU).map(option));
+  if (![...from.options].some(({ value }) => value === profile?.from)) from.append(option(profile.from));
+  from.value = profile.from;
+  const to = byId<HTMLSelectElement>('profile-to');
+  to.replaceChildren(...[...below(web, profile.from).keys()].slice(0, MENU).map(option));
+  if (![...to.options].some(({ value }) => value === key(last.id))) to.append(option(key(last.id)));
+  to.value = key(last.id);
+
+  const off = offTheRun();
+  show('profile-other', off !== null);
+  if (off !== null && selected) byId('profile-through').textContent = `Draw it through ${selected.id} instead`;
+
+  const out = route.stops.filter(({ id }) => done.marks.flooded.has(key(id))).map(({ id }) => id);
+  const rooms = route.stops.flatMap(({ id, type, ground }, i) => (type === 'outfall' ? [] : [{ id, room: ground - (profile?.highest[i] as number) }])).sort((a, b) => a.room - b.room);
+  byId('profile-least').textContent = out.length
+    ? `Water came out at ${out.length > 4 ? `${count(out.length, 'node')} of this run` : list(out)}.`
+    : rooms[0] ? `Nowhere on this run did the water reach the ground. It came closest at ${rooms[0].id}: ${level(rooms[0].room, unit)} to spare.` : '';
+  byId('profile-legend').replaceChildren(
+    h('li', { class: 'is-water' }, 'Water at the time shown'),
+    h('li', { class: 'is-second' }, 'Highest in the run'),
+    ...(before ? [h('li', { class: 'is-before is-second' }, `Dashed: highest in ${(base as Base).name}`)] : []),
+    ...(out.length ? [h('li', { class: 'is-puddle' }, 'Comes out here')] : []),
+  );
+  table('along', ['Node', `Ground (${unit})`, `Highest water (${unit})`, `Room left (${unit})`, ...(before ? [`Highest before (${unit})`] : [])], route.stops.slice(0, 5 * ROWS).map(({ id, type, ground }, i) => {
+    const top = profile?.highest[i] as number;
+    const open = type === 'outfall';
+    return {
+      kind: 'node' as const,
+      id,
+      cells: [open ? '–' : numeral(ground, 2), numeral(top, 2), open ? '–' : done.marks.flooded.has(key(id)) ? 'none' : numeral(Math.max(ground - top, 0), 2), ...(before ? [Number.isNaN(before[i] as number) ? '–' : numeral(before[i] as number, 2)] : [])],
+    };
+  }), route.stops.length, 'of this run.');
+  byId('profile-lead').dataset['run'] = `From ${first.id} to ${last.id}: ${count(route.reaches.length, route.reaches.every(({ kind }) => kind === 'conduit') ? 'pipe' : 'link')}, ${amount(route.reaches.reduce((sum, { kind, run }) => sum + (kind === 'conduit' ? run : 0), 0), unit)}.`;
+  drawProfile();
+}
+
+function drawProfile(): void {
+  const box = byId('profile');
+  if (!profile || !ran(outcome) || profile.of !== outcome || box.clientWidth === 0) return;
+  const { done } = outcome;
+  const { route } = profile;
+  const width = Math.max(Math.floor(box.clientWidth), 260);
+  const focused = box.contains(document.activeElement);
+  const chosen = selected && familyOf(selected.kind) === 'node' ? route.stops.findIndex(({ id }) => key(id) === key((selected as Ref).id)) : -1;
+  const lead = byId('profile-lead');
+  side = drawSide({
+    route,
+    highest: profile.highest,
+    before: profile.before,
+    chosen,
+    wet: new Set(route.stops.flatMap(({ id }, i) => (done.marks.flooded.has(key(id)) ? [i] : []))),
+    unit: unitsOf(done.output).depth,
+    label: `${lead.dataset['run']} The ground, the pipes and the water in them, seen from the side. The numbers are in the table under the picture.`,
+    number: (value, places) => numeral(value, places),
+  }, width, width < 520 ? 260 : 340);
+  box.replaceChildren(side.svg);
+  if (focused) side.svg.focus();
+  lead.textContent = `${lead.dataset['run']} Heights are drawn ${numeral(side.stretch, side.stretch < 10 ? 1 : 0)} times larger than lengths.`;
+  fillProfile();
+}
+
+/** Puts the water of the time that is shown into the picture. */
+function fillProfile(): void {
+  if (!profile || !side || !ran(outcome)) return;
+  const { output } = outcome.done;
+  const period = Math.min(shownTime, output.periods - 1);
+  const { stops } = profile.route;
+  side.fill(stops.map(({ node }) => output.value('node', node, 'head', period)), stops.map(({ node }) => output.value('node', node, 'flooding', period)));
+  const slider = byId<HTMLInputElement>('profile-time');
+  const clock = moment.format(output.time(period));
+  slider.max = String(output.periods - 1);
+  slider.value = String(period);
+  slider.setAttribute('aria-valuetext', clock);
+  byId('profile-clock').textContent = clock;
+  pointStop(stopped);
+}
+
+function pointStop(stop: number): void {
+  stopped = stop;
+  if (!profile || !side || !ran(outcome)) return;
+  const { output } = outcome.done;
+  const unit = unitsOf(output).depth;
+  side.point(stop);
+  const at = profile.route.stops[stop];
+  if (!at) {
+    byId('profile-reading').textContent = `${touch.matches ? 'Touch' : 'Move over'} the picture to read a node${touch.matches ? '' : ', and click to see it on the map'}.`;
+    return;
+  }
+  const period = Math.min(shownTime, output.periods - 1);
+  const head = output.value('node', at.node, 'head', period);
+  const top = profile.highest[stop] as number;
+  const room = at.ground - head;
+  byId('profile-reading').textContent = at.type === 'outfall'
+    ? `${at.id}: the pipe ends at ${level(at.invert, unit)}. Water at ${level(head, unit)}, highest ${level(top, unit)}.`
+    : `${at.id}: ground at ${level(at.ground, unit)}, water at ${level(head, unit)}, ${output.value('node', at.node, 'flooding', period) > 0 || room <= 0 ? 'and coming out' : `${level(room, unit)} under it`}. Highest ${level(top, unit)}.`;
+}
+
+function play(): void {
+  if (playing || !ran(outcome)) {
+    stopPlaying();
+    return;
+  }
+  const last = outcome.done.output.periods - 1;
+  // A quarter of a minute for the whole run, however many times it has.
+  const jump = Math.max(1, Math.round(last / 240));
+  if (shownTime >= last) shownTime = 0;
+  timed = true;
+  byId('profile-play').textContent = 'Pause';
+  playing = window.setInterval(() => {
+    shownTime = Math.min(shownTime + jump, last);
+    fillProfile();
+    if (shownTime >= last) stopPlaying();
+  }, 60);
+}
+
+function watchProfile(): void {
+  const box = byId('profile');
+  const reroute = (from: string, edges: Edge[] | null): void => {
+    if (!profile || !edges || edges.length === 0) return;
+    stopPlaying();
+    setProfile(profile.web, from, edges);
+    showProfile();
+    showChosen();
+  };
+  byId('profile-from').addEventListener('change', (event) => {
+    if (!profile || !ran(outcome)) return;
+    const from = (event.currentTarget as HTMLSelectElement).value;
+    // To where it went before, when the water of the new start gets there. Else down with the most water.
+    const end = key((profile.route.stops.at(-1) as Route['stops'][number]).id);
+    const down = runThrough(outcome.done, profile.web, from).edges;
+    reroute(from, wayDown(below(profile.web, from), from, end) ?? down.slice(down.findIndex((edge) => edge.from === from)));
+  });
+  byId('profile-to').addEventListener('change', (event) => {
+    if (profile) reroute(profile.from, wayDown(below(profile.web, profile.from), profile.from, (event.currentTarget as HTMLSelectElement).value));
+  });
+  byId('profile-through').addEventListener('click', () => {
+    const off = offTheRun();
+    if (!profile || !ran(outcome) || off === null) return;
+    const { from, edges } = runThrough(outcome.done, profile.web, off);
+    reroute(from, edges);
+    byId('profile').scrollIntoView({ block: 'nearest' });
+  });
+  byId('profile-time').addEventListener('input', (event) => {
+    stopPlaying();
+    [shownTime, timed] = [Number((event.currentTarget as HTMLInputElement).value), true];
+    fillProfile();
+  });
+  byId('profile-play').addEventListener('click', play);
+  const pick = (stop: number): void => {
+    const at = profile?.route.stops[stop];
+    if (at && project) select(find(modelNow(), 'node', at.id));
+  };
+  const follow = (event: PointerEvent): void => {
+    if (side) pointStop(side.stopAt(event.clientX));
+  };
+  box.addEventListener('pointermove', follow);
+  box.addEventListener('pointerdown', follow);
+  box.addEventListener('pointerleave', (event) => {
+    // Not while the keys are moving it: a page that scrolls under a resting mouse leaves too.
+    if (event.pointerType === 'mouse' && !box.contains(document.activeElement)) pointStop(-1);
+  });
+  box.addEventListener('click', (event) => {
+    if (side) pick(side.stopAt(event.clientX));
+  });
+  box.addEventListener('keydown', (event) => {
+    if (!profile || !['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape', 'Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    const last = profile.route.stops.length - 1;
+    if (event.key === 'Enter' || event.key === ' ') pick(stopped);
+    else pointStop(event.key === 'Escape' ? -1 : event.key === 'Home' ? 0 : event.key === 'End' ? last : Math.min(Math.max((stopped < 0 && event.key === 'ArrowRight' ? -1 : stopped < 0 ? last + 1 : stopped) + (event.key === 'ArrowLeft' ? -1 : 1), 0), last));
+  });
+}
+
 // ---------------------------------------------------------------- the map
 
 /** The ground to show: around everything that has a place, or the sheet that the file gives its map. */
@@ -1064,6 +1370,7 @@ function select(ref: Ref | null, show = false): void {
   message = ref && !show && !wide.matches ? `${NAMES[ref.kind]} ${ref.id}: its numbers are under the map.` : '';
   if (ref && show) reveal(ref);
   refresh();
+  showProfile();
   showChosen();
 }
 
@@ -1576,23 +1883,26 @@ byId<HTMLDetailsElement>('report-part').addEventListener('toggle', (event) => {
 });
 watchMap();
 watchChart();
+watchProfile();
 let widths = '';
 let redraw = 0;
 new ResizeObserver(() => {
   // Drawing changes the height of what is being watched, so it waits for the next frame: a browser complains otherwise.
   cancelAnimationFrame(redraw);
   redraw = requestAnimationFrame(() => {
-    const now = `${byId('map').clientWidth} ${byId('chart').clientWidth}`;
+    const now = `${byId('map').clientWidth} ${byId('chart').clientWidth} ${byId('profile').clientWidth}`;
     if (now === widths) return;
     widths = now;
     showMap();
     drawChart();
+    drawProfile();
   });
 }).observe(byId('map-part'));
 wide.addEventListener('change', () => {
   mapSize = { width: 0, height: 0 };
   showMap();
   drawChart();
+  drawProfile();
 });
 
 const before = kept();

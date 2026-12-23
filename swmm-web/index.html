@@ -144,6 +144,21 @@
               <div id="beside-part" class="worst beside" hidden><h3 id="beside-title">Against the version before</h3><div id="beside-scroll" class="scroll" tabindex="0" role="group" aria-labelledby="beside-title"><table id="beside"></table></div><p id="beside-more" class="hint"></p></div>
             </section>
 
+            <section id="profile-part" class="profile-part panel" aria-labelledby="profile-title" hidden>
+              <div class="part-head">
+                <h2 id="profile-title">The pipes from the side</h2>
+                <div class="ends"><label class="control is-inline"><span>From</span><select id="profile-from"></select></label> <label class="control is-inline"><span>To</span><select id="profile-to"></select></label></div>
+              </div>
+              <p id="profile-lead" class="hint"></p>
+              <p id="profile-other" class="buttons" hidden><button id="profile-through" class="text-button" type="button"></button></p>
+              <div class="when"><button id="profile-play" class="edit" type="button">Play</button><label class="when-time" for="profile-time">Time</label><input id="profile-time" type="range" min="0" max="0" step="1" value="0"><output id="profile-clock" for="profile-time"></output></div>
+              <ul id="profile-legend" class="legend"></ul>
+              <div id="profile" class="chart is-side"></div>
+              <p id="profile-reading" class="reading-line" aria-live="off"></p>
+              <p id="profile-least" class="least"></p>
+              <details id="along-part"><summary>The numbers along the way</summary><div class="scroll" tabindex="0" role="group" aria-label="The numbers along the way"><table id="along"></table></div><p id="along-more" class="hint"></p></details>
+            </section>
+
             <section class="side plate" aria-labelledby="worst-title">
               <h2 id="worst-title">Worst first</h2>
               <p id="worst-lead" class="hint">The numbers of SWMM’s own report. Pick a name to see it on the map and in the chart.</p>
@@ -170,6 +185,7 @@
         <p>This is not a look-alike. It is EPA’s own SWMM 5.2.4, the same C code as the Windows program, compiled to run inside a web page. Your browser does the work, so the model and its results stay on your computer.</p>
         <p>The page asks SWMM to save results for every node, link and subcatchment, whatever the [REPORT] section of the file says. Nothing else in your model is changed.</p>
         <p>The numbers in the tiles and under “Worst first” are those of SWMM’s report, which counts every routing step. The chart shows what SWMM saved at each report step, so a peak between two report times is in the report and not on the chart.</p>
+        <p>“The pipes from the side” is what drawings call a profile: one run of pipes, the ground over it and the water in it at any time of the run, with the highest the water got as a line. It starts with the run through the worst flood. Pick another start or end, or select a part on the map and draw it through that. Heights are stretched, or a kilometre of sewer would be a line.</p>
         <p>To see what a change does, press “Keep this version” first, or “Compare with a file” for a model you have on disk. The page runs both and lists what is different: in the model, and in what SWMM made of it. A difference under 1% is left out, because SWMM’s own tolerances move a number that far.</p>
         <p>A model that you draw or change is kept in this browser, so a reload does not lose it. It is nowhere else: save the .inp file to keep it. What the page has no form for, such as control rules, pollutants or LID units, stays in the file as it was and runs as it was.</p>
       </section>
