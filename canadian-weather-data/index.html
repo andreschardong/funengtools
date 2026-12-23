@@ -107,6 +107,7 @@
         <ul class="limits">
           <li><strong>Many airports have no hourly rain.</strong> Toronto Pearson, Ottawa, Calgary and Vancouver report the weather every hour, but not how much it rained. The page says so and offers the closest station that does.</li>
           <li><strong>SWMM takes a gap as dry.</strong> Its rain file has no way to say “missing”. Look at the gaps before you trust a dry spell. The HEC file has −901 there, which HEC’s programs read as missing.</li>
+          <li><strong>HEC-HMS stops at a gap.</strong> That is its default, and a good one. To run anyway with the gaps as dry, open the meteorologic model and change <em>Replace Missing</em> from <em>Abort Compute</em> to <em>Set To Default</em>.</li>
           <li><strong>An hour is long for a small site.</strong> A burst of ten minutes disappears in an hourly total. For sewers, use shorter intervals if you can get them.</li>
           <li><strong>Precipitation includes snow,</strong> as the water it melts to. In winter, that water may not run off for weeks.</li>
           <li><strong>Gauges make mistakes.</strong> Wind blows rain past them, snow blocks them, and birds are birds. ECCC corrects some of it, later.</li>

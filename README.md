@@ -24,6 +24,8 @@ it straight from ECCC's service at `api.weather.gc.ca`, and this is the only pag
 
 - ECCC stamps an hour at its end. SWMM wants the start and HEC the end, so each file has its own times. The proof is in
   the daily totals: the hours from 06:00 to 06:00 UTC add up to them only that way.
+- Checked in HEC-HMS 4.14 and SWMM 5.2.4: both total the rain of the files exactly. HEC-HMS uses every value at its own
+  time and reports the same number of gaps.
 - `scripts/build-weather-stations.mjs` lists the stations and looks for a year in which each one had hourly rain. Many
   airports report every hour and never an hourly rain amount.
 
