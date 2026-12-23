@@ -15,6 +15,20 @@ and with units. The files are read in the browser and never sent anywhere.
 - The page also lists what looks wrong, and says which of it stops SWMM. `src/compare/checks.test.ts` has a broken model
   for each check. EPA's SWMM 5.2.4 was run on every one of them, and it stops exactly where the page says so.
 
+## Where does that SWMM model flood?
+
+[swmm-web.funengtools.com](https://swmm-web.funengtools.com/)
+
+An `.inp` file in, and EPA's SWMM 5.2.4 runs it in the browser: which nodes flood, which pipes run full and what
+reaches the outfalls, on a map and through time, with SWMM's own report and results file to download. The model and its
+data files never leave the visitor's computer.
+
+- The engine is EPA's C code, unchanged, compiled to WebAssembly and run in a worker (`engine/`, `src/swmm/engine/`).
+- On 34 test models it stops at the same errors and gives the same warnings as EPA's Windows program. Most results match
+  to the last digit that SWMM saves. On five models the two compilers drift apart as the run goes on, by up to 2% of a
+  peak, and on one large, unstable model a few pipes differ by up to 19% for moments. `engine/README.md` has the numbers.
+- This page is its own site, with its own Worker, so that only its scripts may compile WebAssembly.
+
 ## Canadian weather data, ready to use
 
 [funengtools.com/canadian-weather-data](https://funengtools.com/canadian-weather-data/)
@@ -145,6 +159,9 @@ npm test                                         # unit tests
 
 npx playwright install chromium webkit firefox   # once
 npm run test:e2e                                 # the production build in Chrome, Safari, iPhone and Firefox engines
+
+npm run dev:swmm                                 # the SWMM page, http://localhost:5173
+npm run test:e2e:swmm                            # its browser tests
 ```
 
 The browser tests run the production build in `wrangler dev`, so the security headers, redirects and 404 page are the
@@ -158,6 +175,9 @@ real ones.
 | `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/`, `will-the-street-flood/`, `how-big-a-pond/`, `how-big-a-rain-garden/`, `can-you-spot-a-100-year-storm/` | The page of each tool |
 | `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
 | `what-changed-in-that-swmm-model/`, `src/compare/` | The SWMM comparison: reading a model (`model.ts`), what its sections mean (`parts.ts`), the differences (`diff.ts`) and the checks (`checks.ts`) |
+| `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the map (`map.ts`), the chart (`chart.ts`) and the example model |
+| `engine/`, `src/swmm/engine/` | EPA SWMM 5.2.4 as WebAssembly: how it is built (`engine/build.mjs`, `shim.c`), the compiled engine, and the worker that runs a model (`run.ts`) |
+| `src/swmm/results/` | Reading SWMM's results file (`read.ts`) and report (`report.ts`), peaks and volumes (`summary.ts`), and two runs side by side (`compare.ts`) |
 | `canadian-weather-data/`, `src/weather/` | The weather data: asking ECCC (`eccc.ts`), gaps and totals (`record.ts`) and the files (`files.ts`) |
 | `src/quiz/` | The quiz: the round of a day (`rounds.ts`), the points, what the browser remembers (`memory.ts`) and every sentence |
 | `src/shared/` | What tools share: ECCC's rainfall (`idf.ts`, `gumbel.ts`), how rare a storm is (`rarity.ts`, `gauge.ts`), runoff (`runoff.ts`, `surfaces.ts`), pipes (`manning.ts`), the station search, the blanks in the sentence, numbers and units |
@@ -187,6 +207,9 @@ after a new IDF release the rounds are new too.
 npm run deploy             # funengtools.com
 npm run test:live          # the browser tests again, on the published site
 npm run deploy:redirects   # www and plain http, only when they change
+
+npm run deploy:swmm        # swmm-web.funengtools.com
+npm run test:live:swmm     # its browser tests, on the published page
 ```
 
 ## Add a tool

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Where does that SWMM model flood? Run SWMM in your browser</title>
+  <meta name="description" content="Run EPA SWMM 5.2.4 in your browser. Drop in an .inp file and see where it floods, which pipes run full and what reaches the outfall. Nothing is uploaded. Free, no login.">
+  <link rel="canonical" href="https://swmm-web.funengtools.com/">
+  <meta name="theme-color" content="#ffcf2e" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c2b35" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Fun Eng Tools">
+  <meta property="og:title" content="Where does that SWMM model flood?">
+  <meta property="og:description" content="Drop in a SWMM file. The real engine runs it in your browser and shows where the water comes out.">
+  <meta property="og:url" content="https://swmm-web.funengtools.com/">
+  <meta name="twitter:card" content="summary">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Where does that SWMM model flood?",
+    "url": "https://swmm-web.funengtools.com/",
+    "description": "Runs EPA SWMM 5.2.4 in the browser and shows where a model floods, which pipes run full and what reaches the outfalls. The files stay on the visitor’s computer.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript and WebAssembly",
+    "isAccessibleForFree": true,
+    "inLanguage": "en-CA",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CAD" },
+    "isPartOf": { "@type": "WebSite", "name": "Fun Eng Tools", "url": "https://funengtools.com/" }
+  }
+  </script>
+  <script type="module" src="/main.ts"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the tool</a>
+  <header class="bar board">
+    <div class="wide"><a class="brand" href="https://funengtools.com/">Fun Eng Tools</a></div>
+  </header>
+  <main id="main">
+    <div class="board tool">
+      <div class="wide desk">
+        <div class="title">
+          <h1>Where does that SWMM model flood?</h1>
+          <p class="intro">Drop in an .inp file. The real EPA SWMM 5.2.4 runs it in this page and shows where the water comes out. Nothing to install.</p>
+          <p class="private">Nothing is uploaded. Your model never leaves your computer. <a class="own" href="#source">Use your own model</a></p>
+          <noscript><p class="noscript">SWMM runs in your browser here, so this page needs JavaScript turned on.</p></noscript>
+        </div>
+        <div class="source panel" id="source">
+          <label class="drop" id="drop"><span class="drop-title">Drop your model here, or click to choose</span><span class="drop-name">An .inp file, together with any rain or other data files it reads</span><input id="files" type="file" class="visually-hidden" multiple></label>
+          <p class="buttons"><button id="example" class="text-button" type="button">Use the example</button> <button id="clear" class="text-button" type="button">Start over</button></p>
+          <p id="loaded" class="hint"></p>
+          <p id="needs" class="problem" role="status"></p>
+          <p id="problem" class="problem" role="alert"></p>
+        </div>
+
+        <section class="verdict" aria-labelledby="verdict">
+          <h2 id="verdict" tabindex="-1">Starting SWMM</h2>
+          <p id="more"></p>
+          <ul id="warnings" class="warnings"></ul>
+        </section>
+
+        <div id="running" class="panel running" hidden>
+          <label class="control" for="progress"><span id="stage">SWMM is running</span></label>
+          <div class="running-row"><progress id="progress" max="1" value="0"></progress><button id="stop" class="button is-quiet" type="button">Stop</button></div>
+        </div>
+
+        <div id="work" class="work" hidden>
+          <div class="bench">
+            <div id="tiles" class="tiles panel" role="group" aria-label="The run in four numbers"></div>
+
+            <section id="map-part" class="map-part panel" aria-labelledby="map-title">
+              <div class="part-head">
+                <h2 id="map-title">The model from above</h2>
+                <div class="map-tools" role="group" aria-label="Zoom the map"><button id="zoom-in" class="tool-button" type="button" aria-label="Closer">+</button><button id="zoom-out" class="tool-button" type="button" aria-label="Farther">−</button><button id="zoom-fit" class="tool-button is-word" type="button">All</button></div>
+              </div>
+              <ul class="legend">
+                <li class="is-puddle">Flooded, larger for more water</li>
+                <li class="is-full">Pipe that ran full</li>
+                <li class="is-storage">Storage</li>
+                <li class="is-outfall">Outfall</li>
+              </ul>
+              <div id="map" class="map"></div>
+              <p id="map-note" class="hint"></p>
+            </section>
+
+            <section id="chart-part" class="chart-part panel" aria-labelledby="chart-title">
+              <div class="part-head">
+                <h2 id="chart-title">Through the run</h2>
+                <label class="control is-inline"><span>Show</span><select id="pick"></select></label>
+              </div>
+              <dl id="facts" class="facts"></dl>
+              <ul id="chart-legend" class="legend"></ul>
+              <div id="chart" class="chart"></div>
+              <p id="reading" class="reading-line" aria-live="off"></p>
+            </section>
+
+            <section class="side plate" aria-labelledby="worst-title">
+              <h2 id="worst-title">Worst first</h2>
+              <p id="worst-lead" class="hint">The numbers of SWMM’s own report. Pick a name to see it on the map and in the chart.</p>
+              <div id="floods-part" class="worst"><h3 id="floods-title">Where water came out</h3><div class="scroll" tabindex="0" role="group" aria-labelledby="floods-title"><table id="floods"></table></div><p id="floods-more" class="hint"></p></div>
+              <div id="fulls-part" class="worst"><h3 id="fulls-title">Pipes that ran full</h3><div class="scroll" tabindex="0" role="group" aria-labelledby="fulls-title"><table id="fulls"></table></div><p id="fulls-more" class="hint"></p></div>
+              <div id="outfalls-part" class="worst"><h3 id="outfalls-title">Where the water left</h3><div class="scroll" tabindex="0" role="group" aria-labelledby="outfalls-title"><table id="outfalls"></table></div><p id="outfalls-more" class="hint"></p></div>
+            </section>
+          </div>
+        </div>
+
+        <section id="save" class="panel save" aria-labelledby="save-title" hidden>
+          <div class="save-row">
+            <div><h2 id="save-title">Take it with you</h2><p class="hint">The same two files that SWMM writes on your computer.</p></div>
+            <p class="buttons"><button id="save-report" class="button" type="button">Download the report (.rpt)</button> <button id="save-results" class="button is-quiet" type="button">Download the results (.out)</button></p>
+          </div>
+          <details id="report-part"><summary>Read SWMM’s report here</summary><pre id="report" tabindex="0"></pre></details>
+        </section>
+      </div>
+    </div>
+
+    <div class="wrap reading">
+      <section aria-labelledby="how-title">
+        <h2 id="how-title">How it works</h2>
+        <p>This is not a look-alike. It is EPA’s own SWMM 5.2.4, the same C code as the Windows program, compiled to run inside a web page. Your browser does the work, so the model and its results stay on your computer.</p>
+        <p>The page asks SWMM to save results for every node, link and subcatchment, whatever the [REPORT] section of the file says. Nothing else in your model is changed.</p>
+        <p>The numbers in the tiles and under “Worst first” are those of SWMM’s report, which counts every routing step. The chart shows what SWMM saved at each report step, so a peak between two report times is in the report and not on the chart.</p>
+      </section>
+      <section aria-labelledby="limits-title">
+        <h2 id="limits-title">What to watch for</h2>
+        <ul class="limits">
+          <li><strong>A model that runs is not a model that’s right.</strong> SWMM will calmly route water through a pipe that was never built.</li>
+          <li><strong>A continuity error over 10% means trouble.</strong> Shorten the routing step before you believe any number here.</li>
+          <li><strong>Other files come along or the run stops.</strong> Rain, climate and inflow files must be dropped in together with the model. Files that the model saves, such as a hot start, are not kept.</li>
+          <li><strong>Long runs fill memory.</strong> Every result of every report step stays in this tab. A year at one-minute steps is a lot; a longer report step makes it smaller.</li>
+          <li><strong>Files of PCSWMM, InfoSWMM and others.</strong> Export the model as a SWMM 5 .inp file first.</li>
+        </ul>
+      </section>
+      <section aria-labelledby="source-title">
+        <h2 id="source-title">Where it comes from</h2>
+        <p>The engine is <a href="https://github.com/USEPA/Stormwater-Management-Model">EPA’s Storm Water Management Model</a>, version 5.2.4, which EPA released in the public domain. This page is not from EPA, and EPA has not reviewed or endorsed it.</p>
+        <p>The same 34 test models were run here and in EPA’s Windows program. Both stop at the same errors and give the same warnings. On most models the results match to the last digit that SWMM saves. On five, small differences between the two compilers grow as the run goes on, to at most 2% of a peak. On one large, unstable model a few pipes differ by up to 19% for moments. If a design hangs on the third digit, run it in EPA’s program as well.</p>
+        <p>To see what changed between two versions of a model before you run them, there is <a href="https://funengtools.com/what-changed-in-that-swmm-model/">What changed in that SWMM model?</a></p>
+      </section>
+    </div>
+  </main>
+  <footer class="foot">
+    <div class="wrap"><p><a href="https://funengtools.com/">All tools</a></p><p>Made by <a href="https://andreschardong.com/">Andre Schardong</a></p></div>
+  </footer>
+</body>
+</html>

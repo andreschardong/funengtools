@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://swmm-web.funengtools.com/sitemap.xml

@@ -13,7 +13,12 @@
     "test:e2e": "playwright test",
     "test:live": "playwright test --config playwright.live.config.ts",
     "deploy": "npm run build && wrangler deploy",
-    "deploy:redirects": "wrangler deploy --config redirects/wrangler.jsonc"
+    "deploy:redirects": "wrangler deploy --config redirects/wrangler.jsonc",
+    "dev:swmm": "vite --config vite.swmm.config.ts",
+    "build:swmm": "tsc --noEmit && vite build --config vite.swmm.config.ts",
+    "test:e2e:swmm": "playwright test --config playwright.swmm.config.ts",
+    "test:live:swmm": "playwright test --config playwright.swmm.live.config.ts",
+    "deploy:swmm": "npm run build:swmm && wrangler deploy --config swmm-web/wrangler.jsonc"
   },
   "engines": {
     "node": ">=22.12"

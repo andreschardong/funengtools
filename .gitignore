@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-swmm/
 .wrangler/
 test-results/
 playwright-report/

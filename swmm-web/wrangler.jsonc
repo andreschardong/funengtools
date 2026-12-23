@@ -1,0 +1,14 @@
+// SWMM in the browser: static files on Cloudflare Workers. Deploy with `npm run deploy:swmm`.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "swmm-web-funengtools",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../dist-swmm",
+    "not_found_handling": "404-page"
+  },
+  "routes": [{ "pattern": "swmm-web.funengtools.com", "custom_domain": true }],
+  // One address only: no copy of the site on workers.dev for search engines to find.
+  "workers_dev": false,
+  "preview_urls": false
+}
