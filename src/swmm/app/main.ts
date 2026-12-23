@@ -1,5 +1,7 @@
 // Builds a SWMM model on a map, runs it in the page and shows where the water went: the worst first, on the map and
 // through time.
+import { differencesOf, movedOnMap } from '../../compare/diff';
+import type { Difference } from '../../compare/diff';
 import { isMetric, key, looksLikeModel, numberOf, parseModel, rowsOf } from '../../compare/model';
 import type { Model } from '../../compare/model';
 import { count, list } from '../../compare/words';
@@ -15,12 +17,15 @@ import type { Family, Kind, Ref } from '../edit/objects';
 import { CRASHED } from '../engine/result';
 import { runModel } from '../engine/run';
 import type { RunResult } from '../engine/run';
+import { compareRuns } from '../results/compare';
+import type { Comparison } from '../results/compare';
 import { OutputError, readOutput } from '../results/read';
 import type { Output } from '../results/read';
 import { readReport } from '../results/report';
 import type { Report } from '../results/report';
 import { summarize } from '../results/summary';
 import type { Summary } from '../results/summary';
+import { toSI } from '../results/units';
 import type { FlowUnit } from '../results/units';
 import { draw } from './chart';
 import type { Drawn, Line, Strip } from './chart';
@@ -30,6 +35,8 @@ import type { Draft, DrawnMap, Marks, View } from './map';
 import { filesOf, networkOf } from './network';
 import type { Box, LinkKind, Network, Point } from './network';
 import { fieldRow, fillPanel } from './panel';
+import { alignerOf, differenceText, familyOfPart, headlineOf, moveOf, partName, signed, span, valueOf } from './versus';
+import type { Units } from './versus';
 
 type Shown = 'node' | 'link' | 'subcatchment';
 type Chosen = { kind: 'system' } | { kind: Shown; index: number };
@@ -59,6 +66,27 @@ interface Outcome {
   done: Done | null;
   trouble: string;
 }
+type Ran = Outcome & { done: Done };
+/** The version that the model is compared with: kept from this page, or read from a file. */
+interface Base {
+  /** As the page calls it in the middle of a sentence. */
+  name: string;
+  doc: Doc;
+  /** Null until SWMM has run it. */
+  outcome: Outcome | null;
+  runner: AbortController | null;
+}
+/** What is different between that version and the last run of the model. */
+interface Against {
+  was: Ran;
+  now: Ran;
+  found: Comparison;
+  differences: Difference[];
+  /** Parts that only have another place on the map. */
+  moved: number;
+  /** What flooded and ran full before, with the volumes in the units of the run that is shown. */
+  marks: Marks;
+}
 
 const FLOW: Record<FlowUnit, string> = { CFS: 'cfs', GPM: 'gpm', MGD: 'MGD', CMS: 'm³/s', LPS: 'L/s', MLD: 'ML/d' };
 /** More rows than this in a list, or names in a menu, help nobody. */
@@ -67,6 +95,10 @@ const MENU = 3000;
 const ZOOM = 1.6;
 /** Where the model in the making is kept between visits, in this browser only. */
 const KEPT = 'swmm-web.model';
+/** And the version that it is compared with. */
+const KEPT_BASE = 'swmm-web.base';
+/** Parts of the model in the list of what is different. */
+const CHANGES = 8;
 const UNDOS = 200;
 /** A run that takes longer than this many seconds is not started behind somebody's back. */
 const PATIENCE = 3;
@@ -94,6 +126,8 @@ let view: View | null = null;
 /** The view is the one that shows everything, and stays so when the page changes size. */
 let whole = true;
 let outcome: Outcome | null = null;
+let base: Base | null = null;
+let against: Against | null = null;
 let runner: AbortController | null = null;
 /** A run that somebody is watching: the page says what it does. */
 let watched = false;
@@ -108,19 +142,14 @@ const touch = matchMedia('(pointer: coarse)');
 
 // ---------------------------------------------------------------- words and numbers
 
-const unitsOf = ({ flowUnits, metric }: Output) => ({
+const unitsOf = ({ flowUnits, metric }: Output): Units => ({
   flow: FLOW[flowUnits], depth: metric ? 'm' : 'ft', volume: metric ? 'm³' : 'ft³', rain: metric ? 'mm' : 'in', speed: metric ? 'm/s' : 'ft/s',
 });
 const amount = (value: number, unit: string): string => `${digits(value, 3)} ${unit}`;
 const percent = (share: number): string => `${numeral(share * 100, 0)}%`;
-/** With a real minus sign, and never a minus before a zero. */
-const signed = (value: number, decimals: number): string => numeral(Math.abs(value), decimals).replace(/^(?=.*[1-9])/, value < 0 ? '−' : '');
-function span(hours: number): string {
-  const minutes = hours * 60;
-  if (minutes < 1) return 'under a minute';
-  return minutes < 90 ? `${numeral(minutes, 0)} min` : `${numeral(hours, 1)} h`;
-}
 const moment = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+/** The clock on the wall, for when a version was kept. */
+const stamp = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const byName = <T extends { id: string }>(rows: readonly T[] | null): Map<string, T> => new Map((rows ?? []).map((row) => [key(row.id), row]));
 const show = (id: string, on: boolean): void => {
   byId(id).hidden = !on;
@@ -175,11 +204,12 @@ async function load(chosenFiles: Iterable<File>): Promise<void> {
   if (found) {
     open(found.file.name, found.text, new Map(others.map(({ name, bytes }) => [name, bytes])), false, true);
     const models = others.filter(({ name }) => /\.inp$/i.test(name));
-    if (models.length) byId('problem').textContent = `One model at a time: this is ${found.file.name}. ${list(models.map(({ name }) => name))} went along as data.`;
+    if (models.length) byId('problem').textContent = `One model at a time: this is ${found.file.name}. To see what is different in ${list(models.map(({ name }) => name))}, press Compare with a file.`;
   } else if (project && !project.example) {
     // More files for the model that is already here.
     for (const { name, bytes } of others) project.files.set(name, bytes);
     void run(true);
+    if (base && !base.outcome?.done) void runBase();
   } else {
     byId('problem').textContent = `${files.length === 1 ? `${files[0]?.name} is not` : 'None of these is'} a SWMM model. The page needs an .inp file, with [OPTIONS], [JUNCTIONS] and the rest.`;
   }
@@ -190,6 +220,11 @@ function open(name: string, text: string, files: Map<string, Uint8Array>, exampl
   runner?.abort(new DOMException('Replaced', 'AbortError'));
   runner = null;
   clearTimeout(pending);
+  // A version that was kept belongs to the model it was kept from.
+  base?.runner?.abort(new DOMException('Replaced', 'AbortError'));
+  [base, against] = [null, null];
+  keepBase();
+  byId('compare-problem').textContent = '';
   project = { name, doc: parseDoc(text), files, example, touched };
   [past, future, selected, tool, chain, corners, hover, cross, moving, outcome, view, whole, message, cursor] = [[], [], null, 'select', null, [], null, null, null, null, null, true, '', -1];
   const units = key(mapWord(modelNow(), 'UNITS')[0] ?? '');
@@ -200,6 +235,7 @@ function open(name: string, text: string, files: Map<string, Uint8Array>, exampl
   show('work', false);
   keepSoon();
   refresh();
+  showVersus();
   if (troubleOf(modelNow()).length === 0) void run(byHand);
   else {
     showState();
@@ -297,6 +333,7 @@ async function run(byHand: boolean): Promise<void> {
     byId('stage').textContent = 'SWMM is running';
     byId('verdict').textContent = `Running ${name.replace(/ \(example\)$/, '')}`;
     byId('more').textContent = '';
+    byId('against').textContent = '';
     byId('warnings').replaceChildren();
   };
   watched = false;
@@ -323,6 +360,7 @@ async function run(byHand: boolean): Promise<void> {
     show('running', false);
     byId('verdict').textContent = 'Stopped';
     byId('more').textContent = 'The run was stopped before SWMM finished. Press Run SWMM to start it again.';
+    byId('against').textContent = '';
     byId('verdict').focus();
     return;
   }
@@ -339,7 +377,8 @@ async function run(byHand: boolean): Promise<void> {
   if (byHand) byId('verdict').focus();
 }
 
-function finish(doc: Doc, result: RunResult): void {
+/** What SWMM made of a model, read from the two files that it wrote. */
+function outcomeOf(doc: Doc, result: RunResult): Outcome {
   const report = readReport(result.report);
   let output: Output | null = null;
   let trouble = '';
@@ -351,31 +390,191 @@ function finish(doc: Doc, result: RunResult): void {
       trouble = error.message;
     }
   }
+  if (!output) return { doc, result, report, done: null, trouble };
+  const summary = summarize(output);
+  const flooded = new Map<string, number>();
+  if (report.nodeFlooding) for (const { id, floodVolume, hours } of report.nodeFlooding) flooded.set(key(id), Math.max(floodVolume, hours > 0 ? 1e-9 : 0));
+  else for (const { id, floodVolume } of summary.nodes) if (floodVolume > 0) flooded.set(key(id), floodVolume);
+  const full = new Set<string>(report.conduitSurcharge
+    ? report.conduitSurcharge.filter(({ hoursBothEnds }) => hoursBothEnds > 0).map(({ id }) => key(id))
+    : summary.links.filter(({ hoursFull }) => hoursFull > 0).map(({ id }) => key(id)));
+  const indexOf = {
+    node: new Map(output.nodes.map(({ id }, i) => [key(id), i])),
+    link: new Map(output.links.map(({ id }, i) => [key(id), i])),
+    subcatchment: new Map(output.subcatchments.map(({ id }, i) => [key(id), i])),
+  };
+  return { doc, result, report, done: { output, summary, marks: { flooded, full }, indexOf }, trouble };
+}
+
+function finish(doc: Doc, result: RunResult): void {
   byId<HTMLDetailsElement>('report-part').open = false;
   byId('report').textContent = '';
-  if (!output) outcome = { doc, result, report, done: null, trouble };
-  else {
-    const summary = summarize(output);
-    const flooded = new Map<string, number>();
-    if (report.nodeFlooding) for (const { id, floodVolume, hours } of report.nodeFlooding) flooded.set(key(id), Math.max(floodVolume, hours > 0 ? 1e-9 : 0));
-    else for (const { id, floodVolume } of summary.nodes) if (floodVolume > 0) flooded.set(key(id), floodVolume);
-    const full = new Set<string>(report.conduitSurcharge
-      ? report.conduitSurcharge.filter(({ hoursBothEnds }) => hoursBothEnds > 0).map(({ id }) => key(id))
-      : summary.links.filter(({ hoursFull }) => hoursFull > 0).map(({ id }) => key(id)));
-    const indexOf = {
-      node: new Map(output.nodes.map(({ id }, i) => [key(id), i])),
-      link: new Map(output.links.map(({ id }, i) => [key(id), i])),
-      subcatchment: new Map(output.subcatchments.map(({ id }, i) => [key(id), i])),
-    };
-    outcome = { doc, result, report, done: { output, summary, marks: { flooded, full }, indexOf }, trouble };
+  outcome = outcomeOf(doc, result);
+  if (outcome.done) {
     cursor = -1;
-    showTiles(outcome);
+    showTiles();
     showWorst(outcome);
-    fillPick(outcome.done as Done);
+    fillPick(outcome.done);
   }
+  showVersus();
   showState();
   showChosen();
   refresh();
+}
+
+// ---------------------------------------------------------------- the version to compare with
+
+const ran = (one: Outcome | null | undefined): one is Ran => one?.done != null;
+
+/** What the last run of the model did differently. Null while one of the two has nothing to show, or they are the same model. */
+function againstNow(): Against | null {
+  const [was, now] = [base?.outcome, outcome];
+  if (!ran(was) || !ran(now) || was.doc === now.doc) return null;
+  if (against?.was !== was || against.now !== now) {
+    const [old, model] = [modelOf(was.doc), modelOf(now.doc)];
+    const volumes = toSI('volume', was.done.output.flowUnits) / toSI('volume', now.done.output.flowUnits);
+    against = {
+      was, now,
+      found: compareRuns({ output: was.done.output, report: was.report, summary: was.done.summary }, { output: now.done.output, report: now.report, summary: now.done.summary }),
+      differences: differencesOf(old, model),
+      moved: movedOnMap(old, model),
+      marks: { flooded: new Map([...was.done.marks.flooded].map(([name, volume]) => [name, volume * volumes])), full: was.done.marks.full },
+    };
+  }
+  return against;
+}
+
+function keepBase(): void {
+  try {
+    const text = base ? writeDoc(base.doc) : '';
+    if (base && text.length < 2e6) localStorage.setItem(KEPT_BASE, JSON.stringify({ name: base.name, text }));
+    else localStorage.removeItem(KEPT_BASE);
+  } catch {
+    // As for the model itself: it is still on the page.
+  }
+}
+function keptBase(): { name: string; text: string } | null {
+  try {
+    const found: unknown = JSON.parse(localStorage.getItem(KEPT_BASE) ?? 'null');
+    if (typeof found !== 'object' || found === null) return null;
+    const { name, text } = found as Record<string, unknown>;
+    return typeof name === 'string' && typeof text === 'string' && looksLikeModel(parseModel(text)) ? { name, text } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The version to compare with came, went or finished its run: everything that shows it is made again. */
+function compared(): void {
+  if (outcome?.done) showTiles();
+  showVersus();
+  showState();
+  showChosen();
+  refresh();
+}
+
+function setBase(next: Base | null): void {
+  base?.runner?.abort(new DOMException('Replaced', 'AbortError'));
+  [base, against] = [next, null];
+  byId('compare-problem').textContent = '';
+  keepBase();
+  compared();
+  if (next && !next.outcome) void runBase();
+}
+
+/** Runs the version to compare with, quietly: the page is about the model on the map. */
+async function runBase(): Promise<void> {
+  const own = base;
+  if (!own || !project) return;
+  own.runner?.abort(new DOMException('Replaced', 'AbortError'));
+  const mine = new AbortController();
+  own.runner = mine;
+  let result: RunResult;
+  try {
+    result = await runModel(writeDoc(own.doc), { files: project.files, saveAll: true, signal: mine.signal });
+  } catch {
+    return;
+  }
+  if (base !== own || own.runner !== mine) return;
+  own.runner = null;
+  own.outcome = outcomeOf(own.doc, result);
+  compared();
+}
+
+/** Keeps the model as it is now, to see later what a change did. */
+function keep(): void {
+  if (!project) return;
+  setBase({ name: `the version kept on ${stamp.format(new Date())}`, doc: project.doc, outcome: fresh() ? outcome : null, runner: null });
+  byId('compare-state').focus();
+}
+
+async function loadBase(file: File | undefined): Promise<void> {
+  if (!file || !project) return;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const text = bytes.length > 200e6 ? '' : decode(bytes);
+  if (!looksLikeModel(parseModel(text))) {
+    byId('compare-problem').textContent = `${file.name} is not a SWMM model, so there is nothing to compare with.`;
+    return;
+  }
+  setBase({ name: file.name, doc: parseDoc(text), outcome: null, runner: null });
+  byId('compare-state').focus();
+}
+
+/** The sentence under the verdict: what the model does differently from the version it is compared with. */
+function againstText(): string {
+  if (!base || !ran(outcome)) return '';
+  if (!base.outcome) return `SWMM is running ${base.name} to compare with.`;
+  if (!ran(base.outcome)) return `There is nothing to compare with: ${base.name} does not run.`;
+  const found = againstNow();
+  if (!found) return `This is ${base.name}. Change the model, and the page says what the change did.`;
+  const told = headlineOf(found.found, unitsOf(found.was.done.output));
+  return told ? `Against ${base.name}: ${told}.` : `Same as ${base.name}: no number moved by more than 1%.`;
+}
+
+/** A name that picks its part on the map, or only a name when the part is not on it. */
+const pickOf = (family: Family | null, id: string, text: string): HTMLElement => (family
+  ? h('button', { class: 'pick', type: 'button', 'data-kind': family, 'data-id': id, 'aria-pressed': 'false' }, text)
+  : h('strong', null, text));
+
+/** The panel that says what is different, in the model and in what SWMM made of it. */
+function showVersus(): void {
+  const on = base !== null && ran(outcome);
+  const found = on ? againstNow() : null;
+  show('versus', on);
+  byId('bench').classList.toggle('is-versus', on);
+  for (const item of document.querySelectorAll<HTMLElement>('[data-versus]')) item.hidden = found === null;
+  if (!base || !on) return;
+  byId('versus-title').textContent = `Against ${base.name}`;
+  show('versus-cols', found !== null);
+  if (!found) {
+    byId('versus-notes').replaceChildren();
+    byId('versus-lead').textContent = !base.outcome ? 'SWMM is running that version.'
+      : !ran(base.outcome) ? `That version does not run, so there is nothing to compare with. ${errorsOf(base.outcome.result.report)[0] || base.outcome.trouble || lastLineOf(base.outcome.result.report)}`
+        : 'The model on the map is that version. Change something, and what the change did shows here.';
+    return;
+  }
+  const { found: { objects, notes }, differences, moved, was, now } = found;
+  const unit = unitsOf(was.done.output);
+  const model = modelOf(now.doc);
+  byId('versus-notes').replaceChildren(...notes.map((text) => h('li', null, text)));
+
+  const drawn = moved ? `${count(moved, 'part')} only moved on the map, and SWMM does not calculate with the map.` : '';
+  byId('changes').replaceChildren(...(differences.length
+    ? differences.slice(0, CHANGES).map((difference) => {
+      const { kind, name, how } = difference;
+      return h('li', null, pickOf(how === 'removed' ? null : familyOfPart(kind), name, `${partName(kind)} ${name}`), ` ${differenceText(difference, model)}`);
+    })
+    : [h('li', null, 'Nothing that SWMM calculates with.')]));
+  byId('changes-more').textContent = [differences.length > CHANGES ? `And ${count(differences.length - CHANGES, 'more part')} of the model.` : '', drawn].filter(Boolean).join(' ');
+
+  const told = objects.filter(({ changed }) => changed);
+  table('moved', ['Part', 'What', 'Before', 'Now', 'Change'], told.slice(0, ROWS).map(({ kind, id, lead, flag, type, typeBefore }) => ({
+    kind, id,
+    cells: lead ? [lead.label, valueOf(lead, lead.before, unit), valueOf(lead, lead.after, unit), moveOf(lead, flag, unit)] : ['Kind', typeBefore ?? type, type, 'another kind'],
+  })), told.length, 'that changed by more than 1%.');
+  byId('versus-lead').textContent = told.length
+    ? 'The numbers of SWMM’s two reports, the largest change first. Pick a name to see it on the map and in the chart.'
+    : 'No number of SWMM’s two reports moved by more than 1%.';
 }
 
 /** SWMM's errors, each with the line of the model that it prints under them. */
@@ -409,7 +608,13 @@ function showState(): void {
   byId<HTMLButtonElement>('save-report').disabled = !outcome;
   byId<HTMLButtonElement>('save-results').disabled = !outcome?.result.output;
   show('report-part', outcome !== null);
+  byId('compare-state').textContent = base ? `Comparing with ${base.name}.` : 'Trying a larger pipe or a pond? Keep this version first, and the page says what the change did.';
+  byId('keep').textContent = base ? 'Keep this one instead' : 'Keep this version';
+  byId('base-pick').textContent = base ? 'Compare with another file' : 'Compare with a file';
+  for (const id of ['back', 'forget']) show(id, base !== null);
+  byId<HTMLButtonElement>('back').disabled = base?.doc === project.doc;
   if (watched) return;
+  byId('against').textContent = current ? againstText() : '';
   const [verdict, more, warnings] = [byId('verdict'), byId('more'), byId('warnings')];
   if (current && outcome) {
     const { result, report, done } = outcome;
@@ -446,40 +651,63 @@ function showState(): void {
 
 // ---------------------------------------------------------------- what came out
 
-function showTiles({ report, done }: Outcome): void {
-  if (!done) return;
-  const { output, summary, marks } = done;
-  const unit = unitsOf(output);
-  const floodVolume = report.nodeFlooding ? report.nodeFlooding.reduce((sum, { floodVolume: volume }) => sum + volume, 0) : summary.system.floodVolume;
-  const conduits = output.links.filter(({ type }) => type === 'conduit').length;
-  const longest = report.conduitSurcharge?.reduce<{ id: string; hoursBothEnds: number } | null>((worst, row) => (row.hoursBothEnds > (worst?.hoursBothEnds ?? 0) ? row : worst), null);
+/** A run in the few numbers of the tiles. They are those of SWMM's report, wherever it has them. */
+function figuresOf({ report, done: { output, summary, marks } }: Ran) {
   const outfalls = report.outfallLoading;
-  const peakOut = outfalls?.length ? Math.max(...outfalls.map(({ maxFlow }) => maxFlow)) : summary.system.outfallFlow.value;
-  const volumeOut = outfalls?.length ? outfalls.reduce((sum, { volume }) => sum + volume, 0) : summary.system.outfallVolume;
   const errors = ([['runoff', report.continuity.runoff], ['flow routing', report.continuity.routing]] as const).filter((entry): entry is [typeof entry[0], number] => entry[1] !== null);
   const worst = errors.toSorted((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
-  const other = errors.find((entry) => entry !== worst);
+  return {
+    unit: unitsOf(output),
+    floods: marks.flooded.size,
+    floodVolume: report.nodeFlooding ? report.nodeFlooding.reduce((sum, { floodVolume: volume }) => sum + volume, 0) : summary.system.floodVolume,
+    full: marks.full.size,
+    conduits: output.links.filter(({ type }) => type === 'conduit').length,
+    longest: report.conduitSurcharge?.reduce<{ id: string; hoursBothEnds: number } | null>((most, row) => (row.hoursBothEnds > (most?.hoursBothEnds ?? 0) ? row : most), null) ?? null,
+    outfalls: outfalls?.length ?? 0,
+    peakOut: outfalls?.length ? Math.max(...outfalls.map(({ maxFlow }) => maxFlow)) : summary.system.outfallFlow.value,
+    volumeOut: outfalls?.length ? outfalls.reduce((sum, { volume }) => sum + volume, 0) : summary.system.outfallVolume,
+    worst,
+    other: errors.find((entry) => entry !== worst),
+  };
+}
+
+function showTiles(): void {
+  if (!ran(outcome)) return;
+  const { unit, floods, floodVolume, full, conduits, longest, outfalls, peakOut, volumeOut, worst, other } = figuresOf(outcome);
+  // The same numbers of the version that this one is compared with, each under its own.
+  const was = againstNow() ? figuresOf((against as Against).was) : null;
   const bad = worst !== undefined && Math.abs(worst[1]) > 10;
-  const tile = (name: string, value: string, unitText: string, under: string, isBad = false): HTMLElement => h('div', { class: isBad ? 'tile is-bad' : 'tile' },
+  const tile = (name: string, value: string, unitText: string, under: string, before: string | null, isBad = false): HTMLElement => h('div', { class: isBad ? 'tile is-bad' : 'tile' },
     h('p', { class: 'tile-name' }, name),
     // The blank is for whoever copies the number or has it read out.
     h('p', { class: 'tile-main' }, h('strong', null, value), ` ${unitText}`),
-    h('p', { class: 'tile-other' }, under));
+    h('p', { class: 'tile-other' }, under),
+    before === null ? null : h('p', { class: 'tile-before' }, `Before: ${before}`));
+  byId('tiles').classList.toggle('is-versus', was !== null);
   byId('tiles').replaceChildren(
-    tile('Flooding', marks.flooded.size ? digits(floodVolume, 3) : '0', unit.volume, marks.flooded.size ? `out of ${count(marks.flooded.size, 'node')}` : 'every node held'),
-    tile('Pipes that ran full', numeral(marks.full.size, 0), `of ${numeral(conduits, 0)}`, longest ? `longest: ${longest.id}, ${span(longest.hoursBothEnds)}` : marks.full.size ? 'at the report times' : 'room to spare'),
-    tile(outfalls && outfalls.length > 1 ? 'Largest outfall peak' : 'Peak at the outfall', digits(peakOut, 3), unit.flow, `${amount(volumeOut, unit.volume)} left in all`),
-    tile('Continuity error', worst ? signed(worst[1], 1) : '–', '%', bad ? 'over 10%: don’t trust this run' : worst ? `${worst[0]}${other ? `; ${other[0]} ${signed(other[1], 1)}%` : ''}` : 'not in the report', bad),
+    tile('Flooding', floods ? digits(floodVolume, 3) : '0', unit.volume, floods ? `out of ${count(floods, 'node')}` : 'every node held',
+      was && (was.floods ? `${amount(was.floodVolume, was.unit.volume)} out of ${count(was.floods, 'node')}` : 'none')),
+    tile('Pipes that ran full', numeral(full, 0), `of ${numeral(conduits, 0)}`, longest ? `longest: ${longest.id}, ${span(longest.hoursBothEnds)}` : full ? 'at the report times' : 'room to spare',
+      was && `${numeral(was.full, 0)} of ${numeral(was.conduits, 0)}`),
+    tile(outfalls > 1 ? 'Largest outfall peak' : 'Peak at the outfall', digits(peakOut, 3), unit.flow, `${amount(volumeOut, unit.volume)} left in all`,
+      was && `${amount(was.peakOut, was.unit.flow)}, ${amount(was.volumeOut, was.unit.volume)}`),
+    tile('Continuity error', worst ? signed(worst[1], 1) : '–', '%', bad ? 'over 10%: don’t trust this run' : worst ? `${worst[0]}${other ? `; ${other[0]} ${signed(other[1], 1)}%` : ''}` : 'not in the report',
+      was && (was.worst ? `${signed(was.worst[1], 1)}%` : 'not in the report'), bad),
   );
 }
 
-/** A table whose first column picks a part of the model. */
-function table(id: string, heads: string[], rows: { kind: Shown; id: string; cells: string[] }[], total: number, more: string): void {
-  const body = rows.map(({ kind, id: name, cells }) => h('tr', null,
-    h('th', { scope: 'row' }, h('button', { class: 'pick', type: 'button', 'data-kind': kind, 'data-id': name, 'aria-pressed': 'false' }, name)),
-    ...cells.map((cell) => h('td', null, cell))));
-  byId(id).replaceChildren(h('thead', null, h('tr', null, ...heads.map((head, i) => h('th', { scope: 'col', class: i ? null : 'visually-hidden' }, head)))), h('tbody', null, ...body));
-  byId(`${id}-more`).textContent = total > rows.length ? `And ${count(total - rows.length, 'more')} ${more}` : '';
+/** A table whose first column picks a part of the model, or names what a row is about. */
+function table(id: string, heads: string[], rows: { kind?: Shown; id: string; cells: string[] }[], total: number, more: string): void {
+  // The roles are said out loud because a phone lays some of these tables out as lines, and a table
+  // that is not drawn as one stops being read as one in some browsers.
+  const body = rows.map(({ kind, id: name, cells }) => h('tr', { role: 'row' },
+    h('th', { scope: 'row', role: 'rowheader' }, kind ? pickOf(kind, name, name) : name),
+    ...cells.map((cell) => h('td', { role: 'cell' }, cell))));
+  byId(id).setAttribute('role', 'table');
+  byId(id).replaceChildren(
+    h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, ...heads.map((head, i) => h('th', { scope: 'col', role: 'columnheader', class: i ? null : 'visually-hidden' }, head)))),
+    h('tbody', { role: 'rowgroup' }, ...body));
+  byId(`${id}-more`).textContent = total > rows.length ? `And ${count(total - rows.length, 'more', 'more')} ${more}` : '';
   show(`${id}-part`, rows.length > 0);
 }
 
@@ -538,16 +766,14 @@ function chosenNow(): Chosen {
 }
 const nameOf = ({ output }: Done, part: Exclude<Chosen, { kind: 'system' }>): string => (part.kind === 'node' ? output.nodes : part.kind === 'link' ? output.links : output.subcatchments)[part.index]?.id ?? '';
 
-function showChosen(): void {
-  const done = outcome?.done;
-  if (!outcome || !done) return;
-  const { report } = outcome;
+/** One part of a run: what the chart draws of it, and the numbers over the chart. */
+function partOf({ report, done }: Ran, chosen: Chosen): { title: string; facts: [string, string][]; strips: Strip[] } {
   const { output, summary } = done;
-  const chosen = chosenNow();
   const unit = unitsOf(output);
   const line = (name: string, values: ArrayLike<number>, look: Line['look'] = 'line', tone: Line['tone'] = 'ink'): Line => ({ name, values, look, tone });
   let title: string;
   let facts: [string, string][];
+  let strips: Strip[];
   if (chosen.kind === 'system') {
     const { system } = summary;
     // SWMM's report counts every routing step, so its totals are the ones to quote. Its runoff volumes are too rounded.
@@ -623,10 +849,60 @@ function showChosen(): void {
         : { title: `Depth (${unit.depth})`, lines: [line('Depth', output.series('link', index, 'depth'), 'area', 'ink')] },
     ];
   }
+  return { title, facts, strips };
+}
+
+/** The same part of the version before, as dashed lines on the same strips. Empty when it cannot be drawn on them. */
+function dashesOf(found: Against, chosen: Chosen, shown: readonly Strip[]): Line[][] {
+  const { was, now } = found;
+  const place = alignerOf(now.done.output, was.done.output);
+  // Lines of other units would be lines of something else.
+  if (!place || was.done.output.flowUnits !== now.done.output.flowUnits) return [];
+  const index = chosen.kind === 'system' ? 0 : was.done.indexOf[chosen.kind].get(key(nameOf(now.done, chosen)));
+  if (index === undefined) return [];
+  const old = partOf(was, chosen.kind === 'system' ? chosen : { kind: chosen.kind, index }).strips;
+  return shown.map((strip, i) => (old[i]?.title === strip.title
+    ? (old[i] as Strip).lines.filter(({ look }) => look !== 'bars').map(({ name, values, tone }) => ({ name: `${name} before`, values: place(values), look: 'dashes' as const, tone }))
+    : []));
+}
+
+/** The numbers of the selected part in both versions, under its chart. */
+function showBeside(chosen: Chosen): void {
+  const found = againstNow();
+  // The whole model has its tiles for this.
+  if (!found || chosen.kind === 'system') {
+    show('beside-part', false);
+    return;
+  }
+  const id = nameOf(found.now.done, chosen);
+  const part = found.found.objects.find((one) => one.kind === chosen.kind && key(one.id) === key(id));
+  const unit = unitsOf(found.was.done.output);
+  byId('beside-title').textContent = `${id} against ${(base as Base).name}`;
+  table('beside', ['What', 'Before', 'Now', 'Change'], (part?.changes ?? []).map((change) => ({
+    id: change.label,
+    cells: [valueOf(change, change.before, unit), valueOf(change, change.after, unit), moveOf(change, change === part?.lead ? part.flag : null, unit)],
+  })), 0, '');
+  show('beside-part', true);
+  show('beside-scroll', part !== undefined);
+  byId('beside-more').textContent = part ? '' : 'That version does not have this part.';
+}
+
+function showChosen(): void {
+  if (!ran(outcome)) return;
+  const { done } = outcome;
+  const chosen = chosenNow();
+  const { title, facts, strips: own } = partOf(outcome, chosen);
+  const found = againstNow();
+  const dashes = found ? dashesOf(found, chosen, own) : [];
+  strips = own.map((strip, i) => ({ ...strip, lines: [...strip.lines, ...(dashes[i] ?? [])] }));
   byId('chart-title').textContent = title;
   byId('facts').replaceChildren(...facts.map(([name, value]) => h('div', null, h('dt', null, name), h('dd', null, value))));
-  const lines = strips.flatMap((strip) => strip.lines);
-  byId('chart-legend').replaceChildren(...(lines.length > 2 ? lines.map(({ name, look, tone }) => h('li', { class: look === 'bars' ? 'is-bars' : look === 'area' && tone === 'water' ? 'is-water' : tone === 'second' ? 'is-second' : null }, name)) : []));
+  const lines = own.flatMap((strip) => strip.lines);
+  byId('chart-legend').replaceChildren(
+    ...(lines.length > 2 ? lines.map(({ name, look, tone }) => h('li', { class: look === 'bars' ? 'is-bars' : look === 'area' && tone === 'water' ? 'is-water' : tone === 'second' ? 'is-second' : null }, name)) : []),
+    ...(dashes.some((twins) => twins.length) ? [h('li', { class: 'is-before' }, `Dashed: ${(base as Base).name}`)] : []),
+  );
+  showBeside(chosen);
   const value = chosen.kind === 'system' ? 'system' : `${chosen.kind}:${chosen.index}`;
   const pick = byId<HTMLSelectElement>('pick');
   // A part of a large model that the menu left out gets its line when it is picked on the map.
@@ -660,7 +936,7 @@ function point(period: number): void {
   chart.point(period);
   byId('reading').textContent = period < 0
     ? `${touch.matches ? 'Touch' : 'Move over'} the chart to read a value.`
-    : `${moment.format(done.output.time(period))}: ${strips.flatMap(({ title, lines }) => lines.map(({ name, values }) => `${name.toLowerCase()} ${digits(values[period] as number, 3)} ${/\(([^)]+)\)/.exec(title)?.[1] ?? ''}`)).join(', ')}`;
+    : `${moment.format(done.output.time(period))}: ${strips.flatMap(({ title, lines }) => lines.filter(({ values }) => !Number.isNaN(values[period] as number)).map(({ name, values }) => `${name.toLowerCase()} ${digits(values[period] as number, 3)} ${/\(([^)]+)\)/.exec(title)?.[1] ?? ''}`)).join(', ')}`;
 }
 
 function watchChart(): void {
@@ -735,7 +1011,7 @@ function showMap(): void {
   const pointer = hover ?? (keyed ? cross : null);
   const draft: Draft | null = from ? { kind: 'link', from, to: pointer } : corners.length ? { kind: 'area', corners, to: pointer } : null;
   map = drawMap({
-    network, marks, selected, draft, cross: keyed ? cross : null,
+    network, marks, before: marks ? againstNow()?.marks ?? null : null, selected, draft, cross: keyed ? cross : null,
     // While lengths come from the map, one unit of it is one metre or one foot, as the flow unit has it.
     unit: measured ? (isMetric(model) ? 'm' : 'ft') : units === 'METERS' ? 'm' : units === 'FEET' ? 'ft' : units === 'DEGREES' ? '°' : '',
     label: `Map of the model: ${count(network.nodes.length, 'node')}, ${count(network.links.length, 'link')} and ${count(network.areas.length, 'subcatchment')}.${marks ? ` ${count(marks.flooded.size, 'node')} flooded and ${count(marks.full.size, 'pipe')} ran full; they are listed under Worst first.` : ''}`,
@@ -1230,6 +1506,21 @@ byId<HTMLInputElement>('auto').addEventListener('change', (event) => {
   if (auto && project && !fresh() && runner === null && troubleOf(modelNow()).length === 0) void run(false);
 });
 byId('stop').addEventListener('click', () => runner?.abort(new DOMException('Stopped', 'AbortError')));
+byId('keep').addEventListener('click', keep);
+byId('base-pick').addEventListener('click', () => byId<HTMLInputElement>('base-file').click());
+byId<HTMLInputElement>('base-file').addEventListener('change', (event) => {
+  const input = event.currentTarget as HTMLInputElement;
+  void loadBase(input.files?.[0]).then(() => {
+    input.value = '';
+  });
+});
+byId('back').addEventListener('click', () => {
+  if (base) apply(base.doc, `The map shows ${base.name} again. Undo brings your changes back.`);
+});
+byId('forget').addEventListener('click', () => {
+  setBase(null);
+  byId('keep').focus();
+});
 byId('tools').addEventListener('click', (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>('.draw-tool');
   if (button) setTool(button.dataset['tool'] as Tool);
@@ -1305,5 +1596,8 @@ wide.addEventListener('change', () => {
 });
 
 const before = kept();
+// A version that was kept comes back with the model it was kept for.
+const beside = before ? keptBase() : null;
 if (before) open(before.name, before.text, new Map(), before.example, false, true);
 else useExample(false);
+if (beside) setBase({ name: beside.name, doc: parseDoc(beside.text), outcome: null, runner: null });

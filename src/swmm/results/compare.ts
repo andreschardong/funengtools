@@ -11,6 +11,8 @@ import { type FlowUnit, type Measure, toSI } from './units';
 export interface Run {
   output: Output;
   report?: Report;
+  /** Of this output, when it was made already: it takes a pass through the whole file. */
+  summary?: Summary;
 }
 
 export type ObjectKind = 'subcatchment' | 'node' | 'link';
@@ -43,6 +45,9 @@ export interface ObjectChange {
   changed: boolean;
   /** How much it matters; the list is sorted by it. */
   score: number;
+  /** The heaviest of its flags, and the change that says most about it. */
+  flag: FlagType | null;
+  lead: Change | null;
 }
 
 export type FlagType =
@@ -83,6 +88,13 @@ const WEIGHT: Readonly<Record<string, number>> = { floodVolume: 3, peakFlooding:
 const FLAG_SCORE: Readonly<Record<FlagType, number>> = {
   'newly-flooded': 100, 'no-longer-flooded': 80, 'newly-surcharged-link': 60, 'outfall-peak': 50, 'outfall-volume': 45,
   'newly-surcharged-node': 40, 'no-longer-surcharged-link': 30, 'no-longer-surcharged-node': 20,
+};
+
+/** The quantity that each flag is about. A flood too small for the report to give it a volume still has a rate and a time. */
+const FLOOD = ['floodVolume', 'peakFlooding', 'hoursFlooded'];
+const FLAG_KEYS: Readonly<Record<FlagType, readonly string[]>> = {
+  'newly-flooded': FLOOD, 'no-longer-flooded': FLOOD, 'newly-surcharged-link': ['hoursSurcharged'], 'no-longer-surcharged-link': ['hoursSurcharged'],
+  'newly-surcharged-node': ['hoursSurcharged'], 'no-longer-surcharged-node': ['hoursSurcharged'], 'outfall-peak': ['outfallPeak'], 'outfall-volume': ['outfallVolume'],
 };
 
 interface Reading { value: number; time?: number }
@@ -132,7 +144,7 @@ function sideOf(run: Run): Side {
   add('subcatchment', report?.subcatchmentRunoff);
   add('node', report?.nodeDepth);
   add('link', report?.linkFlow);
-  return { run, summary: summarize(output), minutes: (time) => (time - start) / 60000, objects };
+  return { run, summary: run.summary ?? summarize(output), minutes: (time) => (time - start) / 60000, objects };
 }
 
 function fromRows<T extends { id: string }>(rows: readonly T[] | null, value: (row: T) => number | null, time?: (row: T) => number): Table {
@@ -170,8 +182,8 @@ const QUANTITIES: Readonly<Record<ObjectKind, readonly Quantity[]>> = {
     { key: 'inflowVolume', label: 'Inflow volume', measure: 'volume', applies: inland, report: (r) => fromRows(r.nodeInflow, (row) => row.inflowVolume), results: results(ofNodes, (n) => n.inflowVolume) },
     { key: 'peakFlooding', label: 'Peak flooding', measure: 'flow', applies: inland, sparse: true, report: (r) => fromRows(r.nodeFlooding, (row) => row.flooding, (row) => row.maxTime), results: results(ofNodes, (n) => n.flooding) },
     { key: 'floodVolume', label: 'Flood volume', measure: 'volume', applies: inland, sparse: true, report: (r) => fromRows(r.nodeFlooding, (row) => row.floodVolume), results: results(ofNodes, (n) => n.floodVolume) },
-    { key: 'hoursFlooded', label: 'Hours flooded', measure: 'hours', applies: inland, sparse: true, report: (r) => fromRows(r.nodeFlooding, (row) => row.hours), results: results(ofNodes, (n) => n.hoursFlooded) },
-    { key: 'hoursSurcharged', label: 'Hours surcharged', measure: 'hours', applies: inland, sparse: true, report: (r) => fromRows(r.nodeSurcharge, (row) => row.hours) },
+    { key: 'hoursFlooded', label: 'Flooded for', measure: 'hours', applies: inland, sparse: true, report: (r) => fromRows(r.nodeFlooding, (row) => row.hours), results: results(ofNodes, (n) => n.hoursFlooded) },
+    { key: 'hoursSurcharged', label: 'Surcharged for', measure: 'hours', applies: inland, sparse: true, report: (r) => fromRows(r.nodeSurcharge, (row) => row.hours) },
     { key: 'outfallPeak', label: 'Peak outfall flow', measure: 'flow', applies: outfall, report: (r) => fromRows(r.outfallLoading, (row) => row.maxFlow), results: results(ofNodes, (n) => n.inflow) },
     { key: 'outfallVolume', label: 'Outfall volume', measure: 'volume', applies: outfall, report: (r) => fromRows(r.outfallLoading, (row) => row.volume), results: results(ofNodes, (n) => n.inflowVolume) },
   ],
@@ -182,7 +194,7 @@ const QUANTITIES: Readonly<Record<ObjectKind, readonly Quantity[]>> = {
     { key: 'flowRatio', label: 'Peak flow over full flow', measure: 'ratio', report: (r) => fromRows(r.linkFlow, (row) => row.flowRatio) },
     { key: 'peakDepth', label: 'Peak depth', measure: 'length', results: results(ofLinks, (l) => l.depth) },
     {
-      key: 'hoursSurcharged', label: 'Hours with an end full', measure: 'hours', applies: (type) => type === 'conduit', sparse: true,
+      key: 'hoursSurcharged', label: 'Full at an end for', measure: 'hours', applies: (type) => type === 'conduit', sparse: true,
       // The report writes at least 0.01 in every column of a listed conduit, so 0.01 means none.
       report: (r) => fromRows(r.conduitSurcharge, (row) => {
         const hours = Math.max(row.hoursBothEnds, row.hoursUpstream, row.hoursDownstream);
@@ -275,7 +287,7 @@ export function compareRuns(before: Run, after: Run): Comparison {
     for (const [name, object] of is) {
       const old = was.get(name);
       if (!old) continue;
-      found.set(name, { kind, id: object.id, type: object.type, ...(old.type === object.type ? {} : { typeBefore: old.type }), changes: [], changed: old.type !== object.type, score: 0 });
+      found.set(name, { kind, id: object.id, type: object.type, ...(old.type === object.type ? {} : { typeBefore: old.type }), changes: [], changed: old.type !== object.type, score: 0, flag: null, lead: null });
     }
 
     const scales = new Map<string, number>();
@@ -301,12 +313,16 @@ export function compareRuns(before: Run, after: Run): Comparison {
     }
 
     for (const object of found.values()) {
-      const flags = flagsOf(kind, object.id, object.changes, flowUnits);
+      const flags = flagsOf(kind, object.id, object.changes, flowUnits).sort((x, y) => FLAG_SCORE[y.type] - FLAG_SCORE[x.type]);
       comparison.flags.push(...flags);
       // Its flags first, then its largest change against the largest value of that quantity anywhere in the model.
-      const share = object.changes.filter((c) => c.changed).map((c) => (WEIGHT[c.key] ?? 1) * Math.abs(c.difference) / (scales.get(c.key) || 1));
+      const moved = object.changes.filter((c) => c.changed);
+      const share = moved.map((c) => (WEIGHT[c.key] ?? 1) * Math.abs(c.difference) / (scales.get(c.key) || 1));
       object.changed ||= share.length > 0 || flags.length > 0;
       object.score = Math.max(0, ...flags.map((flag) => FLAG_SCORE[flag.type])) + Math.max(0, ...share);
+      object.flag = flags[0]?.type ?? null;
+      const about = object.flag ? FLAG_KEYS[object.flag].flatMap((name) => object.changes.filter((c) => c.key === name)) : [];
+      object.lead = about.find((c) => c.difference !== 0) ?? about[0] ?? moved[share.indexOf(Math.max(...share))] ?? null;
       comparison.objects.push(object);
     }
   }

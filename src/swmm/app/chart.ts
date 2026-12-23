@@ -5,8 +5,10 @@ import { s } from '../../shared/dom';
 export type Tone = 'ink' | 'second' | 'water';
 export interface Line {
   name: string;
+  /** A value that is not a number is a time without one: the line stops there. */
   values: ArrayLike<number>;
-  look: 'line' | 'area' | 'bars';
+  /** Dashes are for the version that this one is compared with. */
+  look: 'line' | 'area' | 'bars' | 'dashes';
   tone: Tone;
 }
 export interface Strip {
@@ -89,14 +91,21 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
   const perPixel = Math.max(1, Math.floor(periods / inner));
   const pathOf = (values: ArrayLike<number>, y: (value: number) => number): string => {
     let d = '';
+    let pen = false;
     const put = (i: number): void => {
-      d += `${d ? 'L' : 'M'}${fix(xOf(i))} ${fix(y(values[i] as number))}`;
+      d += `${pen ? 'L' : 'M'}${fix(xOf(i))} ${fix(y(values[i] as number))}`;
+      pen = true;
     };
     for (let i = 0; i < periods; i += perPixel) {
-      let [min, max] = [i, i];
-      for (let j = i + 1; j < Math.min(i + perPixel, periods); j += 1) {
-        if ((values[j] as number) < (values[min] as number)) min = j;
-        if ((values[j] as number) > (values[max] as number)) max = j;
+      let [min, max] = [-1, -1];
+      for (let j = i; j < Math.min(i + perPixel, periods); j += 1) {
+        if (Number.isNaN(values[j] as number)) continue;
+        if (min < 0 || (values[j] as number) < (values[min] as number)) min = j;
+        if (max < 0 || (values[j] as number) > (values[max] as number)) max = j;
+      }
+      if (min < 0) {
+        pen = false;
+        continue;
       }
       put(Math.min(min, max));
       if (min !== max) put(Math.max(min, max));
@@ -149,8 +158,8 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
       }
       const d = pathOf(values, y);
       if (look === 'area') svg.append(s('path', { class: `area is-${tone}`, d: `${d}L${fix(xOf(periods - 1))} ${fix(y(0))}L${fix(xOf(0))} ${fix(y(0))}z` }));
-      svg.append(s('path', { class: `line is-${tone}`, d }));
-      dots.push({ circle: s('circle', { class: `dot is-${tone}`, r: 0 }), values, y });
+      svg.append(s('path', { class: look === 'dashes' ? `line is-${tone} is-before` : `line is-${tone}`, d }));
+      dots.push({ circle: s('circle', { class: look === 'dashes' ? `dot is-${tone} is-before` : `dot is-${tone}`, r: 0 }), values, y });
     }
     top = bottom + GAP;
   }
@@ -175,8 +184,9 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
     point: (period) => {
       cursor.setAttribute('d', period < 0 ? '' : `M${fix(xOf(period))} ${TITLE}V${bottom}`);
       for (const { circle, values, y } of dots) {
-        circle.setAttribute('r', period < 0 ? '0' : '4.5');
-        if (period < 0) continue;
+        const there = period >= 0 && !Number.isNaN(values[period] as number);
+        circle.setAttribute('r', there ? '4.5' : '0');
+        if (!there) continue;
         circle.setAttribute('cx', fix(xOf(period)));
         circle.setAttribute('cy', fix(y(values[period] as number)));
       }

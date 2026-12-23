@@ -24,8 +24,9 @@ describe('comparing two runs', () => {
       'no-longer-surcharged-link P2', 'no-longer-surcharged-link P1', `no-longer-surcharged-node ${LONG}`, 'no-longer-surcharged-node A',
     ]);
     expect(objects[0]?.id).toBe(LONG);
+    expect(objects.slice(0, 3).map(({ id, flag, lead }) => [id, flag, lead?.key])).toEqual([[LONG, 'no-longer-flooded', 'floodVolume'], ['A', 'no-longer-flooded', 'peakFlooding'], ['Creek', 'outfall-peak', 'outfallPeak']]);
     expect(objects[0]?.changes.find((c) => c.key === 'floodVolume')).toMatchObject({ before: 91, after: 0, difference: -91, percent: -100, source: 'report' });
-    expect(objects.find((o) => o.id === 'North-lot-behind-the-arena')?.changed).toBe(false);
+    expect(objects.find((o) => o.id === 'North-lot-behind-the-arena')).toMatchObject({ changed: false, flag: null, lead: null });
   });
 
   it('uses the report times without the reports, and says so', () => {

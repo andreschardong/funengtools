@@ -72,6 +72,15 @@
 .run-row { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; }
 .check { display: inline-flex; gap: 8px; align-items: center; font-size: 1rem; font-weight: 600; }
 .check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--ink); }
+/* What the model does differently from the version that was kept. */
+.verdict .against { margin-top: 10px; padding: 8px 14px; border-left: 5px solid var(--ink); border-radius: 4px; background: var(--paper); color: var(--ink); overflow-wrap: anywhere; }
+.compare { margin-top: 16px; max-width: 46em; }
+.verdict .compare-state { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.compare-state:focus-visible { outline: none; }
+.compare .buttons { margin-top: 2px; font-weight: 650; }
+.compare .text-button { min-height: 36px; }
+.text-button:disabled { color: inherit; opacity: 0.55; text-decoration: none; cursor: default; }
+.verdict .problem { background: var(--paper); color: var(--ink); border-radius: 4px; }
 
 .running { margin-top: 12px; padding: 12px 14px; }
 .running-row { margin-top: 8px; display: flex; gap: 16px; align-items: center; }
@@ -94,6 +103,9 @@
 .tile-other { margin-top: 4px; color: var(--muted); font-size: 1rem; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .tile.is-bad .tile-main strong { color: var(--bad); }
 .tile.is-bad .tile-other { color: var(--bad); font-weight: 600; }
+/* The same number of the version before, under each. */
+.tiles.is-versus .tile { grid-row: span 4; }
+.tile-before { margin-top: 6px; padding-top: 5px; border-top: 1px dashed var(--muted); color: var(--ink); font-size: 1rem; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 @media (min-width: 700px) {
   .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .tile { border-top: 0; border-left: 1px solid var(--line); }
@@ -105,15 +117,46 @@
 .work.is-stale .bench { opacity: 0.5; }
 @media (min-width: 960px) {
   .bench { grid-template-columns: minmax(0, 1fr) 400px; grid-template-areas: 'tiles tiles' 'chart side'; align-items: start; }
+  .bench.is-versus { grid-template-areas: 'tiles tiles' 'versus versus' 'chart side'; }
+  .versus { grid-area: versus; }
   .tiles { grid-area: tiles; }
   .chart-part { grid-area: chart; }
   .side { grid-area: side; }
 }
 @media (max-width: 959px) {
+  .versus { order: 0; }
   .chart-part { order: 1; }
   .side { order: 2; }
   .tiles { order: 3; }
 }
+
+/* Two versions of the model: what is different in the file, and in what SWMM made of it. */
+.versus > .hint { margin-top: 4px; max-width: 46em; }
+.versus-notes { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; max-width: 60em; }
+.versus-notes:empty { display: none; }
+.versus-notes li { padding: 6px 12px; border-left: 5px solid var(--full); }
+.versus-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 36px; align-items: start; }
+/* Five columns need the room: two lists side by side only where the table still fits. */
+@media (min-width: 1140px) { .versus-cols { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
+#moved tbody th { min-width: 3em; }
+#moved td:nth-child(2) { white-space: normal; }
+/* On a phone a row of these two tables becomes two lines: the name and what happened, then the number before and now. */
+@media (max-width: 699px) {
+  :is(#moved, #beside), :is(#moved, #beside) tbody { display: block; }
+  :is(#moved, #beside) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  :is(#moved, #beside) tbody tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  :is(#moved, #beside) tbody :is(th, td) { display: block; padding: 0; border: 0; text-align: left; }
+  :is(#moved, #beside) tbody th { flex: 1 1 45%; min-width: 0; }
+  :is(#moved, #beside) tbody td:last-child { order: 1; flex: 1 1 45%; text-align: right; font-weight: 600; white-space: normal; }
+  #moved tbody td:nth-child(2) { order: 2; color: var(--muted); }
+  :is(#moved, #beside) tbody td:nth-last-child(3) { order: 3; }
+  :is(#moved, #beside) tbody td:nth-last-child(3)::after { content: ' →'; content: ' →' / ''; }
+  :is(#moved, #beside) tbody td:nth-last-child(2) { order: 4; }
+}
+.changes { margin: 6px 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.changes li { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.beside { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.beside h3 { overflow-wrap: anywhere; }
 
 /* What a tap on the map does. */
 .tools { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
@@ -187,6 +230,9 @@
 .legend .is-storage::before { width: 12px; height: 12px; border-radius: 0; background: var(--paper); border: 2px solid var(--ink); }
 .legend .is-outfall::before { width: 0; height: 0; border-radius: 0; background: none; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 12px solid var(--ink); }
 .legend .is-gauge::before { width: 11px; height: 11px; border-radius: 0 50% 50% 50%; background: var(--wet); rotate: 45deg; margin-inline: 4px; }
+.legend .is-fresh::before { width: 16px; height: 16px; border-radius: 50%; background: var(--wet); border: 3px solid var(--ink); margin-inline: 3px; }
+.legend .is-gone::before { width: 16px; height: 16px; border-radius: 50%; background: none; border: 2.5px dashed var(--wet); margin-inline: 3px; }
+.legend .is-before::before { height: 0; border-radius: 0; background: none; border-top: 3px dashed var(--ink); }
 
 .map { margin-top: 10px; min-height: 300px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; touch-action: none; }
 /* A map that shows everything, with nothing picked, lets a finger scroll the page past it. */
@@ -210,11 +256,15 @@
 .map .links { stroke: var(--pipe); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .map .links.is-control { stroke-dasharray: 5 4; }
 .map .links.is-full { stroke: var(--full); stroke-width: 5.5; }
+.map .links.is-fresh { stroke: var(--ink); stroke-width: 10; }
+.map .links.is-eased { stroke: var(--full); stroke-width: 4.5; stroke-dasharray: 2 8; }
 .map .nodes { fill: var(--paper); stroke: var(--ink); stroke-width: 1.5; }
 .map .nodes.is-many { fill: var(--pipe); stroke: none; }
 .map .nodes.is-storage { fill: var(--paper); stroke: var(--ink); stroke-width: 2; }
 .map .nodes.is-outfall { fill: var(--ink); stroke: var(--paper); stroke-width: 1.5; }
 .map .puddle { fill: var(--wet); fill-opacity: 0.82; stroke: var(--paper); stroke-width: 2; }
+.map .puddle.is-fresh { stroke: var(--ink); stroke-width: 3; }
+.map .puddle.is-gone { fill: none; stroke: var(--wet); stroke-width: 2.5; stroke-dasharray: 4 4; }
 .map .chosen { stroke: var(--ink); stroke-width: 3; }
 .map .chosen.is-line { stroke-width: 9; stroke-opacity: 0.3; stroke-linecap: round; stroke-linejoin: round; }
 .map .chosen.is-area { stroke-width: 2.5; stroke-dasharray: 2 3; }
@@ -233,6 +283,7 @@
 .chart .is-ink { stroke: var(--ink); }
 .chart .is-second { stroke: var(--second); }
 .chart .is-water { stroke: var(--wet); }
+.chart .line.is-before { stroke-width: 1.75; stroke-dasharray: 5 4; }
 .chart .area { stroke: none; fill-opacity: 0.3; }
 .chart .area.is-water { fill: var(--wet); }
 .chart .area.is-ink { fill: var(--ink); fill-opacity: 0.1; }
@@ -244,6 +295,10 @@
 .chart .dot.is-ink { fill: var(--ink); }
 .chart .dot.is-second { fill: var(--second); }
 .chart .dot.is-water { fill: var(--wet); }
+.chart .dot.is-before { fill: var(--paper); }
+.chart .dot.is-before.is-ink { stroke: var(--ink); }
+.chart .dot.is-before.is-second { stroke: var(--second); }
+.chart .dot.is-before.is-water { stroke: var(--wet); }
 .chart svg:focus-visible { outline-offset: 2px; }
 .reading-line { min-height: 3.1em; font-size: 1rem; font-variant-numeric: tabular-nums; }
 @media (min-width: 960px) {
@@ -293,6 +348,6 @@ pre { margin: 12px 0 0; max-height: 70vh; overflow: auto; padding: 14px; border:
 
 @media (scripting: none) { .verdict, .source, .own { display: none; } }
 @media print {
-  .source, .buttons, .map-tools, .tools, .edits, .run-row, .reading, .foot, .running { display: none; }
+  .source, .buttons, .map-tools, .tools, .edits, .run-row, .compare, .reading, .foot, .running { display: none; }
   .scroll { overflow: visible; }
 }

@@ -12,6 +12,8 @@ const verdict = (page: Page) => page.locator('#verdict');
 const fact = (page: Page, name: string) => page.locator('#facts div').filter({ has: page.getByText(name, { exact: true }) }).locator('dd');
 const note = (page: Page) => page.locator('#map-note');
 const field = (page: Page, label: string) => page.locator('#props').getByLabel(label, { exact: true });
+/** The cells of the row with this name in a table of the comparison. */
+const cells = (page: Page, table: string, name: string) => page.locator(`#${table} tbody tr`).filter({ has: page.getByRole('rowheader', { name, exact: true }) }).locator('td');
 
 /** Clicks the map at a share of its width and height. */
 async function tap(page: Page, x: number, y: number): Promise<void> {
@@ -344,6 +346,126 @@ test('edits the storm, the pond and the run as a whole', { tag: '@engines' }, as
   expect(readFileSync(await download.path(), 'utf8')).toContain('Maple Court, second try');
 });
 
+test('keeps a version and says what a change did', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  const state = page.locator('#compare-state');
+  const against = page.locator('#against');
+  await expect(state).toContainText('Keep this version first');
+  await expect(page.locator('#versus')).toBeHidden();
+  await page.click('#keep');
+  await expect(state).toContainText('Comparing with the version kept on');
+  await expect(against).toContainText('Change the model, and the page says what the change did.');
+  await expect(page.locator('#back')).toBeDisabled();
+  await expect(page.locator('#versus-lead')).toContainText('The model on the map is that version');
+  await expect(page.locator('#tiles')).not.toContainText('Before:');
+  await expect(page.locator('[data-versus]').first()).toBeHidden();
+
+  // A larger pipe at the top of Maple Street: less water out of MH1, and more out of the next manhole.
+  await page.selectOption('#find', { label: 'P1' });
+  await type(page, 'Diameter', '0.6');
+  await expect(against).toHaveText(/^Against the version kept on .+: \S+ less water comes out in all\.$/);
+  await expect(page.locator('#changes li')).toHaveText(['Pipe P1 Height or diameter: 0.375 m → 0.6 m (+60%)']);
+  await expect(page.locator('#moved .pick').first()).toHaveText('MH1');
+  await expect(cells(page, 'moved', 'MH1')).toHaveText(['Flood volume', '16 m³', '1 m³', '−94%']);
+  await expect(page.locator('#moved-more')).toContainText('more that changed by more than 1%.');
+  await expect(page.locator('#tiles .tile').first()).toContainText('Before: 29 m³ out of 3 nodes');
+  await expect(page.locator('#tiles .tile').nth(1)).toContainText('Before: 10 of 11');
+  await expect(page.locator('[data-versus]').first()).toBeVisible();
+  // The pipe itself, with the version before as dashes behind it.
+  await expect(page.locator('#chart-title')).toHaveText('Pipe P1');
+  await expect(page.locator('#chart .line.is-before')).toHaveCount(2);
+  await expect(page.locator('#chart-legend')).toContainText('Dashed: the version kept on');
+  await expect(page.locator('#beside-title')).toContainText('P1 against the version kept on');
+  await expect(cells(page, 'beside', 'Peak depth')).toHaveText(['0.375 m', '0.6 m', '+60%']);
+  await expect(cells(page, 'beside', 'Peak flow over full flow')).toHaveText(['119%', '39%', '−80 points']);
+
+  await page.locator('#moved .pick', { hasText: 'MH2' }).click();
+  await expect(page.locator('#chart-title')).toHaveText('Node MH2');
+  await expect(page.locator('#moved .pick[aria-pressed="true"]')).toHaveText('MH2');
+  await expect(cells(page, 'beside', 'Flood volume')).toHaveText(['3 m³', '17 m³', '+467%']);
+  await page.locator('#changes .pick').click();
+  await expect(page.locator('#props-title')).toHaveText('Pipe P1');
+  await page.selectOption('#find', { label: 'The whole model' });
+  await expect(page.locator('#beside-part')).toBeHidden();
+  await expect(page.locator('#chart .line.is-before')).toHaveCount(3);
+
+  // Back to what was kept, and forward again.
+  await page.click('#back');
+  await expect(note(page)).toContainText('The map shows the version kept on');
+  await expect(against).toContainText('This is the version kept on');
+  await expect(page.locator('#back')).toBeDisabled();
+  await expect(page.locator('#tiles')).not.toContainText('Before:');
+  await page.click('#undo');
+  await expect(against).toContainText('less water comes out in all');
+  await page.selectOption('#find', { label: 'P1' });
+  await expect(field(page, 'Diameter')).toHaveValue('0.6');
+
+  await page.click('#forget');
+  await expect(page.locator('#versus')).toBeHidden();
+  await expect(against).toBeHidden();
+  await expect(state).toContainText('Keep this version first');
+  await expect(page.locator('#tiles')).not.toContainText('Before:');
+  await expect(page.locator('#chart .line.is-before')).toHaveCount(0);
+  await expect(page.locator('#beside-part')).toBeHidden();
+  await expect(page.locator('[data-versus]').first()).toBeHidden();
+});
+
+test('compares with a model from a file', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  const state = page.locator('#compare-state');
+  const against = page.locator('#against');
+  // The same streets with a pipe under Oak Street that is too small.
+  const smaller = EXAMPLE.replace(/^(P6\s+CIRCULAR\s+)\S+/m, '$10.3');
+  expect(smaller).not.toBe(EXAMPLE);
+  await page.setInputFiles('#base-file', { name: 'smaller.inp', mimeType: 'text/plain', buffer: Buffer.from(smaller) });
+  await expect(state).toHaveText('Comparing with smaller.inp.');
+  await expect(against).toHaveText('Against smaller.inp: MH6 no longer floods, MH2 floods now, 82% less water comes out in all and the peak at Creek is up 14%.');
+  await expect(page.locator('#versus-title')).toHaveText('Against smaller.inp');
+  await expect(page.locator('#changes li')).toHaveText([/^Pipe P6 Height or diameter: 0\.3 m → 0\.450 m \(\+50%\)$/]);
+  await expect(cells(page, 'moved', 'MH6')).toHaveText(['Flood volume', '127 m³', '0 m³', 'no longer floods']);
+  await expect(page.locator('#map .puddle.is-gone')).toHaveCount(1);
+  await expect(page.locator('#map .puddle.is-fresh')).toHaveCount(1);
+  await expect(page.locator('#tiles .tile').first()).toContainText('Before: 165 m³ out of 3 nodes');
+  await expect(page.locator('#tiles .tile').nth(2)).toContainText('Before: 327 L/s, 3,260 m³');
+
+  await page.setInputFiles('#base-file', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Call the city about the culvert.') });
+  await expect(page.locator('#compare-problem')).toHaveText('notes.txt is not a SWMM model, so there is nothing to compare with.');
+  await expect(state).toHaveText('Comparing with smaller.inp.');
+  // A version that SWMM refuses is no version to compare with.
+  await page.setInputFiles('#base-file', fixture('lost.inp'));
+  await expect(against).toHaveText('There is nothing to compare with: lost.inp does not run.');
+  await expect(page.locator('#versus-lead')).toContainText('ERROR 209');
+  await expect(page.locator('#compare-problem')).toBeEmpty();
+  await expect(page.locator('#map .puddle.is-gone')).toHaveCount(0);
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  // A version that was kept belongs to the model it was kept from.
+  await page.click('#new');
+  await expect(verdict(page)).toHaveText('An empty map');
+  await expect(state).toContainText('Keep this version first');
+  await page.click('#example');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await expect(page.locator('#versus')).toBeHidden();
+});
+
+test('keeps the comparison for the next visit', async ({ page }) => {
+  await open(page);
+  await page.click('#keep');
+  await page.selectOption('#find', { label: 'P1' });
+  await type(page, 'Diameter', '0.6');
+  await expect(page.locator('#against')).toContainText('less water comes out in all');
+  await expect.poll(() => page.evaluate(() => /P1\s+CIRCULAR\s+0\.6\s/.test(JSON.parse(localStorage.getItem('swmm-web.model') ?? '{"text":""}').text))).toBe(true);
+  await page.reload();
+  await expect(page.locator('#compare-state')).toContainText('Comparing with the version kept on');
+  await expect(page.locator('#against')).toContainText('less water comes out in all');
+  await expect(page.locator('#changes li')).toHaveText(['Pipe P1 Height or diameter: 0.375 m → 0.6 m (+60%)']);
+  await page.click('#forget');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('swmm-web.base'))).toBeNull();
+  await page.reload();
+  await expect(page.locator('#compare-state')).toContainText('Keep this version first');
+  await expect(page.locator('#loaded')).toContainText('kept in this browser');
+  await expect(page.locator('#versus')).toBeHidden();
+});
+
 test('reads the chart with the pointer and with the keyboard', async ({ page }) => {
   await open(page);
   const chart = page.locator('#chart');
@@ -472,6 +594,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await type(page, 'Time between readings', 'often');
     await expect(page.locator('#props .field-problem:not(:empty)')).toHaveCount(1);
     expect(await problems()).toEqual([]);
+    // Two versions side by side: the sentence, the lists, the marks on the map and the dashes in the chart.
+    await page.click('#keep');
+    expect(await problems()).toEqual([]);
+    await page.selectOption('#find', { label: 'P1' });
+    await type(page, 'Diameter', '0.6');
+    await expect(page.locator('#against')).toContainText('less water comes out in all');
+    await expect(page.locator('#beside tbody tr')).not.toHaveCount(0);
+    expect(await problems()).toEqual([]);
     await page.setInputFiles('#files', fixture('lost.inp'));
     await expect(verdict(page)).toHaveText('SWMM stopped at an error');
     expect(await problems()).toEqual([]);
@@ -488,12 +618,28 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
 test('fits every screen', { tag: '@engines' }, async ({ page }) => {
   await open(page);
+  // With the most on it: a version to compare with, a part picked and every tool unfolded.
+  await page.click('#keep');
+  await page.selectOption('#find', { label: 'P1' });
+  await type(page, 'Diameter', '0.6');
+  await expect(page.locator('#against')).toContainText('less water comes out in all');
   await page.locator('#floods .pick').first().click();
+  await expect(page.locator('#beside tbody tr')).not.toHaveCount(0);
   await page.click('#more-tools');
-  for (const width of [320, 390, 768, 1024, 1440]) {
+  for (const width of [320, 390, 700, 768, 1024, 1140, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), { message: `${width} px` }).toBeLessThanOrEqual(0);
     await expect(page.locator('#map svg')).toBeVisible();
+    // The two tables of the comparison show every column, and no name is squeezed into a letter a line.
+    for (const id of ['moved', 'beside']) {
+      const fit = await page.evaluate((table) => {
+        const rows = document.getElementById(table)!;
+        const box = rows.parentElement!;
+        return { over: box.scrollWidth - box.clientWidth, name: Math.min(...[...rows.querySelectorAll('tbody th')].map((head) => head.getBoundingClientRect().width)) };
+      }, id);
+      expect(fit.over, `${id} at ${width} px`).toBeLessThanOrEqual(0);
+      expect(fit.name, `the names of ${id} at ${width} px`).toBeGreaterThan(30);
+    }
   }
 });
 

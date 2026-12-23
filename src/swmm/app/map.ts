@@ -12,6 +12,8 @@ export interface Marks {
   /** The links that ran full, by their name in capitals. */
   full: ReadonlySet<string>;
 }
+/** The same of the version that this run is compared with, in the units of this run. */
+export type Before = Marks;
 /** The middle of what is shown, in the units of the model, and the pixels to one of those units. */
 export interface View { x: number; y: number; scale: number }
 /** What is being drawn and is not in the model yet. */
@@ -20,6 +22,8 @@ export interface Scene {
   network: Network;
   /** Of the last run, or null when the model changed since. */
   marks: Marks | null;
+  /** Of the version it is compared with, when there is one: what came and what went is marked too. */
+  before?: Before | null;
   selected: Ref | null;
   draft: Draft | null;
   /** The cross that the arrow keys move. */
@@ -107,11 +111,14 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
   }
   svg.append(s('path', { class: 'drains', d: drains }));
 
-  const lines = { plain: '', control: '', full: '' };
+  const before = scene.marks ? scene.before ?? null : null;
+  const lines = { plain: '', control: '', full: '', fresh: '', eased: '' };
   let arrows = '';
   const pointed = network.links.length <= ARROWS;
   for (const { id, kind, path } of network.links) {
-    lines[marks.full.has(key(id)) ? 'full' : kind === 'conduit' ? 'plain' : 'control'] += lineOf(path);
+    const full = marks.full.has(key(id));
+    lines[full ? 'full' : kind === 'conduit' ? 'plain' : 'control'] += lineOf(path);
+    if (before && full !== before.full.has(key(id))) lines[full ? 'fresh' : 'eased'] += lineOf(path);
     if (!pointed) continue;
     // An arrow in the middle of the longest stretch says which way the link goes.
     let longest = 0;
@@ -126,7 +133,12 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
     const [mx, my] = [(a.x + b.x) / 2 + ux * 4, (a.y + b.y) / 2 + uy * 4];
     arrows += `M${fix(mx - ux * 8 - uy * 4.5)} ${fix(my - uy * 8 + ux * 4.5)}L${fix(mx)} ${fix(my)}L${fix(mx - ux * 8 + uy * 4.5)} ${fix(my - uy * 8 - ux * 4.5)}`;
   }
-  svg.append(s('path', { class: 'links', d: lines.plain }), s('path', { class: 'links is-control', d: lines.control }), s('path', { class: 'links is-full', d: lines.full }), s('path', { class: 'arrows', d: arrows }));
+  svg.append(
+    s('path', { class: 'links', d: lines.plain }), s('path', { class: 'links is-control', d: lines.control }),
+    // A pipe that runs full now and did not gets a dark edge. One that no longer does keeps a dashed trace of it.
+    s('path', { class: 'links is-fresh', d: lines.fresh }), s('path', { class: 'links is-full', d: lines.full }), s('path', { class: 'links is-eased', d: lines.eased }),
+    s('path', { class: 'arrows', d: arrows }),
+  );
 
   const many = network.nodes.length > 1500;
   const dot = many ? 1.6 : 4;
@@ -146,12 +158,20 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
 
   // Puddles: the more water came out, the larger. The largest are drawn last, and named.
   const wet = network.nodes.filter(({ id }) => (marks.flooded.get(key(id)) ?? 0) > 0).sort((a, b) => (marks.flooded.get(key(a.id)) as number) - (marks.flooded.get(key(b.id)) as number));
-  const most = wet.length ? marks.flooded.get(key((wet.at(-1) as { id: string }).id)) as number : 1;
+  // Where the water no longer comes out: a ring as large as the puddle was.
+  const dried = before ? network.nodes.filter(({ id }) => (before.flooded.get(key(id)) ?? 0) > 0 && !((marks.flooded.get(key(id)) ?? 0) > 0)) : [];
+  const most = Math.max(wet.length ? marks.flooded.get(key((wet.at(-1) as { id: string }).id)) as number : 0, ...dried.map(({ id }) => before?.flooded.get(key(id)) ?? 0)) || 1;
   // The largest puddle, smaller on a small map.
   const puddle = Math.min(Math.max(width / 30, 12), 18);
+  const sized = (volume: number): string => fix(puddle * (0.4 + 0.6 * Math.sqrt(volume / most)));
+  for (const { id, at } of dried) {
+    const { x, y } = on(at);
+    svg.append(s('circle', { class: 'puddle is-gone', cx: fix(x), cy: fix(y), r: sized(before?.flooded.get(key(id)) as number) }));
+  }
   for (const { id, at } of wet) {
     const { x, y } = on(at);
-    svg.append(s('circle', { class: 'puddle', cx: fix(x), cy: fix(y), r: fix(puddle * (0.4 + 0.6 * Math.sqrt((marks.flooded.get(key(id)) as number) / most))) }));
+    const fresh = before !== null && !((before.flooded.get(key(id)) ?? 0) > 0);
+    svg.append(s('circle', { class: fresh ? 'puddle is-fresh' : 'puddle', cx: fix(x), cy: fix(y), r: sized(marks.flooded.get(key(id)) as number) }));
   }
 
   const family = selected ? familyOf(selected.kind) : null;

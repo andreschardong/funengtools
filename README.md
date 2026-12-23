@@ -26,9 +26,17 @@ gauges are drawn, moved, renamed and removed on the map, and their numbers are t
 can be undone, SWMM runs again after it, and the model is saved as an `.inp` file that EPA's program opens. The model
 and its data files never leave the visitor's computer.
 
+To see what a change does, a version of the model is kept beside the one on the map: "Keep this version", or "Compare
+with a file" for a model on disk. Both are run, and the page says what is different in the model and in what SWMM made of
+it: the nodes that flood now and the ones that no longer do, the pipes that run full now and the ones that no longer do,
+the peak at each outfall and every number of SWMM's summary that moved, on the map, in the chart (the version before as
+dashed lines) and in tables.
+
 - The file is edited as text, line by line (`src/swmm/edit/doc.ts`): a change rewrites the lines it is about and
   nothing else, so comments, column widths and the sections that the page has no form for come back as they were.
 
+- Two runs are compared part by part (`src/swmm/results/compare.ts`), and `src/swmm/app/versus.ts` puts it in words. A
+  difference under 1% is left out, because SWMM's own tolerances move a number that far.
 - The engine is EPA's C code, unchanged, compiled to WebAssembly and run in a worker (`engine/`, `src/swmm/engine/`).
 - On 34 test models it stops at the same errors and gives the same warnings as EPA's Windows program. Most results match
   to the last digit that SWMM saves. On five models the two compilers drift apart as the run goes on, by up to 2% of a
@@ -181,7 +189,7 @@ real ones.
 | `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/`, `will-the-street-flood/`, `how-big-a-pond/`, `how-big-a-rain-garden/`, `can-you-spot-a-100-year-storm/` | The page of each tool |
 | `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
 | `what-changed-in-that-swmm-model/`, `src/compare/` | The SWMM comparison: reading a model (`model.ts`), what its sections mean (`parts.ts`), the differences (`diff.ts`) and the checks (`checks.ts`) |
-| `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`) and the example model |
+| `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the words of a comparison (`versus.ts`) and the example model |
 | `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), and an empty model (`blank.ts`) |
 | `engine/`, `src/swmm/engine/` | EPA SWMM 5.2.4 as WebAssembly: how it is built (`engine/build.mjs`, `shim.c`), the compiled engine, and the worker that runs a model (`run.ts`) |
 | `src/swmm/results/` | Reading SWMM's results file (`read.ts`) and report (`report.ts`), peaks and volumes (`summary.ts`), and two runs side by side (`compare.ts`) |
