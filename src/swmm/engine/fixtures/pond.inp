@@ -1,0 +1,112 @@
+[TITLE]
+Two lots, a pond and a creek
+Dynamic wave routing, with a name in French
+
+[OPTIONS]
+FLOW_UNITS           LPS
+INFILTRATION         HORTON
+FLOW_ROUTING         DYNWAVE
+START_DATE           07/16/2024
+START_TIME           00:00:00
+REPORT_START_DATE    07/16/2024
+REPORT_START_TIME    00:00:00
+END_DATE             07/16/2024
+END_TIME             06:00:00
+REPORT_STEP          00:05:00
+WET_STEP             00:01:00
+DRY_STEP             01:00:00
+ROUTING_STEP         5
+VARIABLE_STEP        0.75
+THREADS              1
+
+[EVAPORATION]
+CONSTANT  2.5
+
+[RAINGAGES]
+Gauge     INTENSITY  0:10  1.0  TIMESERIES  Storm
+
+[SUBCATCHMENTS]
+Lot_1     Gauge  J1         1.2  65  90  1.5  0
+Lot_2     Gauge  Fossé_2    0.8  30  60  2.0  0
+
+[SUBAREAS]
+Lot_1     0.013  0.2  1.5  5  25  OUTLET
+Lot_2     0.013  0.2  1.5  5  25  PERVIOUS  40
+
+[INFILTRATION]
+Lot_1     75  7.5  4  7  0
+Lot_2     75  7.5  4  7  0
+
+[JUNCTIONS]
+J1        101.0  2.0  0  0  0
+Fossé_2   100.6  1.8  0  0  0
+J3        98.9   2.2  0  0  0
+
+[OUTFALLS]
+Creek     98.2   FREE  NO
+
+[STORAGE]
+Pond      99.4   1.8  0.1  TABULAR  Pond_area  0  0.5
+
+[CONDUITS]
+P1        J1       Fossé_2  60  0.013  0  0
+P2        Fossé_2  Pond     45  0.013  0  0.2
+P3        J3       Creek    70  0.013  0  0
+
+[ORIFICES]
+O1        Pond     J3       BOTTOM  0  0.62  NO  0
+
+[WEIRS]
+W1        Pond     J3       TRANSVERSE  1.3  1.7  NO  0  0
+
+[XSECTIONS]
+P1        CIRCULAR     0.45  0  0  0  1
+P2        CIRCULAR     0.525 0  0  0  1
+P3        CIRCULAR     0.45  0  0  0  1
+O1        CIRCULAR     0.15  0  0  0
+W1        RECT_OPEN    0.5   1.0  0  0
+
+[INFLOWS]
+J1        FLOW  ""  FLOW  1.0  1.0  1.5
+
+[POLLUTANTS]
+TSS       MG/L  10  0  0  0  NO  *  0  0  0
+
+[LANDUSES]
+Homes     0  0  0
+
+[COVERAGES]
+Lot_1     Homes  100
+Lot_2     Homes  100
+
+[BUILDUP]
+Homes     TSS  POW  50  4  1  AREA
+
+[WASHOFF]
+Homes     TSS  EXP  0.1  1.3  0  0
+
+[LOADINGS]
+Lot_1     TSS  20
+
+[CURVES]
+Pond_area  STORAGE  0    150
+Pond_area           1    320
+Pond_area           1.8  480
+
+[TIMESERIES]
+Storm     0:00  4
+Storm     0:10  9
+Storm     0:20  22
+Storm     0:30  68
+Storm     0:40  41
+Storm     0:50  15
+Storm     1:00  8
+Storm     1:10  3
+Storm     1:20  0
+
+[REPORT]
+INPUT     YES
+CONTROLS  NO
+SUBCATCHMENTS ALL
+NODES     ALL
+LINKS     ALL

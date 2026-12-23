@@ -30,3 +30,17 @@ provinces and coordinates of Canadian places, without census tracts and with Qu√
 [National Park](https://github.com/benhoepner/National-Park), copyright 2024 The National Park Project Authors, comes
 from [Fontsource](https://fontsource.org/fonts/national-park) and is served by this site. Licence:
 [SIL Open Font License 1.1](https://openfontlicense.org/).
+
+## Engine of the SWMM page: EPA Storm Water Management Model
+
+`src/swmm/engine/swmm.wasm` and `swmm.mjs` are the solver of the U.S. Environmental Protection Agency's
+[Storm Water Management Model](https://www.epa.gov/water-research/storm-water-management-model-swmm), version 5.2.4
+(tag `v5.2.4` of <https://github.com/USEPA/Stormwater-Management-Model>), compiled for the web as `engine/README.md`
+describes. EPA's own code is not changed. EPA released the source in the public domain and provides it "as is", without warranty.
+
+This project is independent. It is not affiliated with, reviewed by or endorsed by EPA or the United States
+Government, and EPA's seal and logos are not used.
+
+The compiled engine also contains run-time code of [Emscripten](https://emscripten.org/) (MIT licence, copyright
+2010-2014 Emscripten authors) and of the [musl](https://musl.libc.org/) C library (MIT licence, copyright 2005-2020
+Rich Felker and others).

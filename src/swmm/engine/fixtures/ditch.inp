@@ -1,0 +1,52 @@
+[TITLE]
+A field that drains to a ditch, with its rain in a file
+Kinematic wave routing in US units
+
+[OPTIONS]
+FLOW_UNITS           CFS
+INFILTRATION         CURVE_NUMBER
+FLOW_ROUTING         KINWAVE
+START_DATE           06/01/2023
+START_TIME           00:00:00
+REPORT_START_DATE    06/01/2023
+REPORT_START_TIME    00:00:00
+END_DATE             06/02/2023
+END_TIME             00:00:00
+REPORT_STEP          00:15:00
+WET_STEP             00:05:00
+DRY_STEP             01:00:00
+ROUTING_STEP         60
+
+[RAINGAGES]
+Field_gauge  VOLUME  1:00  1.0  FILE  "C:\Rain Data\2023\FIELD.DAT"  F1  IN
+
+[SUBCATCHMENTS]
+Field     Field_gauge  D1  12  5  600  0.8  0
+
+[SUBAREAS]
+Field     0.015  0.24  0.06  0.3  25  OUTLET
+
+[INFILTRATION]
+Field     79  0.5  4
+
+[JUNCTIONS]
+D1        50  4  0  0  0
+D2        48  4  0  0  0
+
+[OUTFALLS]
+Culvert   46.5  FREE  NO
+
+[CONDUITS]
+Ditch_1   D1  D2       400  0.035  0  0
+Ditch_2   D2  Culvert  300  0.035  0  0
+
+[XSECTIONS]
+Ditch_1   TRAPEZOIDAL  3  2  3  3  1
+Ditch_2   TRAPEZOIDAL  3  2  3  3  1
+
+[REPORT]
+INPUT     NO
+CONTROLS  NO
+SUBCATCHMENTS ALL
+NODES     ALL
+LINKS     ALL

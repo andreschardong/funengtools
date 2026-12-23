@@ -1,0 +1,20 @@
+[TITLE]
+A pipe that ends at a node nobody drew
+
+[OPTIONS]
+FLOW_UNITS    LPS
+FLOW_ROUTING  DYNWAVE
+
+[JUNCTIONS]
+J1        10  2  0  0  0
+
+[OUTFALLS]
+Out       9   FREE  NO
+
+[CONDUITS]
+P1        J1  Out  50  0.013  0  0
+P2        J1  J9   50  0.013  0  0
+
+[XSECTIONS]
+P1        CIRCULAR  0.3  0  0  0  1
+P2        CIRCULAR  0.3  0  0  0  1

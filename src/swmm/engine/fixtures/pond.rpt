@@ -1,0 +1,369 @@
+
+  EPA STORM WATER MANAGEMENT MODEL - VERSION 5.2 (Build 5.2.4)
+  ------------------------------------------------------------
+
+  Two lots, a pond and a creek 
+  Dynamic wave routing, with a name in French 
+  
+  *************
+  Element Count
+  *************
+  Number of rain gages ...... 1
+  Number of subcatchments ... 2
+  Number of nodes ........... 5
+  Number of links ........... 5
+  Number of pollutants ...... 1
+  Number of land uses ....... 1
+  
+  
+  *****************
+  Pollutant Summary
+  *****************
+                               Ppt.      GW         Kdecay
+  Name                 Units   Concen.   Concen.    1/days    CoPollutant
+  -----------------------------------------------------------------------
+  TSS                   MG/L     10.00      0.00      0.00
+  
+  
+  ***************
+  Landuse Summary
+  ***************
+                         Sweeping   Maximum      Last
+  Name                   Interval   Removal     Swept
+  ---------------------------------------------------
+  Homes                      0.00      0.00      0.00
+  
+  
+  ****************
+  Raingage Summary
+  ****************
+                                                      Data       Recording
+  Name                 Data Source                    Type       Interval 
+  ------------------------------------------------------------------------
+  Gauge                Storm                          INTENSITY   10 min.
+  
+  
+  ********************
+  Subcatchment Summary
+  ********************
+  Name                       Area     Width   %Imperv    %Slope Rain Gage            Outlet              
+  -----------------------------------------------------------------------------------------------------------
+  Lot_1                      1.20     90.00     65.00    1.5000 Gauge                J1                  
+  Lot_2                      0.80     60.00     30.00    2.0000 Gauge                Fossé_2            
+  
+  
+  ************
+  Node Summary
+  ************
+                                           Invert      Max.    Ponded    External
+  Name                 Type                 Elev.     Depth      Area    Inflow  
+  -------------------------------------------------------------------------------
+  J1                   JUNCTION            101.00      2.00       0.0    Yes
+  Fossé_2             JUNCTION            100.60      1.80       0.0
+  J3                   JUNCTION             98.90      2.20       0.0
+  Creek                OUTFALL              98.20      0.45       0.0
+  Pond                 STORAGE              99.40      1.80       0.0
+  
+  
+  ************
+  Link Summary
+  ************
+  Name             From Node        To Node          Type            Length    %Slope Roughness
+  ---------------------------------------------------------------------------------------------
+  P1               J1               Fossé_2         CONDUIT           60.0    0.6667    0.0130
+  P2               Fossé_2         Pond             CONDUIT           45.0    2.2228    0.0130
+  P3               J3               Creek            CONDUIT           70.0    1.0001    0.0130
+  O1               Pond             J3               ORIFICE     
+  W1               Pond             J3               WEIR        
+  
+  
+  *********************
+  Cross Section Summary
+  *********************
+                                        Full     Full     Hyd.     Max.   No. of     Full
+  Conduit          Shape               Depth     Area     Rad.    Width  Barrels     Flow
+  ---------------------------------------------------------------------------------------
+  P1               CIRCULAR             0.45     0.16     0.11     0.45        1   232.80
+  P2               CIRCULAR             0.53     0.22     0.13     0.53        1   641.22
+  P3               CIRCULAR             0.45     0.16     0.11     0.45        1   285.13
+  
+  
+  ****************
+  Analysis Options
+  ****************
+  Flow Units ............... LPS
+  Process Models:
+    Rainfall/Runoff ........ YES
+    RDII ................... NO
+    Snowmelt ............... NO
+    Groundwater ............ NO
+    Flow Routing ........... YES
+    Ponding Allowed ........ NO
+    Water Quality .......... YES
+  Infiltration Method ...... HORTON
+  Flow Routing Method ...... DYNWAVE
+  Surcharge Method ......... EXTRAN
+  Starting Date ............ 07/16/2024 00:00:00
+  Ending Date .............. 07/16/2024 06:00:00
+  Antecedent Dry Days ...... 0.0
+  Report Time Step ......... 00:05:00
+  Wet Time Step ............ 00:01:00
+  Dry Time Step ............ 01:00:00
+  Routing Time Step ........ 5.00 sec
+  Variable Time Step ....... YES
+  Maximum Trials ........... 8
+  Number of Threads ........ 1
+  Head Tolerance ........... 0.001524 m
+  
+  
+  **************************        Volume         Depth
+  Runoff Quantity Continuity     hectare-m            mm
+  **************************     ---------       -------
+  Total Precipitation ......         0.057        28.333
+  Evaporation Loss .........         0.001         0.359
+  Infiltration Loss ........         0.029        14.496
+  Surface Runoff ...........         0.026        13.034
+  Final Storage ............         0.001         0.452
+  Continuity Error (%) .....        -0.028
+  
+  
+  **************************           TSS
+  Runoff Quality Continuity             kg
+  **************************    ----------
+  Initial Buildup ..........        24.000
+  Surface Buildup ..........         1.238
+  Wet Deposition ...........         5.667
+  Sweeping Removal .........         0.000
+  Infiltration Loss ........         2.899
+  BMP Removal ..............         0.000
+  Surface Runoff ...........        26.403
+  Remaining Buildup ........         1.531
+  Continuity Error (%) .....         0.230
+  
+  
+  **************************        Volume        Volume
+  Flow Routing Continuity        hectare-m      10^6 ltr
+  **************************     ---------     ---------
+  Dry Weather Inflow .......         0.000         0.000
+  Wet Weather Inflow .......         0.026         0.261
+  Groundwater Inflow .......         0.000         0.000
+  RDII Inflow ..............         0.000         0.000
+  External Inflow ..........         0.003         0.032
+  External Outflow .........         0.031         0.307
+  Flooding Loss ............         0.000         0.000
+  Evaporation Loss .........         0.000         0.000
+  Exfiltration Loss ........         0.000         0.000
+  Initial Stored Volume ....         0.002         0.016
+  Final Stored Volume ......         0.000         0.003
+  Continuity Error (%) .....        -0.173
+  
+  
+  **************************           TSS
+  Quality Routing Continuity            kg
+  **************************    ----------
+  Dry Weather Inflow .......         0.000
+  Wet Weather Inflow .......        26.403
+  Groundwater Inflow .......         0.000
+  RDII Inflow ..............         0.000
+  External Inflow ..........         0.000
+  External Outflow .........        27.020
+  Flooding Loss ............         0.000
+  Exfiltration Loss ........         0.000
+  Mass Reacted .............         0.000
+  Initial Stored Mass ......         0.000
+  Final Stored Mass ........         0.000
+  Continuity Error (%) .....        -2.334
+  
+  
+  ***************************
+  Time-Step Critical Elements
+  ***************************
+  None
+  
+  
+  ********************************
+  Highest Flow Instability Indexes
+  ********************************
+  All links are stable.
+  
+  
+  *********************************
+  Most Frequent Nonconverging Nodes
+  *********************************
+  Convergence obtained at all time steps.
+  
+  
+  *************************
+  Routing Time Step Summary
+  *************************
+  Minimum Time Step           :     4.50 sec
+  Average Time Step           :     5.00 sec
+  Maximum Time Step           :     5.00 sec
+  % of Time in Steady State   :     0.00
+  Average Iterations per Step :     2.00
+  % of Steps Not Converging   :     0.00
+  Time Step Frequencies       :
+      5.000 -  3.155 sec      :   100.00 %
+      3.155 -  1.991 sec      :     0.00 %
+      1.991 -  1.256 sec      :     0.00 %
+      1.256 -  0.792 sec      :     0.00 %
+      0.792 -  0.500 sec      :     0.00 %
+  
+  
+  ***************************
+  Subcatchment Runoff Summary
+  ***************************
+  
+  ------------------------------------------------------------------------------------------------------------------------------
+                            Total      Total      Total      Total     Imperv       Perv      Total       Total     Peak  Runoff
+                           Precip      Runon       Evap      Infil     Runoff     Runoff     Runoff      Runoff   Runoff   Coeff
+  Subcatchment                 mm         mm         mm         mm         mm         mm         mm    10^6 ltr      LPS
+  ------------------------------------------------------------------------------------------------------------------------------
+  Lot_1                     28.33       0.00       0.41       9.75      17.48       0.12      17.60        0.21   141.71   0.621
+  Lot_2                     28.33       0.00       0.29      21.61       8.09       1.33       6.19        0.05    27.63   0.218
+  
+  
+  ****************************
+  Subcatchment Washoff Summary
+  ****************************
+  
+  ----------------------------------
+                                 TSS
+  Subcatchment                    kg
+  ----------------------------------
+  Lot_1                       25.906
+  Lot_2                        0.498
+  ----------------------------------
+  System                      26.403
+  
+  
+  ******************
+  Node Depth Summary
+  ******************
+  
+  ---------------------------------------------------------------------------------
+                                 Average  Maximum  Maximum  Time of Max    Reported
+                                   Depth    Depth      HGL   Occurrence   Max Depth
+  Node                 Type       Meters   Meters   Meters  days hr:min      Meters
+  ---------------------------------------------------------------------------------
+  J1                   JUNCTION     0.05     0.26   101.26     0  00:40        0.26
+  Fossé_2             JUNCTION     0.04     0.18   100.78     0  00:40        0.18
+  J3                   JUNCTION     0.06     0.12    99.02     0  01:03        0.12
+  Creek                OUTFALL      0.06     0.12    98.32     0  01:04        0.12
+  Pond                 STORAGE      0.19     0.73   100.13     0  01:03        0.73
+  
+  
+  *******************
+  Node Inflow Summary
+  *******************
+  
+  -------------------------------------------------------------------------------------------------
+                                  Maximum  Maximum                  Lateral       Total        Flow
+                                  Lateral    Total  Time of Max      Inflow      Inflow     Balance
+                                   Inflow   Inflow   Occurrence      Volume      Volume       Error
+  Node                 Type           LPS      LPS  days hr:min    10^6 ltr    10^6 ltr     Percent
+  -------------------------------------------------------------------------------------------------
+  J1                   JUNCTION    143.21   143.21     0  00:40       0.244       0.244       0.037
+  Fossé_2             JUNCTION     27.63   170.34     0  00:40      0.0495       0.293       0.503
+  J3                   JUNCTION      0.00    41.43     0  01:03           0       0.307       0.038
+  Creek                OUTFALL       0.00    41.43     0  01:04           0       0.307       0.000
+  Pond                 STORAGE       0.00   170.01     0  00:40           0       0.307      -0.547
+  
+  
+  **********************
+  Node Surcharge Summary
+  **********************
+  
+  No nodes were surcharged.
+  
+  
+  *********************
+  Node Flooding Summary
+  *********************
+  
+  No nodes were flooded.
+  
+  
+  **********************
+  Storage Volume Summary
+  **********************
+  
+  ------------------------------------------------------------------------------------------------
+                         Average    Avg   Evap  Exfil     Maximum    Max    Time of Max    Maximum
+                          Volume   Pcnt   Pcnt   Pcnt      Volume   Pcnt     Occurrence    Outflow
+  Storage Unit           1000 m³   Full   Loss   Loss     1000 m³   Full    days hr:min        LPS
+  ------------------------------------------------------------------------------------------------
+  Pond                     0.036    6.5    0.0    0.0       0.154   27.8       0  01:03      41.43
+  
+  
+  ***********************
+  Outfall Loading Summary
+  ***********************
+  
+  -------------------------------------------------------------------------
+                         Flow       Avg       Max       Total         Total
+                         Freq      Flow      Flow      Volume           TSS
+  Outfall Node           Pcnt       LPS       LPS    10^6 ltr            kg
+  -------------------------------------------------------------------------
+  Creek                 99.98     14.20     41.43       0.307        27.020
+  -------------------------------------------------------------------------
+  System                99.98     14.20     41.43       0.307        27.020
+  
+  
+  ********************
+  Link Flow Summary
+  ********************
+  
+  -----------------------------------------------------------------------------
+                                 Maximum  Time of Max   Maximum    Max/    Max/
+                                  |Flow|   Occurrence   |Veloc|    Full    Full
+  Link                 Type          LPS  days hr:min     m/sec    Flow   Depth
+  -----------------------------------------------------------------------------
+  P1                   CONDUIT    142.86     0  00:40      1.85    0.61    0.49
+  P2                   CONDUIT    170.01     0  00:40      2.48    0.27    0.60
+  P3                   CONDUIT     41.43     0  01:04      1.28    0.15    0.26
+  O1                   ORIFICE     41.43     0  01:03                          
+  W1                   WEIR         0.00     0  00:00                      0.00
+  
+  
+  ***************************
+  Flow Classification Summary
+  ***************************
+  
+  -------------------------------------------------------------------------------------
+                      Adjusted    ---------- Fraction of Time in Flow Class ---------- 
+                       /Actual         Up    Down  Sub   Sup   Up    Down  Norm  Inlet 
+  Conduit               Length    Dry  Dry   Dry   Crit  Crit  Crit  Crit  Ltd   Ctrl  
+  -------------------------------------------------------------------------------------
+  P1                      1.00   0.00  0.00  0.00  0.00  1.00  0.00  0.00  0.00  0.00
+  P2                      1.00   0.00  0.00  0.00  0.27  0.02  0.00  0.71  0.29  0.00
+  P3                      1.00   0.00  0.00  0.00  0.00  1.00  0.00  0.00  0.67  0.00
+  
+  
+  *************************
+  Conduit Surcharge Summary
+  *************************
+  
+  ----------------------------------------------------------------------------
+                                                           Hours        Hours 
+                         --------- Hours Full --------   Above Full   Capacity
+  Conduit                Both Ends  Upstream  Dnstream   Normal Flow   Limited
+  ----------------------------------------------------------------------------
+  P2                          0.01      0.01      0.11      0.01         0.01
+  
+  
+  ***************************
+  Link Pollutant Load Summary
+  ***************************
+  
+  ----------------------------------
+                                 TSS
+  Link                            kg
+  ----------------------------------
+  P1                          26.602
+  P2                          27.070
+  P3                          27.020
+  O1                          26.916
+  W1                           0.000
+  
+
