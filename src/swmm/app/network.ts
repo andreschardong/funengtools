@@ -17,7 +17,7 @@ export interface Network {
   gauges: MapGauge[];
   /** Around everything that has a place, or null when nothing has one. */
   box: Box | null;
-  /** Nodes and links that the file gives no place. */
+  /** Nodes, links, subcatchments and rain gauges that the file gives no place. */
   unplaced: number;
 }
 
@@ -62,10 +62,13 @@ export function networkOf(model: Model): Network {
   for (const [name, , outlet] of rowsOf(model, 'SUBCATCHMENTS')) {
     const outline = name === undefined ? undefined : outlines.get(key(name));
     if (name !== undefined && outline && outline.length > 2) areas.push({ id: name, outline, outlet: outlet ?? '' });
+    // Many a model from practice has its subcatchments as numbers only.
+    else unplaced += 1;
   }
   const symbols = pointsOf(model, 'SYMBOLS');
   const gauges: MapGauge[] = rowsOf(model, 'RAINGAGES').flatMap(([name]) => {
     const at = name === undefined ? undefined : symbols.get(key(name))?.at(-1);
+    if (name === undefined || !at) unplaced += 1;
     return name !== undefined && at ? [{ id: name, at }] : [];
   });
   const all = [...nodes.map(({ at }) => at), ...links.flatMap(({ path }) => path), ...areas.flatMap(({ outline }) => outline), ...gauges.map(({ at }) => at)];

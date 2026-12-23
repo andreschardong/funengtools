@@ -44,3 +44,11 @@ Government, and EPA's seal and logos are not used.
 The compiled engine also contains run-time code of [Emscripten](https://emscripten.org/) (MIT licence, copyright
 2010-2014 Emscripten authors) and of the [musl](https://musl.libc.org/) C library (MIT licence, copyright 2005-2020
 Rich Felker and others).
+
+## Street map of the SWMM page: OpenStreetMap
+
+When a visitor asks for streets behind a model, the page shows map tiles from `tile.openstreetmap.org`, the servers of
+the [OpenStreetMap Foundation](https://osmfoundation.org/), under its
+[tile usage policy](https://operations.osmfoundation.org/policies/tiles/). The map data is © OpenStreetMap contributors
+and available under the [Open Database License](https://www.openstreetmap.org/copyright); the page says so on the map.
+No tile is stored in this repository or served by this site.

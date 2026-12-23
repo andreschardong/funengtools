@@ -37,6 +37,11 @@ numbers of the form beside the map. A number is changed where it stands. Rows th
 have a number added to theirs or multiplied: every invert down by 0.3 m, every roughness to 0.013. The table can be
 searched by name and sorted by a column, shows 50 rows at a time, and a change to all of them is one step for Undo.
 
+"Streets behind it" lays a street map under the model. A SWMM file has no word for where on Earth it is, so the visitor
+says what the coordinates are: longitude and latitude, UTM, or the MTM zones of Canada. An empty map can start at a
+latitude and longitude, and what is drawn there gets the UTM coordinates of the place. The pictures are OpenStreetMap's
+standard tiles, fetched from its servers only after that choice; the model itself never leaves the browser.
+
 Up to six versions are kept, each under a name: "The versions side by side" is a table of them and of the model on the
 map, with the flood volume, the pipes that ran full and what left at the outfalls. One of them is the one that the page
 compares with, any of them can be put back on the map, and they stay in the browser (`swmm-web.versions`) with the model.
@@ -59,7 +64,16 @@ the chart; it is set by either slider, by Play or by a click in the chart.
 - The water of one time on the map is read in `src/swmm/app/wet.ts`, a whole record of the results file at once, and
   put into a map that is already drawn (`fill` in `map.ts`): a model of thousands of pipes plays without drawing the
   map again. Play goes by the clock, so a slow screen leaves times out and does not take longer.
+- The street map is in `src/swmm/app/place.ts`: its own Transverse Mercator (Krüger's series on GRS80), which gives
+  the numbers of PROJ to the millimetre for 13 places in its tests. Every tile is laid over its own part of the model's
+  map with a matrix, so nothing is projected again while the map moves, and the grid's lean against north shows as a
+  small turn of the streets. At most 40 tiles are on the page. What a file's coordinates are is kept in the browser by
+  the file's name (`swmm-web.places`), and with a model that is kept between visits. The tests answer every tile
+  themselves: none of them asks OpenStreetMap for anything.
+- The marks of the map shrink before they touch (`typicalLength` in `map.ts`): a town of a thousand manholes is
+  readable from far away, and the marks are their full size again close up.
 - The table of all parts has the fields of the form (`src/swmm/edit/sheet.ts`), so a row refuses what the form refuses.
+  A change that leaves a number as it is does not check it: a natural channel has roughness 0 in its row.
   A value for many rows is written in one pass through the section, and the rows of a section are found by name through
   an index made once for each state of the model: reading the fields of 4,000 pipes takes a third of a second.
 - Two runs are compared part by part (`src/swmm/results/compare.ts`), and `src/swmm/app/versus.ts` puts it in words. A
@@ -216,7 +230,7 @@ real ones.
 | `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/`, `will-the-street-flood/`, `how-big-a-pond/`, `how-big-a-rain-garden/`, `can-you-spot-a-100-year-storm/` | The page of each tool |
 | `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
 | `what-changed-in-that-swmm-model/`, `src/compare/` | The SWMM comparison: reading a model (`model.ts`), what its sections mean (`parts.ts`), the differences (`diff.ts`) and the checks (`checks.ts`) |
-| `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
+| `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the street map (`place.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
 | `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
 | `engine/`, `src/swmm/engine/` | EPA SWMM 5.2.4 as WebAssembly: how it is built (`engine/build.mjs`, `shim.c`), the compiled engine, and the worker that runs a model (`run.ts`) |
 | `src/swmm/results/` | Reading SWMM's results file (`read.ts`) and report (`report.ts`), peaks and volumes (`summary.ts`), and two runs side by side (`compare.ts`) |

@@ -9,7 +9,7 @@ import { byId, h } from '../../shared/dom';
 import type { Child } from '../../shared/dom';
 import { digits, numeral } from '../../shared/numbers';
 import { BLANK_NAME, blank } from '../edit/blank';
-import { modelOf, parseDoc, writeDoc } from '../edit/doc';
+import { modelOf, parseDoc, replaceRows, writeDoc } from '../edit/doc';
 import type { Doc } from '../edit/doc';
 import { NAMES, factsOf, fieldsOf, modelFields } from '../edit/fields';
 import { addArea, addGage, addLink, addNode, areaOf, familyOf, find, lengthOf, measure, nameProblem, namesOf, perArea, place, remove, rename, reverse, sameRef, setCell, setOutline, troubleOf, write } from '../edit/objects';
@@ -35,6 +35,8 @@ import type { Draft, DrawnMap, Marks, View } from './map';
 import { filesOf, networkOf } from './network';
 import type { Box, LinkKind, Network, Point } from './network';
 import { fieldRow, fillPanel } from './panel';
+import { placeAt, placeText, pointOf, readPlace, readSpot, spotOf, spotText, tileUrl, tilesOf, zonesOf } from './place';
+import type { Place } from './place';
 import { watchSheet } from './sheet';
 import type { Sheet } from './sheet';
 import { drawSide } from './profile';
@@ -58,6 +60,8 @@ interface Project {
   example: boolean;
   /** Changed here, or brought back from an earlier visit: worth keeping for the next one. */
   touched: boolean;
+  /** What the coordinates mean, when somebody said so: a street map can then lie behind the model. */
+  place: Place | null;
 }
 interface Done {
   output: Output;
@@ -121,6 +125,8 @@ const KEPT = 'swmm-web.model';
 /** And the versions of it that were kept. The second name is of when there could be only one. */
 const KEPT_VERSIONS = 'swmm-web.versions';
 const KEPT_BASE = 'swmm-web.base';
+/** What the coordinates of a file mean, by its name, so that it is asked once. */
+const KEPT_PLACES = 'swmm-web.places';
 /** Each one holds the whole results file of its run. */
 const VERSIONS = 6;
 /** Parts of the model in the list of what is different. */
@@ -265,7 +271,7 @@ async function load(chosenFiles: Iterable<File>): Promise<void> {
 }
 
 /** Puts a model on the page: one that was dropped in, the example, an empty one or the one from the last visit. */
-function open(name: string, text: string, files: Map<string, Uint8Array>, example: boolean, byHand: boolean, touched = false): void {
+function open(name: string, text: string, files: Map<string, Uint8Array>, example: boolean, byHand: boolean, touched = false, where: Place | null = null): void {
   runner?.abort(new DOMException('Replaced', 'AbortError'));
   runner = null;
   clearTimeout(pending);
@@ -274,7 +280,8 @@ function open(name: string, text: string, files: Map<string, Uint8Array>, exampl
   [versions, base, against] = [[], null, null];
   keepVersions();
   byId('compare-problem').textContent = '';
-  project = { name, doc: parseDoc(text), files, example, touched };
+  project = { name, doc: parseDoc(text), files, example, touched, place: where ?? placesKept().get(name) ?? null };
+  byId('place-problem').textContent = '';
   stopPlaying();
   [wanted, profile, side, timed, stopped, mapTimed, frames] = [null, null, null, false, -1, false, null];
   [past, future, selected, tool, chain, corners, hover, cross, moving, outcome, view, whole, message, cursor] = [[], [], null, 'select', null, [], null, null, null, null, null, true, '', -1];
@@ -305,22 +312,64 @@ function keepSoon(): void {
     try {
       const text = project?.touched ? writeDoc(project.doc) : '';
       // A browser keeps a few megabytes for a site. A model larger than that is the owner's to save.
-      if (project && text !== '' && text.length < 2e6) localStorage.setItem(KEPT, JSON.stringify({ name: project.name, text, example: project.example }));
+      if (project && text !== '' && text.length < 2e6) localStorage.setItem(KEPT, JSON.stringify({ name: project.name, text, example: project.example, place: project.place }));
       else localStorage.removeItem(KEPT);
     } catch {
       // No room, or a browser that keeps nothing: the model is still on the page.
     }
   }, 300);
 }
-function kept(): { name: string; text: string; example: boolean } | null {
+function kept(): { name: string; text: string; example: boolean; place: Place | null } | null {
   try {
     const found: unknown = JSON.parse(localStorage.getItem(KEPT) ?? 'null');
     if (typeof found !== 'object' || found === null) return null;
-    const { name, text, example } = found as Record<string, unknown>;
-    return typeof name === 'string' && typeof text === 'string' && looksLikeModel(parseModel(text)) ? { name, text, example: example === true } : null;
+    const { name, text, example, place: where } = found as Record<string, unknown>;
+    return typeof name === 'string' && typeof text === 'string' && looksLikeModel(parseModel(text)) ? { name, text, example: example === true, place: readPlace(where) } : null;
   } catch {
     return null;
   }
+}
+
+/** What was said about the coordinates of the files that were here before, by file name. */
+function placesKept(): Map<string, Place> {
+  try {
+    const found: unknown = JSON.parse(localStorage.getItem(KEPT_PLACES) ?? '{}');
+    if (typeof found !== 'object' || found === null) return new Map();
+    // A map, because a file may be called constructor.inp for all the page knows.
+    return new Map(Object.entries(found).flatMap(([name, where]) => {
+      const read = readPlace(where);
+      return read ? [[name, read] as const] : [];
+    }));
+  } catch {
+    return new Map();
+  }
+}
+
+/** Says what the coordinates of the model mean, or takes it back. The streets follow. */
+function setPlace(next: Place | null): void {
+  if (!project) return;
+  const was = project.place;
+  project.place = next;
+  const units = key(mapWord(modelNow(), 'UNITS')[0] ?? '');
+  // Nobody measures a pipe on a map in degrees, and a zone is in metres: a model in feet gets no lengths from it.
+  if (next?.system === 'degrees' || (next && !isMetric(modelNow()))) measured = false;
+  else if (was?.system === 'degrees' || (was && !isMetric(modelNow()))) measured = units === 'METERS' || units === 'FEET';
+  byId('place-problem').textContent = '';
+  keepSoon();
+  // The example and an empty map are not somebody's file to remember.
+  if (!project.example && project.name !== BLANK_NAME) {
+    try {
+      const all = placesKept();
+      all.delete(project.name);
+      if (next) all.set(project.name, next);
+      // The thirty files that were told last.
+      for (const name of [...all.keys()].slice(0, Math.max(all.size - 30, 0))) all.delete(name);
+      localStorage.setItem(KEPT_PLACES, JSON.stringify(Object.fromEntries(all)));
+    } catch {
+      // A browser that keeps nothing asks again next time.
+    }
+  }
+  refresh();
 }
 
 /** Takes a change of the model: it can be undone, and SWMM runs again when that is quick. */
@@ -1523,16 +1572,151 @@ function showMap(): void {
   map = drawMap({
     network, marks, before: marks ? againstNow()?.marks ?? null : null, selected, draft, cross: keyed ? cross : null,
     // While lengths come from the map, one unit of it is one metre or one foot, as the flow unit has it.
-    unit: measured ? (isMetric(model) ? 'm' : 'ft') : units === 'METERS' ? 'm' : units === 'FEET' ? 'ft' : units === 'DEGREES' ? '°' : '',
+    // Who said what the coordinates are has said their unit as well.
+    unit: project.place ? (project.place.system === 'degrees' ? '°' : 'm') : measured ? (isMetric(model) ? 'm' : 'ft') : units === 'METERS' ? 'm' : units === 'FEET' ? 'ft' : units === 'DEGREES' ? '°' : '',
     label: `Map of the model: ${count(network.nodes.length, 'node')}, ${count(network.links.length, 'link')} and ${count(network.areas.length, 'subcatchment')}.${marks ? ` ${count(marks.flooded.size, 'node')} flooded and ${count(marks.full.size, 'pipe')} ran full; they are listed under Worst first.` : ''}`,
   }, view, width, height);
   map.fill(now?.wet ?? null);
   showWhen(now);
-  box.replaceChildren(map.svg);
+  // The streets stay where they are while the drawing over them is made again.
+  const old = box.querySelector(':scope > svg');
+  if (old) old.replaceWith(map.svg);
+  else box.append(map.svg);
+  showStreets(box, width, height);
   box.classList.toggle('is-drawing', tool !== 'select');
   // With everything in view and nothing in hand, a finger on the map scrolls the page, as it would anywhere else.
   box.classList.toggle('is-still', whole && tool === 'select' && selected === null);
   byId<HTMLButtonElement>('zoom-fit').disabled = whole;
+}
+
+const streets = h('div', { class: 'streets', 'aria-hidden': 'true' });
+/** The pictures that are on the page, by their address. */
+const pictures = new Map<string, HTMLImageElement>();
+/** The pictures of the view that is on the screen, and those of them that are still to be asked for. */
+let ground = new Map<string, readonly number[]>();
+let awaited = '';
+let asking = 0;
+/** A map that is dragged or zoomed passes many views that nobody looks at: new pictures wait until it stands still. */
+const STILL = 150;
+const laid = (matrix: readonly number[]): string => `matrix(${matrix.map((number) => number.toFixed(5)).join(',')})`;
+
+/** Lays the street map behind the drawing: the pictures of this view, each over its own part of the map. */
+function showStreets(box: HTMLElement, width: number, height: number): void {
+  const where = project?.place ?? null;
+  const tiles = where && view ? tilesOf(where, view, width, height) : null;
+  if (!streets.isConnected) box.prepend(streets);
+  box.classList.toggle('has-streets', tiles !== null);
+  show('map-credit', tiles !== null);
+  ground = new Map((tiles ?? []).map(({ z, x, y, matrix }) => [tileUrl(z, x, y), matrix]));
+  // The pictures that are here move with the map at once, and those of another view go.
+  for (const [url, picture] of pictures) {
+    const matrix = ground.get(url);
+    if (matrix) picture.style.transform = laid(matrix);
+    else {
+      picture.remove();
+      pictures.delete(url);
+    }
+  }
+  const missing = [...ground.keys()].filter((url) => !pictures.has(url)).join(' ');
+  if (missing !== awaited) {
+    clearTimeout(asking);
+    awaited = missing;
+    if (missing) asking = window.setTimeout(askStreets, STILL);
+  }
+  showPlaceNote();
+}
+
+function askStreets(): void {
+  awaited = '';
+  for (const [url, matrix] of ground) {
+    if (pictures.has(url)) continue;
+    const picture = h('img', { alt: '', draggable: 'false', decoding: 'async' });
+    // One that does not come is left out, and not asked for again while it is in view.
+    picture.addEventListener('error', () => {
+      picture.hidden = true;
+      showPlaceNote();
+    });
+    picture.style.transform = laid(matrix);
+    pictures.set(url, picture);
+    picture.src = url;
+    streets.append(picture);
+  }
+}
+
+/** Where the middle of the map is, so that a wrong zone shows as a wrong place. */
+function showPlaceNote(): void {
+  const where = project?.place ?? null;
+  const middle = where && view ? spotOf(where, view) : null;
+  const lost = [...pictures.values()].some((picture) => picture.hidden);
+  const text = !where ? 'A SWMM file does not say where on Earth it is. Say what its coordinates are, and the streets come from OpenStreetMap.'
+    : !middle || !byId('map').classList.contains('has-streets') ? `These coordinates are nowhere on Earth as ${placeText(where)}. Another zone, or another system?`
+      : `The middle of the map is at ${spotText(middle)}.${lost ? ' Some of the street pictures did not come: OpenStreetMap may be out of reach.' : ''}`;
+  const note = byId('place-note');
+  if (note.textContent !== text) note.textContent = text;
+}
+
+/** The menus of the street map, as the model has them. */
+function showPlace(): void {
+  if (!project) return;
+  const where = project.place;
+  // A menu that is open keeps its place: nothing is written into it that it has already.
+  const choose = (menu: HTMLSelectElement, value: string): void => {
+    if (menu.value !== value) menu.value = value;
+  };
+  choose(byId<HTMLSelectElement>('place-system'), where?.system ?? '');
+  const grid = where && where.system !== 'degrees' ? where : null;
+  const zones = byId<HTMLSelectElement>('place-zone');
+  show('place-zone-box', grid !== null);
+  if (grid && zones.dataset['system'] !== grid.system) {
+    zones.replaceChildren(...zonesOf(grid.system).map(([zone, text]) => h('option', { value: zone }, text)));
+    zones.dataset['system'] = grid.system;
+  }
+  if (grid) choose(zones, String(grid.zone));
+  const half = byId<HTMLSelectElement>('place-half');
+  half.hidden = where?.system !== 'utm';
+  if (where?.system === 'utm') choose(half, where.south ? 'south' : 'north');
+  // A map with nothing on it yet can start anywhere. Its lengths are then metres.
+  const model = modelNow();
+  show('place-start', isMetric(model) && ['node', 'subcatchment', 'gage'].every((family) => namesOf(model, family as Family).length === 0));
+}
+
+function watchPlace(): void {
+  const system = byId<HTMLSelectElement>('place-system');
+  const zones = byId<HTMLSelectElement>('place-zone');
+  const half = byId<HTMLSelectElement>('place-half');
+  system.addEventListener('change', () => {
+    // Southern Ontario to start with: the zone is the next thing to pick.
+    setPlace(system.value === 'degrees' ? { system: 'degrees' } : system.value === 'utm' ? { system: 'utm', zone: 17, south: false } : system.value === 'mtm' ? { system: 'mtm', zone: 10 } : null);
+  });
+  const again = (): void => {
+    const where = project?.place;
+    if (where?.system === 'utm') setPlace({ system: 'utm', zone: Number(zones.value), south: half.value === 'south' });
+    if (where?.system === 'mtm') setPlace({ system: 'mtm', zone: Number(zones.value) });
+  };
+  zones.addEventListener('change', again);
+  half.addEventListener('change', again);
+  byId<HTMLFormElement>('place-start').addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!project) return;
+    const spot = readSpot(byId<HTMLInputElement>('place-spot').value);
+    const where = spot ? placeAt(spot) : null;
+    const middle = spot && where ? pointOf(where, spot) : null;
+    if (!spot || !where || !middle) {
+      byId('place-problem').textContent = 'That does not read as a latitude and a longitude. Like this: 43.6426, -79.3871';
+      return;
+    }
+    // A sheet a kilometre wide around the place, in the metres of its UTM zone.
+    const sheet = [middle.x - 500, middle.y - 350, middle.x + 500, middle.y + 350].map((value) => write(value, 0));
+    const named = (word: string) => (row: readonly string[]): boolean => key(row[0] ?? '') === word;
+    const next = replaceRows(replaceRows(project.doc, 'MAP', named('DIMENSIONS'), [['DIMENSIONS', ...sheet]]), 'MAP', named('UNITS'), [['UNITS', 'Meters']]);
+    setPlace(where);
+    measured = true;
+    apply(next, `The map is at ${spotText(spot)} now, in the metres of ${placeText(where)}.`);
+    // The whole sheet, which is the place that was asked for.
+    whole = true;
+    refresh();
+    byId('map').focus({ preventScroll: true });
+  });
 }
 
 /** The water of the time that is shown, while the map is asked for it and the results are of the model as it is. */
@@ -2043,6 +2227,7 @@ function refresh(): void {
     showBar();
     showMap();
     showPanel();
+    showPlace();
     sheet?.show();
   });
 }
@@ -2101,6 +2286,7 @@ byId('forget').addEventListener('click', () => {
   byId('compare-state').focus();
 });
 watchVersions();
+watchPlace();
 sheet = watchSheet({
   doc: () => project?.doc ?? null,
   selected: () => selected,
@@ -2188,7 +2374,7 @@ wide.addEventListener('change', () => {
 const before = kept();
 // The versions that were kept come back with the model they were kept for.
 const beside = before ? keptVersions() : null;
-if (before) open(before.name, before.text, new Map(), before.example, false, true);
+if (before) open(before.name, before.text, new Map(), before.example, false, true, before.place);
 else useExample(false);
 if (beside?.versions.length) {
   versions = beside.versions.map(({ name, text }, i) => ({ id: i + 1, name, doc: parseDoc(text), outcome: null, runner: null }));

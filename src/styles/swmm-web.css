@@ -326,7 +326,30 @@
 .legend .is-before::before { height: 0; border-radius: 0; background: none; border-top: 3px dashed var(--ink); }
 .legend .is-before.is-second::before { border-top-color: var(--second); }
 
-.map { margin-top: 10px; min-height: 300px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; touch-action: none; }
+.map-frame { position: relative; margin-top: 10px; }
+.map-credit { position: absolute; right: 6px; bottom: 6px; margin: 0; padding: 1px 7px; border-radius: 5px; background: var(--paper); color: var(--ink); font-size: 0.8125rem; line-height: 1.5; }
+.map-credit a { color: var(--link); }
+/* On a narrow map the scale needs the bottom for itself. */
+@media (max-width: 520px) {
+  .map-credit { top: 6px; bottom: auto; }
+}
+/* The pictures of the streets lie under the drawing, paler than it, each one laid over its own part of the map. */
+.streets { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: 0.62; }
+.streets img { position: absolute; left: 0; top: 0; width: 256.6px; height: 256.6px; max-width: none; transform-origin: 0 0; user-select: none; -webkit-user-select: none; }
+.map > svg { position: relative; display: block; }
+.map.has-streets .grid { display: none; }
+@media (prefers-color-scheme: dark) {
+  .streets { opacity: 0.7; filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.85); }
+}
+.streets-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 14px; }
+.streets-row .control.is-inline select { max-width: min(24em, 100%); }
+.streets-row input, .place-half { height: 42px; min-width: 0; padding: 0 10px; border: 2px solid var(--muted); border-radius: 6px; background: var(--field); color: var(--field-ink); font-size: 1.0625rem; font-weight: 500; }
+.streets-row input { width: 13em; }
+.streets-row .hint { flex: 1 1 100%; margin: 0; }
+.place-note { margin-top: 8px; }
+.place-note:empty { display: none; }
+.map-part > .field-problem { margin-top: 8px; }
+.map { position: relative; min-height: 300px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; touch-action: none; }
 /* A map that shows everything, with nothing picked, lets a finger scroll the page past it. */
 .map.is-still { touch-action: pan-y; }
 .map.is-drawing { cursor: crosshair; }
@@ -447,6 +470,6 @@ pre { margin: 12px 0 0; max-height: 70vh; overflow: auto; padding: 14px; border:
 
 @media (scripting: none) { .verdict, .source, .own { display: none; } }
 @media print {
-  .source, .buttons, .map-tools, .tools, .edits, .run-row, .compare, .ends, .when, .reading, .foot, .running, #versions .text-button, .sheet-part { display: none; }
+  .source, .buttons, .map-tools, .tools, .edits, .run-row, .compare, .ends, .when, .reading, .foot, .running, #versions .text-button, .sheet-part, .streets-row { display: none; }
   .scroll { overflow: visible; }
 }

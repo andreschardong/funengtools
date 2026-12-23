@@ -15,6 +15,35 @@ const field = (page: Page, label: string) => page.locator('#props').getByLabel(l
 /** The cells of the row with this name in a table of the comparison. */
 const cells = (page: Page, table: string, name: string) => page.locator(`#${table} tbody tr`).filter({ has: page.getByRole('rowheader', { name, exact: true }) }).locator('td');
 
+/** One grey dot for every picture of the street map: no test asks OpenStreetMap for anything. Gives the pictures that were asked for. */
+async function streets(page: Page): Promise<string[]> {
+  const asked: string[] = [];
+  const dot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mM8Ww8AAj8BXkQ+xPEAAAAASUVORK5CYII=', 'base64');
+  await page.route('https://tile.openstreetmap.org/**', async (route) => {
+    asked.push(new URL(route.request().url()).pathname);
+    await route.fulfill({ contentType: 'image/png', body: dot });
+  });
+  return asked;
+}
+/** Whether a picture of the street map, as /zoom/column/row.png, has this place on it. */
+function shows(path: string, lon: number, lat: number): boolean {
+  const [z, x, y] = path.replace(/^\/|\.png$/g, '').split('/').map(Number) as [number, number, number];
+  const turn = (lat * Math.PI) / 180;
+  return x === Math.floor(((lon + 180) / 360) * 2 ** z) && y === Math.floor(((1 - Math.asinh(Math.tan(turn)) / Math.PI) / 2) * 2 ** z);
+}
+/** The example with every place on its map moved, as a model that was surveyed would have them. */
+function moved(dx: number, dy: number): string {
+  let section = '';
+  return EXAMPLE.split('\n').map((line) => {
+    const words = line.trim().split(/\s+/);
+    if (line.startsWith('[')) section = line.trim().toUpperCase();
+    else if (line.trim() === '' || line.startsWith(';')) return line;
+    else if (['[COORDINATES]', '[VERTICES]', '[POLYGONS]', '[SYMBOLS]'].includes(section)) return `${words[0]}  ${Number(words[1]) + dx}  ${Number(words[2]) + dy}`;
+    else if (section === '[MAP]' && words[0] === 'DIMENSIONS') return `DIMENSIONS  ${Number(words[1]) + dx} ${Number(words[2]) + dy} ${Number(words[3]) + dx} ${Number(words[4]) + dy}`;
+    return line;
+  }).join('\n');
+}
+
 /** Clicks the map at a share of its width and height. */
 async function tap(page: Page, x: number, y: number): Promise<void> {
   const map = page.locator('#map');
@@ -1007,6 +1036,193 @@ test('keeps the comparison for the next visit', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => [localStorage.getItem('swmm-web.base'), JSON.parse(localStorage.getItem('swmm-web.versions') ?? '{}').versus])).toEqual([null, 0]);
 });
 
+test('lays a street map behind a model, and only when asked', { tag: '@engines' }, async ({ page }) => {
+  const asked = await streets(page);
+  await open(page);
+  const pictures = page.locator('#map .streets img');
+  const place = page.locator('#place-note');
+  // Nothing is fetched from anybody until somebody says what the coordinates are.
+  await expect(page.locator('#place-system')).toHaveValue('');
+  await expect(place).toContainText('A SWMM file does not say where on Earth it is.');
+  await expect(page.locator('#map-credit')).toBeHidden();
+  await expect(page.locator('#place-zone')).toBeHidden();
+  await expect(page.locator('#place-start')).toBeHidden();
+  expect(asked).toEqual([]);
+
+  // The example was drawn on a sheet that starts at 0: as longitude and latitude that is nowhere.
+  await page.selectOption('#place-system', 'degrees');
+  await expect(place).toHaveText('These coordinates are nowhere on Earth as longitude and latitude. Another zone, or another system?');
+  await expect(pictures).toHaveCount(0);
+  await expect(page.locator('#map-credit')).toBeHidden();
+  expect(asked).toEqual([]);
+  // As UTM it lies on the equator, with its edge in the other half of the world on most screens.
+  await page.selectOption('#place-system', 'utm');
+  await expect(page.locator('#place-zone')).toHaveValue('17');
+  await expect(page.locator('#place-half')).toHaveValue('north');
+  await expect(place).toHaveText(/^(These coordinates are nowhere on Earth as UTM zone 17 north\. Another zone, or another system\?|The middle of the map is at 0\.00\d\d° N, 85\.\d+° W\.)$/);
+
+  // A model that was surveyed: the example, moved to the foot of a tower in Toronto.
+  await page.setInputFiles('#files', { name: 'toronto.inp', mimeType: 'text/plain', buffer: Buffer.from(moved(629707, 4833202)) });
+  await expect(page.locator('#loaded')).toContainText('toronto.inp');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await expect(page.locator('#place-system')).toHaveValue('');
+  await expect(pictures).toHaveCount(0);
+  asked.length = 0;
+  await page.selectOption('#place-system', 'utm');
+  await expect(place).toHaveText(/^The middle of the map is at 43\.64\d\d° N, 79\.38\d\d° W\.$/);
+  await expect(page.locator('#map')).toHaveClass(/has-streets/);
+  await expect.poll(() => asked.some((path) => shows(path, -79.3871, 43.6426))).toBe(true);
+  expect(asked.length).toBeLessThanOrEqual(40);
+  // The site's own security policy lets the pictures in, and each lies where the map has that ground.
+  await expect.poll(() => pictures.evaluateAll((all) => all.length > 0 && all.every((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  expect(await pictures.evaluateAll((all) => all.every((img) => /^matrix\(/.test(getComputedStyle(img).transform)))).toBe(true);
+  const under = await page.evaluate(() => {
+    const map = document.getElementById('map')!.getBoundingClientRect();
+    // Together the pictures cover the whole map.
+    const boxes = [...document.querySelectorAll('#map .streets img')].map((img) => img.getBoundingClientRect());
+    const covered = (x: number, y: number): boolean => boxes.some((box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom);
+    return [[0.02, 0.02], [0.98, 0.02], [0.02, 0.98], [0.98, 0.98], [0.5, 0.5]].every(([x, y]) => covered(map.left + map.width * (x as number), map.top + map.height * (y as number)));
+  });
+  expect(under).toBe(true);
+  // Whose map it is stands on it, with the way to the licence.
+  await expect(page.locator('#map-credit')).toHaveText('© OpenStreetMap contributors');
+  await expect(page.locator('#map-credit a')).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
+  await expect(page.locator('#map-credit a')).toBeVisible();
+  // The model is still what the map is for: a part can be picked through the streets.
+  await page.selectOption('#find', { label: 'MH1' });
+  await expect(page.locator('#props-title')).toContainText('MH1');
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+
+  // Closer: other pictures, and never more than the page allows itself.
+  const before = asked.length;
+  await page.click('#zoom-in');
+  await page.click('#zoom-in');
+  await expect.poll(() => asked.length).toBeGreaterThan(before);
+  expect(await pictures.count()).toBeLessThanOrEqual(40);
+  // Another zone is another place, six degrees to the west.
+  await page.selectOption('#place-zone', '16');
+  await expect(place).toContainText('° N, 85.38');
+  await page.selectOption('#place-zone', '17');
+  await page.selectOption('#place-half', 'south');
+  await expect(place).toContainText('° S, ');
+  await page.selectOption('#place-half', 'north');
+  // MTM zone 10 is the one of Toronto, with other numbers: these are not its numbers.
+  await page.selectOption('#place-system', 'mtm');
+  await expect(page.locator('#place-zone')).toHaveValue('10');
+  await expect(page.locator('#place-half')).toBeHidden();
+  await expect(place).toContainText('The middle of the map is at ');
+  await expect(place).not.toContainText('79.38');
+  await page.selectOption('#place-system', 'utm');
+  await expect(place).toHaveText(/^The middle of the map is at 43\.64\d\d° N, 79\.38\d\d° W\.$/);
+
+  // What was said about a file is known the next time the file comes.
+  await page.click('#example');
+  await expect(page.locator('#place-system')).toHaveValue('');
+  await expect(pictures).toHaveCount(0);
+  await page.setInputFiles('#files', { name: 'toronto.inp', mimeType: 'text/plain', buffer: Buffer.from(moved(629707, 4833202)) });
+  await expect(page.locator('#place-system')).toHaveValue('utm');
+  await expect(page.locator('#place-zone')).toHaveValue('17');
+  await expect(pictures).not.toHaveCount(0);
+  // And it comes back with a model that was kept between visits.
+  await page.selectOption('#find', { label: 'MH1' });
+  await type(page, 'Depth to the rim', '3.5');
+  await expect(page.locator('#loaded')).toContainText('kept in this browser');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('swmm-web.model')?.includes('"utm"') ?? false)).toBe(true);
+  // The run that the change started is over before the page goes: Firefox logs a worker that is cut off.
+  await expect(page.locator('#work')).not.toHaveClass(/is-stale/);
+  await expect(page.locator('#running')).toBeHidden();
+  await page.reload();
+  await expect(page.locator('#loaded')).toContainText('kept in this browser');
+  await expect(page.locator('#place-system')).toHaveValue('utm');
+  await expect(place).toHaveText(/^The middle of the map is at 43\.64\d\d° N, 79\.38\d\d° W\.$/);
+  await expect(pictures).not.toHaveCount(0);
+
+  // Off again: the pictures go, and nothing more is asked for.
+  await page.selectOption('#place-system', '');
+  await expect(pictures).toHaveCount(0);
+  await expect(page.locator('#map-credit')).toBeHidden();
+  await expect(page.locator('#map')).not.toHaveClass(/has-streets/);
+  const after = asked.length;
+  await page.click('#zoom-out');
+  await page.click('#zoom-fit');
+  expect(asked.length).toBe(after);
+});
+
+test('starts an empty map at a place on Earth', { tag: '@engines' }, async ({ page }) => {
+  const asked = await streets(page);
+  await open(page);
+  await page.click('#new');
+  await expect(verdict(page)).toHaveText('An empty map');
+  await expect(page.locator('#place-start')).toBeVisible();
+  await page.fill('#place-spot', 'somewhere nice');
+  await page.press('#place-spot', 'Enter');
+  await expect(page.locator('#place-problem')).toHaveText('That does not read as a latitude and a longitude. Like this: 43.6426, -79.3871');
+  expect(asked).toEqual([]);
+  await page.fill('#place-spot', '43.6426, -79.3871');
+  await page.press('#place-spot', 'Enter');
+  await expect(note(page)).toHaveText('The map is at 43.6426° N, 79.3871° W now, in the metres of UTM zone 17 north.');
+  await expect(page.locator('#place-problem')).toHaveText('');
+  await expect(page.locator('#place-system')).toHaveValue('utm');
+  await expect(page.locator('#place-zone')).toHaveValue('17');
+  await expect(page.locator('#place-note')).toHaveText('The middle of the map is at 43.6426° N, 79.3871° W.');
+  await expect.poll(() => asked.some((path) => shows(path, -79.3871, 43.6426))).toBe(true);
+  // What is drawn there has the coordinates of the place, and its length from them.
+  await page.click('[data-tool=conduit]');
+  await tap(page, 0.3, 0.5);
+  await expect(note(page)).toContainText('Junction J1 is new');
+  await tap(page, 0.7, 0.5);
+  await expect(note(page)).toContainText('Pipe C1 goes from J1 to J2');
+  await expect(page.locator('#place-start')).toBeHidden();
+  const kept = (): Promise<string> => page.evaluate(() => (JSON.parse(localStorage.getItem('swmm-web.model') ?? '{}') as { text?: string }).text ?? '');
+  await expect.poll(async () => /^C1\s+J1\s+J2\s/m.test(await kept())).toBe(true);
+  const text = await kept();
+  const spots = [...text.matchAll(/^J\d\s+(\S+)\s+(\S+)\s*$/gm)].map(([, x, y]) => [Number(x), Number(y)] as const);
+  expect(spots).toHaveLength(2);
+  for (const [x, y] of spots) {
+    expect(Math.abs(x - 630087)).toBeLessThan(500);
+    expect(Math.abs(y - 4833442)).toBeLessThan(350);
+  }
+  const length = Number(/^C1\s+J1\s+J2\s+(\S+)/m.exec(text)?.[1]);
+  expect(Math.abs(length - Math.abs((spots[1] as readonly number[])[0]! - (spots[0] as readonly number[])[0]!))).toBeLessThan(1);
+  // One step back and the sheet is the old one again. The streets go on saying where the numbers are.
+  await page.click('#undo');
+  await page.click('#undo');
+  await page.click('#undo');
+  await expect(page.locator('#place-note')).toContainText('The middle of the map is at ');
+});
+
+test('shrinks its marks on a crowded map, and passes over the 0 of a natural channel', async ({ page }) => {
+  await open(page);
+  // A long way out, the nodes of a street are dots.
+  const nodes = page.locator('#map svg path.nodes').first();
+  await expect(nodes).not.toHaveClass(/is-many/);
+  const radius = async (): Promise<number> => Number(/a([\d.]+) /.exec((await nodes.getAttribute('d')) ?? '')?.[1]);
+  expect(await radius()).toBe(4);
+  for (let i = 0; i < 10; i += 1) await page.click('#zoom-out');
+  await expect(nodes).toHaveClass(/is-many/);
+  expect(await radius()).toBeLessThan(2.5);
+  await page.click('#zoom-fit');
+  await expect(nodes).not.toHaveClass(/is-many/);
+  expect(await radius()).toBe(4);
+
+  // A row with 0 where the form wants more: SWMM takes the roughness of a natural channel from its transect.
+  const channel = EXAMPLE.replace(/^(P1\s+MH1\s+MH2\s+100\s+)0\.013/m, '$10    ');
+  expect(channel).not.toBe(EXAMPLE);
+  await page.setInputFiles('#files', { name: 'channel.inp', mimeType: 'text/plain', buffer: Buffer.from(channel) });
+  await expect(page.locator('#loaded')).toContainText('channel.inp');
+  await page.click('#sheet-open');
+  await page.selectOption('#sheet-kind', 'conduit');
+  await page.locator('#sheet-all').check();
+  await page.selectOption('#sheet-what', { label: 'Roughness (Manning’s n)' });
+  await page.selectOption('#sheet-how', 'times');
+  await page.fill('#sheet-value', '2');
+  await page.click('#sheet-set');
+  await expect(page.locator('#sheet-problem')).toHaveText('');
+  await expect(page.locator('#sheet-note')).toHaveText('Multiplied Roughness (Manning’s n) by 2 for 10 pipes. 1 row holds 0 there, and 0 it stays. Undo takes it back.');
+  await expect(page.locator('#sheet').getByLabel('Roughness (Manning’s n) of P1', { exact: true })).toHaveValue('0');
+  await expect(page.locator('#sheet').getByLabel('Roughness (Manning’s n) of P2', { exact: true })).toHaveValue('0.026');
+});
+
 test('reads the chart with the pointer and with the keyboard', async ({ page }) => {
   await open(page);
   const chart = page.locator('#chart');
@@ -1120,6 +1336,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     // A dozen states of the page, each one checked whole.
     test.slow();
     await page.emulateMedia({ colorScheme });
+    await streets(page);
     await open(page);
     const problems = async (): Promise<unknown[]> => (await new AxeBuilder({ page }).analyze()).violations.map(({ id, nodes }) => [id, nodes.map((node) => node.target)]);
     expect(await problems()).toEqual([]);
@@ -1166,6 +1383,19 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(await problems(), kind).toEqual([]);
     }
     await page.click('#sheet-open');
+    // Streets behind the model, with the name of whose map it is.
+    await page.setInputFiles('#files', { name: 'toronto.inp', mimeType: 'text/plain', buffer: Buffer.from(moved(629707, 4833202)) });
+    await expect(page.locator('#loaded')).toContainText('toronto.inp');
+    await expect(verdict(page)).toHaveText('3 nodes flood');
+    await expect(page.locator('#work')).not.toHaveClass(/is-stale/);
+    await page.selectOption('#place-system', 'utm');
+    await expect(page.locator('#map-credit')).toBeVisible();
+    await expect(page.locator('#map .streets img')).not.toHaveCount(0);
+    expect(await problems()).toEqual([]);
+    await page.selectOption('#place-system', 'degrees');
+    await expect(page.locator('#place-note')).toContainText('nowhere on Earth');
+    expect(await problems()).toEqual([]);
+    await page.selectOption('#place-system', '');
     await page.setInputFiles('#files', fixture('lost.inp'));
     await expect(verdict(page)).toHaveText('SWMM stopped at an error');
     expect(await problems()).toEqual([]);
@@ -1181,7 +1411,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
 }
 
 test('fits every screen', { tag: '@engines' }, async ({ page }) => {
+  await streets(page);
   await open(page);
+  // The example where a surveyor would have put it, so that streets can lie behind it.
+  await page.setInputFiles('#files', { name: 'toronto.inp', mimeType: 'text/plain', buffer: Buffer.from(moved(629707, 4833202)) });
+  await expect(page.locator('#loaded')).toContainText('toronto.inp');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
   // With the most on it: a version to compare with, a part picked and every tool unfolded.
   await page.click('#keep');
   await page.selectOption('#find', { label: 'P1' });
@@ -1196,10 +1431,16 @@ test('fits every screen', { tag: '@engines' }, async ({ page }) => {
   await page.click('#sheet-open');
   await page.locator('#sheet-all').check();
   await expect(page.locator('#sheet tbody tr')).toHaveCount(11);
+  await page.selectOption('#place-system', 'utm');
+  await expect(page.locator('#place-half')).toBeVisible();
+  await expect(page.locator('#map-credit')).toBeVisible();
   for (const width of [320, 390, 700, 768, 1024, 1140, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), { message: `${width} px` }).toBeLessThanOrEqual(0);
     await expect(page.locator('#map svg')).toBeVisible();
+    // The name of whose street map it is stays on the map.
+    expect(await page.evaluate(() => { const [map, credit] = ['map', 'map-credit'].map((id) => document.getElementById(id)!.getBoundingClientRect()) as [DOMRect, DOMRect]; return credit.left >= map.left && credit.right <= map.right && credit.top >= map.top && credit.bottom <= map.bottom; }), `the credit at ${width} px`).toBe(true);
+    expect(await page.evaluate(() => { const [scale, credit] = [document.querySelector('#map svg .scale-name')!, document.getElementById('map-credit')!].map((part) => part.getBoundingClientRect()) as [DOMRect, DOMRect]; return scale.right < credit.left || scale.left > credit.right || scale.bottom < credit.top || scale.top > credit.bottom; }), `the scale beside the credit at ${width} px`).toBe(true);
     // The table of all parts scrolls in its own box, and what is around it stays on the screen.
     await expect(page.locator('#sheet-set')).toBeVisible();
     expect(await page.evaluate(() => Math.max(...[...document.querySelectorAll('#sheet-part :is(.sheet-bar, .sheet-many, .sheet-scroll)')].map((box) => box.getBoundingClientRect().right)) - innerWidth), `the table of parts at ${width} px`).toBeLessThanOrEqual(0);
@@ -1222,6 +1463,8 @@ test('fits every screen', { tag: '@engines' }, async ({ page }) => {
 test('lets only its scripts run the engine, and has a page for lost visitors', async ({ page, request }) => {
   const home = await request.get('/');
   expect(home.headers()['content-security-policy']).toContain("script-src 'self';");
+  // Pictures from this site, and street tiles from OpenStreetMap: from nowhere else.
+  expect(home.headers()['content-security-policy']).toContain("img-src 'self' https://tile.openstreetmap.org;");
   expect(home.headers()['content-security-policy']).not.toContain('wasm-unsafe-eval');
   const script = /src="(\/assets\/[^"]+\.js)"/.exec(await home.text())?.[1];
   expect((await request.get(script!)).headers()['content-security-policy']).toContain("script-src 'self' 'wasm-unsafe-eval'");

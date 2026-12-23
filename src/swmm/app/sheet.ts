@@ -337,7 +337,9 @@ export function watchSheet(host: Host): Sheet {
         : how.value === 'times' ? `Multiplied ${column.label} by ${value} ${where}.`
           : `${column.label} is now ${value}${unit} ${where}.`;
     const left = typed.skipped ? ` ${numeral(typed.skipped, 0)} of the ticked rows ${typed.skipped === 1 ? 'does' : 'do'} not have it.` : '';
-    const said = `${done}${left}${typed.doc === doc ? '' : ' Undo takes it back.'}`;
+    // Only a 0 is the same after it was multiplied.
+    const still = typed.same && typed.doc !== doc ? ` ${numeral(typed.same, 0)} ${typed.same === 1 ? 'row holds' : 'rows hold'} 0 there, and 0 it stays.` : '';
+    const said = `${done}${still}${left}${typed.doc === doc ? '' : ' Undo takes it back.'}`;
     host.apply(typed.doc, said);
     note.textContent = said;
   });

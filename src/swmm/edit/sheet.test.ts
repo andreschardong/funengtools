@@ -174,6 +174,24 @@ describe('adding to many rows, and multiplying them', () => {
     expect(setMany(doc, pipes, 'CONDUITS-3', ' ', 'add')).toEqual({ problem: 'It needs a number.' });
   });
 
+  it('leaves a number alone that the change does not change, even one that the form would refuse', () => {
+    // A natural channel: its roughness is in the transect, and the row of the pipe says 0.
+    const [first, second, third] = pipes as [Ref, Ref, Ref];
+    const channel = setCells(doc, 'CONDUITS', 4, new Map([[first.id, '0']]));
+    const rough = idOf(second, 'Roughness (Manning’s n)');
+    const before = wordsOf(modelOf(channel), 'conduit', { section: 'CONDUITS', index: 4 });
+    const typed = must(setMany(channel, [first, second, third], rough, '2', 'times'));
+    expect(typed).toMatchObject({ changed: 2, skipped: 0, same: 1 });
+    const after = wordsOf(modelOf(typed.doc), 'conduit', { section: 'CONDUITS', index: 4 });
+    expect(after.get(key(first.id))).toBe('0');
+    expect(Number(after.get(key(second.id)))).toBeCloseTo(2 * Number(before.get(key(second.id))), 10);
+    // Nothing to do is not a problem either.
+    expect(setMany(channel, [first], rough, '2', 'times')).toEqual({ doc: channel, changed: 0, skipped: 0, same: 1 });
+    expect(setMany(doc, pipes, rough, '1', 'times')).toMatchObject({ doc, changed: 0, same: pipes.length });
+    // But a 0 that would become another wrong number still stops it.
+    expect(setMany(channel, [first, second], rough, '-1', 'add')).toEqual({ problem: `${first.id}: It has to be more than 0.` });
+  });
+
   it('passes over a row with no number there, and a field that is not a number', () => {
     // Only some junctions have a steady inflow.
     const [first, second] = junctions as [Ref, Ref];

@@ -104,7 +104,10 @@
               <button id="redo" class="edit" type="button" disabled>Redo</button>
               <p id="map-note" class="hint" role="status"></p>
             </div>
-            <div id="map" class="map" tabindex="0" role="application" aria-label="The map of the model. The arrow keys move a cross over it, and Enter does there what a tap would." aria-describedby="map-note"></div>
+            <div class="map-frame">
+              <div id="map" class="map" tabindex="0" role="application" aria-label="The map of the model. The arrow keys move a cross over it, and Enter does there what a tap would." aria-describedby="map-note"></div>
+              <p id="map-credit" class="map-credit" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</p>
+            </div>
             <div id="map-when" class="when" hidden><button id="map-play" class="edit" type="button">Play</button><label class="when-time" for="map-time">Time</label><input id="map-time" type="range" min="0" max="0" step="1" value="0"><button id="map-whole" class="edit" type="button" hidden>Show the whole run</button></div>
             <p id="map-now" class="map-now" hidden></p>
             <ul id="map-legend" class="legend">
@@ -119,6 +122,23 @@
               <li class="is-fresh" data-when="run" data-versus hidden>Floods or runs full now, and did not</li>
               <li class="is-gone" data-when="run" data-versus hidden>Flooded or ran full before, not now</li>
             </ul>
+            <div class="streets-row">
+              <label class="control is-inline"><span>Streets behind it</span><select id="place-system">
+                <option value="">None</option>
+                <option value="degrees">The coordinates are longitude and latitude</option>
+                <option value="utm">The coordinates are UTM, in metres</option>
+                <option value="mtm">The coordinates are MTM of Canada, in metres</option>
+              </select></label>
+              <label id="place-zone-box" class="control is-inline" hidden><span>Zone</span><select id="place-zone"></select></label>
+              <select id="place-half" class="place-half" aria-label="Which half of the world" hidden><option value="north">north</option><option value="south">south</option></select>
+            </div>
+            <form id="place-start" class="streets-row" hidden>
+              <label class="control is-inline"><span>Or start at</span><input id="place-spot" type="text" placeholder="43.6426, -79.3871" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="place-start-hint place-problem"></label>
+              <button class="edit" type="submit">Go there</button>
+              <p id="place-start-hint" class="hint">Latitude, then longitude, as any map on the web gives them. The model gets the UTM coordinates of that place, in metres.</p>
+            </form>
+            <p id="place-problem" class="field-problem" role="alert"></p>
+            <p id="place-note" class="hint place-note"></p>
           </section>
           <section class="props-part panel" aria-label="The numbers of what is selected"><div id="props" class="props"></div></section>
         </div>
@@ -224,6 +244,7 @@
         <p>“The pipes from the side” is what drawings call a profile: one run of pipes, the ground over it and the water in it at any time of the run, with the highest the water got as a line. It starts with the run through the worst flood. Pick another start or end, or select a part on the map and draw it through that. Heights are stretched, or a kilometre of sewer would be a line.</p>
         <p>The map first shows what the whole run did. Move the time under it, or press Play, and it shows one time of the run: how full every pipe is and where water is coming out just then. The picture from the side follows the same time, and so does a dotted line in the chart. A click in the chart picks the time too. “Show the whole run” puts the map back.</p>
         <p>To see what a change does, press “Keep this version” first, or “Compare with a file” for a model you have on disk. The page runs both and lists what is different: in the model, and in what SWMM made of it. A difference under 1% is left out, because SWMM’s own tolerances move a number that far.</p>
+        <p>“Streets behind it” puts a street map under the model, once you say what its coordinates are: longitude and latitude, UTM or Canada’s MTM. An empty map can start at any place you give it by latitude and longitude, and what you draw there gets real coordinates, and its lengths from them.</p>
         <p>“Every part in a table” lists all the junctions, all the pipes or all the subcatchments, with the same numbers as the form beside the map. Tick rows to give them one value, to add to what they have or to multiply it: every invert down by 0.3 m, every roughness to 0.013. A change to a thousand rows is one step for Undo.</p>
         <p>Up to six versions can be kept, each under a name of your own: the street as it is, the larger pipe, the pond. A table puts them side by side with the model on the map. The dot in it picks the one that everything else on the page compares with, and “Open” puts a version back on the map.</p>
         <p>A model that you draw or change is kept in this browser, so a reload does not lose it. It is nowhere else: save the .inp file to keep it. What the page has no form for, such as control rules, pollutants or LID units, stays in the file as it was and runs as it was.</p>
@@ -236,6 +257,7 @@
           <li><strong>A continuity error over 10% means trouble.</strong> Shorten the routing step before you believe any number here.</li>
           <li><strong>Other files come along or the run stops.</strong> Rain, climate and inflow files must be dropped in together with the model. Files that the model saves, such as a hot start, are not kept.</li>
           <li><strong>Long runs fill memory.</strong> Every result of every report step stays in this tab. A year at one-minute steps is a lot; a longer report step makes it smaller.</li>
+          <li><strong>The streets are somebody else’s pictures.</strong> They come from OpenStreetMap’s servers, which then see your internet address and the part of the map you look at. Nothing of the model goes there. A SWMM file does not say where on Earth it is, so a wrong zone puts a subdivision in a lake without complaint. State Plane coordinates in feet are not in yet.</li>
           <li><strong>Files of PCSWMM, InfoSWMM and others.</strong> Export the model as a SWMM 5 .inp file first.</li>
         </ul>
       </section>

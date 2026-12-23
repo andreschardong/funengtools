@@ -17,6 +17,14 @@ describe('the map of a model', () => {
     expect(network.links.find(({ id }) => id === 'W1')?.kind).toBe('weir');
   });
 
+  it('counts the subcatchments without an outline and the rain gauges without a mark', () => {
+    const network = networkOf(parseModel('[RAINGAGES]\nG1 VOLUME 0:05 1 TIMESERIES T\nG2 VOLUME 0:05 1 TIMESERIES T\n[SUBCATCHMENTS]\nS1 G1 A 1 50 100 1 0\nS2 G1 A 1 50 100 1 0\nS3 G1 A 1 50 100 1 0\n[JUNCTIONS]\nA 1 2\n[COORDINATES]\nA 0 0\n[POLYGONS]\nS1 0 0\nS1 10 0\nS1 10 10\nS2 5 5\n[SYMBOLS]\nG1 3 3\n'));
+    expect(network.areas.map(({ id }) => id)).toEqual(['S1']);
+    expect(network.gauges.map(({ id }) => id)).toEqual(['G1']);
+    // S2 has one corner, which is no outline; S3 and G2 have nothing.
+    expect(network.unplaced).toBe(3);
+  });
+
   it('matches names in any capitals, and counts what has no place', () => {
     const network = networkOf(parseModel('[JUNCTIONS]\nA 1 2\nB 1 2\nC 1 2\n[CONDUITS]\nab a B 10 0.01\nbc B C 10 0.01\n[COORDINATES]\na 0 0\nb 10 5\nB 20 5\n'));
     expect(network.nodes.map(({ id, at }) => [id, at.x])).toEqual([['A', 0], ['B', 20]]);

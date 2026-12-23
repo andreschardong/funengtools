@@ -48,6 +48,15 @@ with Microsoft's `pow` and `exp`. The same source built for Windows without `/fp
 library gives exactly the bytes and the reports of this engine, for all 34 models. EPA's source built again with EPA's own
 settings and a newer compiler does not give the numbers of EPA's program either, and those six models differ as much as here.
 
+A model from practice was run the same way: Bellinge in Odense, Denmark, which its utility and the Technical University
+of Denmark published ([Pedersen and others, 2021](https://doi.org/10.11583/DTU.12513428), CC BY 4.0). It has 1,015
+pipes, 995 junctions, 713 subcatchments, pumps, weirs, control rules and a rain file of 28 MB, and runs 44 hours of a
+storm of June 2012. EPA's `runswmm.exe` needs 211 s for it; this engine needed 250 s and 207 s in Chrome on the same
+computer. The two reports have the same runoff for all 713 subcatchments, the same highest flow for 919 of 1,044 links
+and the same highest depth for 914 of 1,020 nodes. Flooding is 0.975 million litres there and 0.976 here, at 467 and 464
+nodes. It is one more model in which a small difference grows: 48 manholes under pressure differ by more than 5 cm in
+their highest depth, the worst of them by 0.76 m.
+
 `fixtures/` in `src/swmm/engine/` has models written for the tests. Their `.rpt` and `.out` files come from EPA's `runswmm.exe`:
 
 ```sh

@@ -84,6 +84,24 @@ const inside = (px: number, py: number, outline: readonly Point[]): boolean => {
   return within;
 };
 
+const typical = new WeakMap<Network, number>();
+/** The length that half of the links are shorter than, end to end, in the units of the map. */
+function typicalLength(network: Network): number {
+  const known = typical.get(network);
+  if (known !== undefined) return known;
+  const lengths = network.links.flatMap(({ path }) => {
+    const [from, to] = [path[0], path.at(-1)];
+    const length = from && to ? Math.hypot(to.x - from.x, to.y - from.y) : 0;
+    return length > 0 ? [length] : [];
+  }).sort((a, b) => a - b);
+  const middle = lengths[Math.floor(lengths.length / 2)] ?? Infinity;
+  typical.set(network, middle);
+  return middle;
+}
+
+/** A link this long on the screen leaves room for marks of full size at both of its ends. */
+const ROOM = 16;
+
 export function drawMap(scene: Scene, view: View, width: number, height: number): DrawnMap {
   const { network, selected } = scene;
   const marks: Marks = scene.marks ?? { flooded: new Map(), full: new Set() };
@@ -152,15 +170,18 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
   const brimming = s('path', { class: 'links is-brim', d: '' });
   svg.append(...flowing, brimming, s('path', { class: 'arrows', d: arrows }));
 
-  const many = network.nodes.length > 1500;
-  const dot = many ? 1.6 : 4;
+  // A whole town on one screen: the marks shrink before they touch, and grow again as the map comes nearer.
+  const share = Math.min(typicalLength(network) * scale / ROOM, 1);
+  const dot = Number(Math.max(4 * share, 1.5).toFixed(1));
+  const many = dot < 2.5;
+  const large = Math.max(share, 0.6);
   const shapes = { junction: '', outfall: '', storage: '', gauge: '' };
   const spots: Point[] = [];
   for (const { kind, at } of network.nodes) {
     const { x, y } = on(at);
     spots.push({ x, y });
-    if (kind === 'outfall') shapes.outfall += `M${fix(x - 7)} ${fix(y - 6)}h14l-7 12z`;
-    else if (kind === 'storage') shapes.storage += boxOf({ x, y }, 6);
+    if (kind === 'outfall') shapes.outfall += `M${fix(x - 7 * large)} ${fix(y - 6 * large)}h${fix(14 * large)}l${fix(-7 * large)} ${fix(12 * large)}z`;
+    else if (kind === 'storage') shapes.storage += boxOf({ x, y }, Number((6 * large).toFixed(1)));
     else shapes.junction += ringOf({ x, y }, dot);
   }
   for (const { at } of network.gauges) {
@@ -175,8 +196,8 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
   // Where the water no longer comes out: a ring as large as the puddle was.
   const dried = before ? network.nodes.filter(({ id }) => (before.flooded.get(key(id)) ?? 0) > 0 && !((marks.flooded.get(key(id)) ?? 0) > 0)) : [];
   const most = Math.max(wet.length ? marks.flooded.get(key((wet.at(-1) as { id: string }).id)) as number : 0, ...dried.map(({ id }) => before?.flooded.get(key(id)) ?? 0)) || 1;
-  // The largest puddle, smaller on a small map.
-  const puddle = Math.min(Math.max(width / 30, 12), 18);
+  // The largest puddle, smaller on a small map and on a crowded one.
+  const puddle = Math.min(Math.max(width / 30, 12), 18) * Math.max(share, 0.45);
   const sized = (volume: number): string => fix(puddle * (0.4 + 0.6 * Math.sqrt(volume / most)));
   for (const { id, at } of dried) {
     const { x, y } = on(at);

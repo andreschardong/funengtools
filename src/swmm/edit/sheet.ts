@@ -89,7 +89,8 @@ export function setOne(doc: Doc, ref: Ref, id: string, typed: string): Doc | { p
 }
 
 export type How = 'set' | 'add' | 'times';
-export interface Typed { doc: Doc; changed: number; skipped: number }
+/** `same` counts the parts whose number stays as it is: nothing times anything is nothing. */
+export interface Typed { doc: Doc; changed: number; skipped: number; same: number }
 
 /** A number without the tail that adding and multiplying leave behind: 0.013 × 1.1 is 0.0143. */
 const tidy = (value: number): string => String(Number(value.toPrecision(10)));
@@ -108,13 +109,23 @@ export function setMany(doc: Doc, refs: readonly Ref[], id: string, typed: strin
   const by = how === 'set' ? null : numberOf(plain(typed.trim()));
   if (how !== 'set' && by === null) return { problem: typed.trim() === '' ? 'It needs a number.' : `${typed.trim()} is not a number.` };
   // What each part gets. A part with no number there has nothing to add to.
+  let same = 0;
   const wanted = having.flatMap(({ ref, field }) => {
     if (by === null) return [{ ref, field, value: typed }];
     const now = numberOf(field.value);
-    return now === null || field.type !== 'number' ? [] : [{ ref, field, value: tidy(how === 'add' ? now + by : now * by) }];
+    if (now === null || field.type !== 'number') return [];
+    const next = how === 'add' ? now + by : now * by;
+    // A number that stays as it is needs no checking. A natural channel has roughness 0 in its row, because SWMM takes
+    // the roughness of its transect, and that 0 must not stop the change for every other pipe.
+    if (next === now) {
+      same += 1;
+      return [];
+    }
+    return [{ ref, field, value: tidy(next) }];
   });
-  if (wanted.length === 0) return { problem: 'None of these parts has a number there.' };
-  const skipped = refs.length - wanted.length;
+  if (wanted.length === 0 && same === 0) return { problem: 'None of these parts has a number there.' };
+  const skipped = refs.length - wanted.length - same;
+  if (wanted.length === 0) return { doc, changed: 0, skipped, same };
   const named = (ref: Ref, problem: string): { problem: string } => ({ problem: wanted.length === 1 || by === null ? problem : `${ref.id}: ${problem}` });
 
   if (wanted.every(({ field }) => field.at)) {
@@ -131,7 +142,7 @@ export function setMany(doc: Doc, refs: readonly Ref[], id: string, typed: strin
       words.set(ref.id, read.word);
       [section, index] = [at.section, at.index];
     }
-    return { doc: setCells(doc, section, index, words), changed: wanted.length, skipped };
+    return { doc: setCells(doc, section, index, words), changed: wanted.length, skipped, same };
   }
   if (wanted.length > SLOW) return { problem: `This one changes more than one number of a part, and the page takes it for ${SLOW} parts at a time. ${wanted.length.toLocaleString('en-CA')} are ticked.` };
   let now = doc;
@@ -140,5 +151,5 @@ export function setMany(doc: Doc, refs: readonly Ref[], id: string, typed: strin
     if ('problem' in next) return named(ref, next.problem);
     now = next;
   }
-  return { doc: now, changed: wanted.length, skipped };
+  return { doc: now, changed: wanted.length, skipped, same };
 }
