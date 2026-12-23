@@ -10,6 +10,46 @@ const FIXTURES = resolve(import.meta.dirname, '../src/swmm/engine/fixtures');
 const fixture = (name: string) => ({ name, mimeType: 'text/plain', buffer: readFileSync(resolve(FIXTURES, name)) });
 const verdict = (page: Page) => page.locator('#verdict');
 const fact = (page: Page, name: string) => page.locator('#facts div').filter({ has: page.getByText(name, { exact: true }) }).locator('dd');
+const note = (page: Page) => page.locator('#map-note');
+const field = (page: Page, label: string) => page.locator('#props').getByLabel(label, { exact: true });
+
+/** Clicks the map at a share of its width and height. */
+async function tap(page: Page, x: number, y: number): Promise<void> {
+  const map = page.locator('#map');
+  await map.scrollIntoViewIfNeeded();
+  const box = (await map.boundingBox())!;
+  await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+}
+
+/** Types a number into a field of the panel and leaves it with Enter. */
+async function type(page: Page, label: string, value: string): Promise<void> {
+  await field(page, label).fill(value);
+  await field(page, label).press('Enter');
+}
+
+/** A pipe run, an outfall and one subcatchment, drawn on an empty map. */
+async function drawSmall(page: Page): Promise<void> {
+  await page.click('#new');
+  await expect(verdict(page)).toHaveText('An empty map');
+  await page.click('[data-tool=conduit]');
+  await tap(page, 0.2, 0.3);
+  await expect(note(page)).toContainText('Junction J1 is new');
+  await tap(page, 0.4, 0.4);
+  await expect(note(page)).toContainText('Pipe C1 goes from J1 to J2');
+  await tap(page, 0.6, 0.5);
+  await expect(note(page)).toContainText('Pipe C2 goes from J2 to J3');
+  await page.click('#done');
+  await page.click('[data-tool=outfall]');
+  await tap(page, 0.8, 0.7);
+  await expect(note(page)).toContainText('Outfall Out1 is on the map');
+  await page.click('[data-tool=conduit]');
+  await tap(page, 0.6, 0.5);
+  await tap(page, 0.8, 0.7);
+  await expect(note(page)).toContainText('Pipe C3 goes from J3 to Out1');
+  await page.click('[data-tool=subcatchment]');
+  for (const [x, y] of [[0.1, 0.08], [0.3, 0.08], [0.3, 0.22], [0.1, 0.22], [0.1, 0.08]] as const) await tap(page, x, y);
+  await expect(note(page)).toContainText('Subcatchment S1 is drawn and drains to J1');
+}
 
 /** The page opens with the example, already run. */
 async function open(page: Page): Promise<void> {
@@ -69,25 +109,239 @@ test('picks from the map, closer and back', { tag: '@engines' }, async ({ page }
   const puddle = (await page.locator('#map .puddle').last().boundingBox())!;
   await page.mouse.click(puddle.x + puddle.width / 2, puddle.y + puddle.height / 2);
   await expect(page.locator('#chart-title')).toHaveText('Node MH1');
+  await expect(page.locator('#props-title')).toHaveText('Junction MH1');
+  await expect(field(page, 'Invert elevation')).toHaveValue('103.00');
 
-  await expect(page.locator('#zoom-out')).toBeDisabled();
+  await expect(page.locator('#zoom-fit')).toBeDisabled();
   const whole = await page.locator('#map .chosen').getAttribute('d');
   await page.click('#zoom-in');
   await page.click('#zoom-in');
-  await expect(map).toHaveClass(/is-close/);
-  await expect(page.locator('#map-note')).toContainText('Drag to move the map');
+  await expect(page.locator('#zoom-fit')).toBeEnabled();
   const before = await page.locator('#map .chosen').getAttribute('d');
+  expect(before).not.toBe(whole);
+  // Empty ground under the pointer: the drag moves the map and picks nothing.
+  await map.scrollIntoViewIfNeeded();
   const box = (await map.boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width - 30, box.y + 30);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 30, { steps: 4 });
+  await page.mouse.move(box.x + box.width - 90, box.y + 60, { steps: 4 });
   await page.mouse.up();
   await expect(page.locator('#map .chosen')).not.toHaveAttribute('d', before!);
-  // Dragging the map picks nothing.
-  await expect(page.locator('#chart-title')).toHaveText('Node MH1');
+  await expect(page.locator('#props-title')).toHaveText('Junction MH1');
   await page.click('#zoom-fit');
-  await expect(map).not.toHaveClass(/is-close/);
   await expect(page.locator('#map .chosen')).toHaveAttribute('d', whole!);
+});
+
+test('builds a network on an empty map, runs it and saves it', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  await drawSmall(page);
+  // The model had no rain, so it got some, and SWMM ran by itself.
+  await expect(note(page)).toContainText('made-up storm');
+  await expect(verdict(page)).toHaveText(/flood/);
+  await expect(page.locator('#warnings')).toContainText('Every node sits at the same level');
+  await expect(page.locator('#props-title')).toHaveText('Subcatchment S1');
+  await expect(field(page, 'Rain gauge')).toHaveValue('Gauge');
+  await expect(field(page, 'Drains to')).toHaveValue('J1');
+  expect(Number(await field(page, 'Area').inputValue())).toBeGreaterThan(0);
+  await expect(page.locator('#outfalls .pick')).toHaveText(['Out1']);
+
+  // The levels that nobody gave yet.
+  for (const [name, level] of [['J1', '3'], ['J2', '2'], ['J3', '1']] as const) {
+    await page.selectOption('#find', { label: name });
+    await expect(page.locator('#props-title')).toHaveText(`Junction ${name}`);
+    await type(page, 'Invert elevation', level);
+  }
+  await expect(page.locator('#warnings')).not.toContainText('same level');
+  await page.selectOption('#find', { label: 'C1' });
+  await expect(page.locator('#props .facts')).toContainText('Slope');
+  await expect(page.locator('#loaded')).toContainText('new-model.inp. It is kept in this browser');
+
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#save-model')]);
+  expect(download.suggestedFilename()).toBe('new-model.inp');
+  const saved = readFileSync(await download.path(), 'utf8');
+  for (const part of ['[JUNCTIONS]', '[OUTFALLS]', '[CONDUITS]', '[XSECTIONS]', '[SUBCATCHMENTS]', '[SUBAREAS]', '[INFILTRATION]', '[RAINGAGES]', '[TIMESERIES]', '[COORDINATES]', '[POLYGONS]']) expect(saved).toContain(part);
+  expect(saved).toMatch(/^J1\s+3\s/m);
+  expect(saved).toMatch(/^C3\s+J3\s+Out1\s/m);
+  // What was saved opens again as the same model.
+  await page.setInputFiles('#files', { name: 'saved.inp', mimeType: 'text/plain', buffer: Buffer.from(saved) });
+  await expect(page.locator('#loaded')).toHaveText('Model: saved.inp');
+  await expect(page.locator('#outfalls .pick')).toHaveText(['Out1']);
+  await expect(page.locator('#map .puddle, #map .nodes > *').first()).toBeVisible();
+});
+
+test('changes a number, runs again and takes it back', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  const flooding = page.locator('#tiles .tile').first();
+  await expect(flooding).toContainText('29 m³');
+  await page.selectOption('#find', { label: 'P1' });
+  await expect(page.locator('#props-title')).toHaveText('Pipe P1');
+  await expect(page.locator('#chart-title')).toHaveText('Pipe P1');
+  await expect(field(page, 'Diameter')).toHaveValue('0.375');
+  // A number that SWMM would refuse goes nowhere.
+  await type(page, 'Diameter', 'wide');
+  await expect(page.locator('#props .field-problem:not(:empty)')).toHaveCount(1);
+  await expect(field(page, 'Diameter')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#undo')).toBeDisabled();
+  // Larger pipes under Maple Street, and less water in it.
+  await type(page, 'Diameter', '0,6');
+  await expect(page.locator('#props .field-problem:not(:empty)')).toHaveCount(0);
+  await expect(page.locator('#undo')).toBeEnabled();
+  await expect(flooding).not.toContainText('29 m³');
+  await expect(page.locator('#work')).not.toHaveClass(/is-stale/);
+  await expect(page.locator('#warnings')).not.toContainText('Maple Court is invented.');
+  await expect(page.locator('#loaded')).toContainText('kept in this browser');
+  await page.click('#undo');
+  await expect(flooding).toContainText('29 m³');
+  await expect(field(page, 'Diameter')).toHaveValue('0.375');
+  await expect(page.locator('#redo')).toBeEnabled();
+  await page.click('#redo');
+  await expect(field(page, 'Diameter')).toHaveValue('0.6');
+  await expect(flooding).not.toContainText('29 m³');
+
+  // With the box unticked nothing runs until it is asked for.
+  await page.uncheck('#auto');
+  await type(page, 'Diameter', '0.375');
+  await expect(verdict(page)).toHaveText('The model changed');
+  await expect(page.locator('#work')).toHaveClass(/is-stale/);
+  await expect(page.locator('#map .puddle')).toHaveCount(0);
+  await page.click('#run');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await expect(flooding).toContainText('29 m³');
+});
+
+test('renames, moves and removes a part', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  await page.selectOption('#find', { label: 'MH1' });
+  // A pipe may share its name with a node. Two nodes may not.
+  await type(page, 'Name', 'MH2');
+  await expect(page.locator('#props .field-problem:not(:empty)')).toContainText('MH2');
+  await type(page, 'Name', 'Top');
+  await expect(page.locator('#props-title')).toHaveText('Junction Top');
+  await expect(note(page)).toContainText('MH1 is now Top');
+  await expect(page.locator('#floods .pick').first()).toHaveText('Top');
+  // Its pipe and its subcatchment follow.
+  await page.selectOption('#find', { label: 'P1' });
+  await expect(field(page, 'From')).toHaveValue('Top');
+  await expect(field(page, 'Length')).toHaveValue('100');
+
+  // Dragged a little way along the street, and the pipe is measured again.
+  await page.selectOption('#find', { label: 'Top' });
+  await page.locator('#map').scrollIntoViewIfNeeded();
+  const mark = (await page.locator('#map .chosen').boundingBox())!;
+  const [x, y] = [mark.x + mark.width / 2, mark.y + mark.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 30, y, { steps: 5 });
+  await page.mouse.up();
+  await expect(note(page)).toContainText('Junction Top moved');
+  await page.selectOption('#find', { label: 'P1' });
+  expect(Number(await field(page, 'Length').inputValue())).toBeGreaterThan(100);
+
+  await page.selectOption('#find', { label: 'Top' });
+  await page.click('#delete');
+  await expect(note(page)).toContainText('Junction Top is gone, and with it P1');
+  await expect(page.locator('#props-title')).toHaveText('The model');
+  await expect(verdict(page)).toHaveText('Not ready to run yet');
+  await expect(page.locator('#warnings')).toContainText('Maple_1');
+  await page.click('#undo');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await expect(page.locator('#floods .pick').first()).toHaveText('Top');
+});
+
+test('draws with the keyboard alone', async ({ page }) => {
+  await open(page);
+  await page.click('#new');
+  await expect(verdict(page)).toHaveText('An empty map');
+  const map = page.locator('#map');
+  const walk = async (key: string, steps: number): Promise<void> => {
+    for (let i = 0; i < steps; i += 1) await map.press(key);
+  };
+  await page.locator('[data-tool=junction]').press('Enter');
+  await map.press('Enter');
+  await expect(note(page)).toContainText('Junction J1 is on the map');
+  await expect(page.locator('#map .cross')).toBeVisible();
+  await walk('ArrowRight', 6);
+  await map.press('Enter');
+  await expect(note(page)).toContainText('Junction J2 is on the map');
+  await page.locator('[data-tool=outfall]').press('Enter');
+  await walk('ArrowRight', 6);
+  await walk('ArrowDown', 3);
+  await map.press('Enter');
+  await expect(note(page)).toContainText('Outfall Out1 is on the map');
+  // Back over the three of them with the pipe tool.
+  await page.locator('[data-tool=conduit]').press('Enter');
+  await walk('ArrowUp', 3);
+  await walk('ArrowLeft', 12);
+  await map.press('Enter');
+  await walk('ArrowRight', 6);
+  await map.press('Enter');
+  await expect(note(page)).toContainText('Pipe C1 goes from J1 to J2');
+  await walk('ArrowRight', 6);
+  await walk('ArrowDown', 3);
+  await map.press('Enter');
+  await expect(note(page)).toContainText('Pipe C2 goes from J2 to Out1');
+  await map.press('Escape');
+  await expect(page.locator('[data-tool=select]')).toHaveAttribute('aria-pressed', 'true');
+  // Delete takes away what is selected, and Ctrl+Z brings it back.
+  await map.press('Delete');
+  await expect(note(page)).toContainText('Pipe C2 is gone');
+  await map.press('Control+z');
+  await expect(note(page)).toContainText('Taken back');
+  await page.selectOption('#find', { label: 'C2' });
+  await expect(field(page, 'To')).toHaveValue('Out1');
+});
+
+test('keeps the model for the next visit', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('#loaded')).toHaveText('Model: maple-court.inp (example)');
+  await page.selectOption('#find', { label: 'MH1' });
+  await type(page, 'Depth to the rim', '3.5');
+  await expect(page.locator('#loaded')).toContainText('kept in this browser');
+  await expect(verdict(page)).not.toHaveText('3 nodes flood');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('swmm-web.model')?.includes('3.5') ?? false)).toBe(true);
+  await page.reload();
+  await expect(page.locator('#loaded')).toContainText('kept in this browser');
+  await page.selectOption('#find', { label: 'MH1' });
+  await expect(field(page, 'Depth to the rim')).toHaveValue('3.5');
+  // The example again, and nothing of the visit is left.
+  await page.click('#example');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('swmm-web.model'))).toBeNull();
+  await page.reload();
+  await expect(page.locator('#loaded')).toHaveText('Model: maple-court.inp (example)');
+});
+
+test('edits the storm, the pond and the run as a whole', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  const rain = fact(page, 'Rain');
+  await expect(rain).toHaveText('52.8 mm');
+  await page.selectOption('#find', { label: 'Gauge' });
+  await expect(page.locator('#props-title')).toHaveText('Rain gauge Gauge');
+  const readings = page.locator('#props textarea').first();
+  const storm = await readings.inputValue();
+  expect(storm.split('\n').length).toBeGreaterThan(5);
+  // Half the storm: every second reading stays.
+  await readings.fill(storm.split('\n').filter((_, i) => i % 2 === 0).join('\n'));
+  await readings.blur();
+  await expect(rain).not.toHaveText('52.8 mm');
+  await page.click('#undo');
+  await expect(rain).toHaveText('52.8 mm');
+
+  await page.selectOption('#find', { label: 'Pond' });
+  await expect(page.locator('#props-title')).toHaveText('Storage Pond');
+  await type(page, 'Depth when full', '0.4');
+  await expect(page.locator('#floods .pick', { hasText: 'Pond' })).toHaveCount(1);
+  await page.click('#undo');
+
+  await page.selectOption('#find', { label: 'The whole model' });
+  await expect(page.locator('#props-title')).toHaveText('The model');
+  // A run that ends while a field is being typed in leaves the typing alone.
+  await field(page, 'Title').fill('Maple Court, sec');
+  await expect(page.locator('#work')).not.toHaveClass(/is-stale/);
+  await expect(field(page, 'Title')).toHaveValue('Maple Court, sec');
+  await type(page, 'Title', 'Maple Court, second try');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#save-inp')]);
+  expect(readFileSync(await download.path(), 'utf8')).toContain('Maple Court, second try');
 });
 
 test('reads the chart with the pointer and with the keyboard', async ({ page }) => {
@@ -122,8 +376,10 @@ test('runs a model with its rain file, and asks for the file when it is missing'
   await expect(page.locator('#needs')).toBeEmpty();
   await expect(page.locator('#loaded')).toHaveText('Model: ditch.inp, field.dat');
   await expect(page.locator('#tiles .tile').first()).toContainText('every node held');
-  // This model has no map, and still everything else.
-  await expect(page.locator('#map-part')).toBeHidden();
+  // This model has no map: its parts are in the menu, and everything else is as ever.
+  await expect(note(page)).toContainText('have no place on the map');
+  await page.selectOption('#find', { label: 'Ditch_1' });
+  await expect(page.locator('#props-title')).toHaveText('Pipe Ditch_1');
   await expect(page.locator('#chart svg')).toBeVisible();
 });
 
@@ -161,11 +417,22 @@ test('refuses what is not a model, starts over and comes back', async ({ page })
   await expect(page.locator('#problem')).toContainText('notes.txt is not a SWMM model');
   // The run that was there stays.
   await expect(verdict(page)).toHaveText('3 nodes flood');
-  await page.click('#clear');
-  await expect(verdict(page)).toHaveText('No model yet');
+  await page.click('#new');
+  await expect(verdict(page)).toHaveText('An empty map');
   await expect(page.locator('#work')).toBeHidden();
-  await expect(page.locator('#save')).toBeHidden();
+  await expect(page.locator('#save-report')).toBeDisabled();
   await expect(page.locator('#problem')).toBeEmpty();
+  await expect(page.locator('#loaded')).toHaveText('Model: new-model.inp');
+  await expect(page.locator('#map svg')).toBeVisible();
+  // The tools that are seldom needed are folded away until asked for.
+  await expect(page.locator('[data-tool=weir]')).toBeHidden();
+  await page.click('#more-tools');
+  await page.click('[data-tool=weir]');
+  await expect(page.locator('[data-tool=weir]')).toHaveAttribute('aria-pressed', 'true');
+  await tap(page, 0.5, 0.5);
+  await expect(note(page)).toContainText('Weirs go from one node to another');
+  await page.click('#more-tools');
+  await expect(page.locator('[data-tool=select]')).toHaveAttribute('aria-pressed', 'true');
   await page.click('#example');
   await expect(verdict(page)).toHaveText('3 nodes flood');
   await expect(page.locator('#map svg')).toBeVisible();
@@ -187,6 +454,8 @@ test('stops a long run when asked', { tag: '@engines' }, async ({ page }) => {
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`has no accessibility problems: ${colorScheme}`, async ({ page }) => {
+    // A dozen states of the page, each one checked whole.
+    test.slow();
     await page.emulateMedia({ colorScheme });
     await open(page);
     const problems = async (): Promise<unknown[]> => (await new AxeBuilder({ page }).analyze()).violations.map(({ id, nodes }) => [id, nodes.map((node) => node.target)]);
@@ -194,8 +463,25 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.locator('#fulls .pick').first().click();
     await page.click('#report-part summary');
     expect(await problems()).toEqual([]);
+    // The form of every kind of part, and a field with something wrong in it.
+    for (const name of ['MH1', 'Creek', 'Pond', 'P1', 'W1', 'O1', 'School', 'Gauge']) {
+      await page.selectOption('#find', { label: name });
+      await expect(page.locator('#props-title')).toContainText(name);
+      expect(await problems(), name).toEqual([]);
+    }
+    await type(page, 'Time between readings', 'often');
+    await expect(page.locator('#props .field-problem:not(:empty)')).toHaveCount(1);
+    expect(await problems()).toEqual([]);
     await page.setInputFiles('#files', fixture('lost.inp'));
     await expect(verdict(page)).toHaveText('SWMM stopped at an error');
+    expect(await problems()).toEqual([]);
+    // Drawing: a tool in hand, the seldom-used ones unfolded, an outline half drawn.
+    await page.click('#new');
+    await page.click('#more-tools');
+    await page.click('[data-tool=subcatchment]');
+    await tap(page, 0.3, 0.3);
+    await tap(page, 0.6, 0.3);
+    await expect(note(page)).toContainText('2 corners');
     expect(await problems()).toEqual([]);
   });
 }
@@ -203,6 +489,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 test('fits every screen', { tag: '@engines' }, async ({ page }) => {
   await open(page);
   await page.locator('#floods .pick').first().click();
+  await page.click('#more-tools');
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), { message: `${width} px` }).toBeLessThanOrEqual(0);

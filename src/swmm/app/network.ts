@@ -6,13 +6,15 @@ export interface Point { x: number; y: number }
 export type NodeKind = 'junction' | 'outfall' | 'storage' | 'divider';
 export type LinkKind = 'conduit' | 'pump' | 'orifice' | 'weir' | 'outlet';
 export interface MapNode { id: string; kind: NodeKind; at: Point }
-export interface MapLink { id: string; kind: LinkKind; path: Point[] }
-export interface MapArea { id: string; outline: Point[] }
+export interface MapLink { id: string; kind: LinkKind; path: Point[]; from: string; to: string }
+export interface MapArea { id: string; outline: Point[]; outlet: string }
+export interface MapGauge { id: string; at: Point }
 export interface Box { minX: number; minY: number; maxX: number; maxY: number }
 export interface Network {
   nodes: MapNode[];
   links: MapLink[];
   areas: MapArea[];
+  gauges: MapGauge[];
   /** Around everything that has a place, or null when nothing has one. */
   box: Box | null;
   /** Nodes and links that the file gives no place. */
@@ -52,20 +54,25 @@ export function networkOf(model: Model): Network {
   for (const [section, kind] of LINKS) {
     for (const [name, from, to] of rowsOf(model, section)) {
       const [start, end] = [from, to].map((node) => (node === undefined ? undefined : places.get(key(node))?.at(-1)));
-      if (name !== undefined && start && end) links.push({ id: name, kind, path: [start, ...(bends.get(key(name)) ?? []), end] });
+      if (name !== undefined && start && end) links.push({ id: name, kind, path: [start, ...(bends.get(key(name)) ?? []), end], from: from as string, to: to as string });
       else unplaced += 1;
     }
   }
   const areas: MapArea[] = [];
-  for (const [name] of rowsOf(model, 'SUBCATCHMENTS')) {
+  for (const [name, , outlet] of rowsOf(model, 'SUBCATCHMENTS')) {
     const outline = name === undefined ? undefined : outlines.get(key(name));
-    if (name !== undefined && outline && outline.length > 2) areas.push({ id: name, outline });
+    if (name !== undefined && outline && outline.length > 2) areas.push({ id: name, outline, outlet: outlet ?? '' });
   }
-  const all = [...nodes.map(({ at }) => at), ...links.flatMap(({ path }) => path), ...areas.flatMap(({ outline }) => outline)];
+  const symbols = pointsOf(model, 'SYMBOLS');
+  const gauges: MapGauge[] = rowsOf(model, 'RAINGAGES').flatMap(([name]) => {
+    const at = name === undefined ? undefined : symbols.get(key(name))?.at(-1);
+    return name !== undefined && at ? [{ id: name, at }] : [];
+  });
+  const all = [...nodes.map(({ at }) => at), ...links.flatMap(({ path }) => path), ...areas.flatMap(({ outline }) => outline), ...gauges.map(({ at }) => at)];
   const box = all.length === 0 ? null : all.reduce<Box>((found, { x, y }) => ({
     minX: Math.min(found.minX, x), minY: Math.min(found.minY, y), maxX: Math.max(found.maxX, x), maxY: Math.max(found.maxY, y),
   }), { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
-  return { nodes, links, areas, box, unplaced };
+  return { nodes, links, areas, gauges, box, unplaced };
 }
 
 const baseName = (path: string): string => path.split(/[\\/]/).at(-1) as string;

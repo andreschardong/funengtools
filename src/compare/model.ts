@@ -35,6 +35,12 @@ export function words(line: string): string[] {
 /** SWMM takes the first section whose name the word starts with, in this order, but INLET would hide INLET_USAGE. */
 const STARTS = Object.entries(SECTIONS).sort(([a], [b]) => b.length - a.length);
 
+/** The section that a word such as "[JUNC" opens, or null when SWMM would not know it. */
+export function sectionOf(first: string): Section | null {
+  const name = key(first.slice(1));
+  return STARTS.find(([start]) => name.startsWith(start))?.[1] ?? null;
+}
+
 export function parseModel(text: string): Model {
   const sections = new Map<Section, Row[]>();
   const unknown: string[] = [];
@@ -44,11 +50,10 @@ export function parseModel(text: string): Model {
     const [first] = row;
     if (first === undefined) continue;
     if (first.startsWith('[')) {
-      const name = key(first.slice(1));
-      const found = STARTS.find(([start]) => name.startsWith(start));
+      const found = sectionOf(first);
       if (found) {
-        rows = sections.get(found[1]) ?? [];
-        sections.set(found[1], rows);
+        rows = sections.get(found) ?? [];
+        sections.set(found, rows);
       } else {
         rows = null;
         unknown.push(first);

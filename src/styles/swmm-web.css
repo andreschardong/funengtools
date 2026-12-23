@@ -22,19 +22,20 @@
 .panel a, .panel .text-button, .plate .text-button { color: var(--link); }
 
 .desk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px 40px; padding-top: 4px; }
-.work { display: contents; }
+.work, .build { display: contents; }
 .title h1 { font-size: clamp(2rem, 4.4vw, 3.3rem); }
 .intro { margin-top: 10px; max-width: 36em; font-size: 1.125rem; font-weight: 550; line-height: 1.4; }
 .private { margin-top: 8px; font-size: 1rem; font-weight: 600; }
 .title a { color: inherit; white-space: nowrap; }
 .noscript { margin-top: 16px; font-weight: 650; }
-/* A phone shows the answer first; the panel for your own model comes after it. */
+/* A phone shows the answer and the map first; the panel for another model comes after them. */
 .title { order: 1; }
 .verdict { order: 2; }
-.running { order: 3; }
-.bench { order: 4; }
-.source { order: 5; scroll-margin-top: 12px; padding: 12px; }
-.save { order: 6; }
+.map-part { order: 4; }
+.props-part { order: 5; }
+.bench { order: 6; }
+.source { order: 7; scroll-margin-top: 12px; padding: 12px; }
+.save { order: 8; }
 .problem:empty, .hint:empty, .warnings:empty, .verdict p:empty { display: none; }
 .problem { margin-top: 10px; padding: 8px 12px; border-left: 6px solid var(--bad); font-weight: 600; overflow-wrap: anywhere; }
 #needs { border-color: var(--full); }
@@ -48,10 +49,16 @@
 .buttons { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
 .source .buttons { margin-top: 8px; padding-inline: 2px; }
 @media (min-width: 960px) {
-  .desk { grid-template-columns: minmax(0, 1fr) minmax(0, 470px); }
-  .desk > *, .work > * { order: 0; grid-column: 1 / -1; }
-  .desk > .title { grid-column: 1; align-self: end; }
-  .desk > .source { grid-column: 2; align-self: end; }
+  /* The map on the left, as high as it goes. Beside it what SWMM made of the model, and the numbers of one part. */
+  .desk { grid-template-columns: minmax(0, 1fr) minmax(0, 440px); grid-template-rows: auto auto 1fr; column-gap: 24px; }
+  .desk > *, .work > *, .build > * { order: 0; grid-column: 1 / -1; }
+  .desk > .title { grid-area: 1 / 1; align-self: end; }
+  .desk > .source { grid-area: 1 / 2; align-self: end; }
+  .build > .map-part { grid-area: 2 / 1 / span 2; align-self: start; }
+  .desk > .verdict { grid-area: 2 / 2; }
+  .build > .props-part { grid-area: 3 / 2; min-height: 440px; padding: 0; }
+  /* The form is as tall as the map leaves it, and scrolls in itself. */
+  .props { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px 20px; }
   .own { display: none; }
 }
 
@@ -62,7 +69,11 @@
 .warnings li { padding: 8px 14px; border-left: 5px solid var(--full); border-radius: 4px; background: var(--paper); color: var(--ink); overflow-wrap: anywhere; }
 .warnings li.is-error { border-color: var(--bad); }
 .warnings li.is-note { border-color: var(--second); }
+.run-row { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; }
+.check { display: inline-flex; gap: 8px; align-items: center; font-size: 1rem; font-weight: 600; }
+.check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--ink); }
 
+.running { margin-top: 12px; padding: 12px 14px; }
 .running-row { margin-top: 8px; display: flex; gap: 16px; align-items: center; }
 .running progress { flex: 1; min-width: 0; height: 14px; accent-color: var(--ink); }
 .running .button { min-height: 40px; }
@@ -89,20 +100,71 @@
   .tile:first-child { border-left: 0; }
 }
 
-.bench { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.bench { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; transition: opacity 0.2s; }
+/* Results of the model as it was before the last change. */
+.work.is-stale .bench { opacity: 0.5; }
 @media (min-width: 960px) {
-  .bench { grid-template-columns: minmax(0, 1fr) 400px; grid-template-areas: 'tiles side' 'map side' 'chart side'; grid-template-rows: auto auto 1fr; align-items: start; }
+  .bench { grid-template-columns: minmax(0, 1fr) 400px; grid-template-areas: 'tiles tiles' 'chart side'; align-items: start; }
   .tiles { grid-area: tiles; }
-  .map-part { grid-area: map; }
   .chart-part { grid-area: chart; }
   .side { grid-area: side; }
 }
 @media (max-width: 959px) {
-  .map-part { order: 1; }
-  .chart-part { order: 2; }
-  .side { order: 3; }
-  .tiles { order: 4; }
+  .chart-part { order: 1; }
+  .side { order: 2; }
+  .tiles { order: 3; }
 }
+
+/* What a tap on the map does. */
+.tools { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+.other-tools { display: contents; }
+.draw-tool, .more-tool, .edit { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 8px; background: none; font-size: 1rem; font-weight: 600; line-height: 1; }
+.draw-tool:hover, .more-tool:hover, .edit:hover { background: var(--active); }
+.more-tool { border-color: var(--muted); font-weight: 550; }
+.more-tool::after { content: ''; width: 7px; height: 7px; margin: -4px 2px 0 3px; border: solid currentcolor; border-width: 0 2px 2px 0; rotate: 45deg; }
+.more-tool[aria-expanded='true']::after { margin-top: 4px; rotate: -135deg; }
+.draw-tool[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+.draw-tool::before { content: ''; flex: none; }
+.draw-tool[data-tool='select']::before { width: 0; height: 0; border-left: 9px solid currentcolor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; rotate: -135deg; }
+.draw-tool[data-tool='junction']::before { width: 9px; height: 9px; border: 2px solid currentcolor; border-radius: 50%; }
+.draw-tool[data-tool='outfall']::before { width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 11px solid currentcolor; }
+.draw-tool[data-tool='storage']::before { width: 9px; height: 9px; border: 2px solid currentcolor; }
+.draw-tool[data-tool='conduit']::before { width: 16px; height: 3px; border-radius: 2px; background: currentcolor; rotate: -30deg; }
+.draw-tool[data-tool='subcatchment']::before { width: 12px; height: 10px; border: 2px dotted currentcolor; }
+.draw-tool[data-tool='gage']::before { width: 10px; height: 10px; border-radius: 0 50% 50% 50%; background: currentcolor; rotate: 45deg; }
+.draw-tool:is([data-tool='pump'], [data-tool='orifice'], [data-tool='weir'], [data-tool='outlet'])::before { width: 16px; height: 0; border-top: 3px dashed currentcolor; rotate: -30deg; }
+.edits { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.edit { border-color: var(--muted); font-weight: 550; }
+.edit.is-main { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.edit:disabled { border-color: var(--line); color: var(--muted); cursor: default; background: none; }
+/* Two lines are kept for it, so that the map does not jump when it says more. */
+.edits .hint { flex: 1 1 15em; min-height: 2.9em; margin-left: 4px; display: grid; align-content: center; line-height: 1.4; color: var(--ink); }
+
+/* The numbers of the part that is selected. */
+.props-part { min-width: 0; }
+.props h2 { overflow-wrap: anywhere; }
+.find { margin-top: 10px; justify-content: start; }
+.group { margin: 18px 0 0; padding: 0; border: 0; border-top: 1px solid var(--line); min-width: 0; }
+.group legend { float: left; width: 100%; padding: 12px 0 0; font-size: 1.0625rem; font-weight: 700; }
+.group legend + * { clear: both; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 10.5rem); gap: 3px 12px; align-items: center; margin-top: 8px; }
+.field.is-wide { grid-template-columns: minmax(0, 1fr); }
+.field label { font-size: 1rem; line-height: 1.3; }
+.field-box { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.field :is(input, select, textarea) { width: 100%; min-width: 0; height: 40px; padding: 0 10px; border: 2px solid var(--muted); border-radius: 6px; background: var(--field); color: var(--field-ink); font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
+.field textarea { height: auto; padding: 8px 10px; font: 400 0.9375rem/1.45 ui-monospace, Consolas, 'Courier New', monospace; resize: vertical; }
+.field [aria-invalid='true'] { border-color: var(--bad); }
+.field .unit { flex: none; min-width: 2.4em; color: var(--muted); font-size: 1rem; }
+.field-hint, .field-problem { grid-column: 1 / -1; font-size: 0.9375rem; line-height: 1.35; color: var(--muted); }
+.field-problem { color: var(--bad); font-weight: 600; }
+.field-problem:empty { display: none; }
+.props > .field { margin-top: 12px; }
+.props > .check { margin-top: 18px; }
+.props > .field-hint { margin-top: 4px; }
+.props .counts { margin-top: 12px; }
+.props .buttons { margin-top: 18px; }
+.props .button { min-height: 42px; padding: 0 14px; }
+.facts.is-derived { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 
 .part-head { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; }
 .map-tools { display: inline-flex; border: 2px solid var(--ink); border-radius: 8px; overflow: hidden; }
@@ -124,15 +186,27 @@
 .legend .is-full::before { height: 6px; background: var(--full); }
 .legend .is-storage::before { width: 12px; height: 12px; border-radius: 0; background: var(--paper); border: 2px solid var(--ink); }
 .legend .is-outfall::before { width: 0; height: 0; border-radius: 0; background: none; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 12px solid var(--ink); }
+.legend .is-gauge::before { width: 11px; height: 11px; border-radius: 0 50% 50% 50%; background: var(--wet); rotate: 45deg; margin-inline: 4px; }
 
-.map { margin-top: 10px; border-radius: 8px; overflow: hidden; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
-.map.is-close { cursor: grab; touch-action: none; }
+.map { margin-top: 10px; min-height: 300px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; touch-action: none; }
+/* A map that shows everything, with nothing picked, lets a finger scroll the page past it. */
+.map.is-still { touch-action: pan-y; }
+.map.is-drawing { cursor: crosshair; }
 .map.is-moving { cursor: grabbing; }
-.map:empty { display: none; }
+.map:focus-visible { outline-offset: 2px; }
 :is(.map, .chart) svg { display: block; max-width: 100%; }
 :is(.map, .chart) path { fill: none; }
 :is(.map, .chart) text { fill: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.map .grid { stroke: var(--line); stroke-width: 1; stroke-opacity: 0.55; }
 .map .areas { fill: var(--area); stroke: var(--area-line); stroke-width: 1; }
+.map .drains { stroke: var(--area-line); stroke-width: 1.3; stroke-dasharray: 2 5; }
+.map .arrows { stroke: var(--pipe); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.map .gauges { fill: var(--wet); stroke: var(--paper); stroke-width: 1.5; }
+.map .corners { fill: var(--paper); stroke: var(--ink); stroke-width: 2; }
+.map .draft { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 6 5; }
+.map .cross { stroke: var(--ink); stroke-width: 2; }
+.map .scale { stroke: var(--muted); stroke-width: 1.5; }
+.map .scale-name { fill: var(--muted); paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; }
 .map .links { stroke: var(--pipe); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .map .links.is-control { stroke-dasharray: 5 4; }
 .map .links.is-full { stroke: var(--full); stroke-width: 5.5; }
@@ -145,6 +219,7 @@
 .map .chosen.is-line { stroke-width: 9; stroke-opacity: 0.3; stroke-linecap: round; stroke-linejoin: round; }
 .map .chosen.is-area { stroke-width: 2.5; stroke-dasharray: 2 3; }
 .map .map-name { fill: var(--ink); font-size: 14px; font-weight: 700; paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; }
+.map .map-name.is-light { fill: var(--muted); font-weight: 500; }
 
 .facts { margin: 12px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); gap: 10px 18px; }
 .facts div { min-width: 0; }
@@ -218,6 +293,6 @@ pre { margin: 12px 0 0; max-height: 70vh; overflow: auto; padding: 14px; border:
 
 @media (scripting: none) { .verdict, .source, .own { display: none; } }
 @media print {
-  .source, .buttons, .map-tools, .reading, .foot, .running { display: none; }
+  .source, .buttons, .map-tools, .tools, .edits, .run-row, .reading, .foot, .running { display: none; }
   .scroll { overflow: visible; }
 }

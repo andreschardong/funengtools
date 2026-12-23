@@ -1,9 +1,17 @@
-// Runs a SWMM model in the page and shows where the water went: the worst first, on a map and through time.
-import { key, looksLikeModel, parseModel } from '../../compare/model';
+// Builds a SWMM model on a map, runs it in the page and shows where the water went: the worst first, on the map and
+// through time.
+import { isMetric, key, looksLikeModel, numberOf, parseModel, rowsOf } from '../../compare/model';
 import type { Model } from '../../compare/model';
 import { count, list } from '../../compare/words';
 import { byId, h } from '../../shared/dom';
+import type { Child } from '../../shared/dom';
 import { digits, numeral } from '../../shared/numbers';
+import { BLANK_NAME, blank } from '../edit/blank';
+import { modelOf, parseDoc, writeDoc } from '../edit/doc';
+import type { Doc } from '../edit/doc';
+import { NAMES, factsOf, fieldsOf, modelFields } from '../edit/fields';
+import { addArea, addGage, addLink, addNode, areaOf, familyOf, find, lengthOf, measure, nameProblem, namesOf, perArea, place, remove, rename, reverse, sameRef, setCell, setOutline, troubleOf, write } from '../edit/objects';
+import type { Family, Kind, Ref } from '../edit/objects';
 import { CRASHED } from '../engine/result';
 import { runModel } from '../engine/run';
 import type { RunResult } from '../engine/run';
@@ -17,44 +25,80 @@ import type { FlowUnit } from '../results/units';
 import { draw } from './chart';
 import type { Drawn, Line, Strip } from './chart';
 import { EXAMPLE, EXAMPLE_NAME } from './example';
-import { drawMap, heightFor, wholeOf } from './map';
-import type { DrawnMap, Marks, Picked, View } from './map';
+import { drawMap, fit } from './map';
+import type { Draft, DrawnMap, Marks, View } from './map';
 import { filesOf, networkOf } from './network';
-import type { Network } from './network';
+import type { Box, LinkKind, Network, Point } from './network';
+import { fieldRow, fillPanel } from './panel';
 
-type Kind = 'node' | 'link' | 'subcatchment';
-type Chosen = { kind: 'system' } | { kind: Kind; index: number };
+type Shown = 'node' | 'link' | 'subcatchment';
+type Chosen = { kind: 'system' } | { kind: Shown; index: number };
+type Tool = 'select' | 'junction' | 'outfall' | 'storage' | LinkKind | 'subcatchment' | 'gage';
 
-interface Loaded {
+interface Project {
   name: string;
-  text: string;
-  model: Model;
-  network: Network;
+  doc: Doc;
   /** The other files that came with the model, by name. */
   files: Map<string, Uint8Array>;
   example: boolean;
+  /** Changed here, or brought back from an earlier visit: worth keeping for the next one. */
+  touched: boolean;
 }
 interface Done {
-  result: RunResult;
-  report: Report;
   output: Output;
   summary: Summary;
   marks: Marks;
-  indexOf: Record<Kind, Map<string, number>>;
+  indexOf: Record<Shown, Map<string, number>>;
+}
+/** A run that finished, of the model as it was then. */
+interface Outcome {
+  doc: Doc;
+  result: RunResult;
+  report: Report;
+  /** Null when SWMM stopped, or wrote nothing that can be shown. */
+  done: Done | null;
+  trouble: string;
 }
 
 const FLOW: Record<FlowUnit, string> = { CFS: 'cfs', GPM: 'gpm', MGD: 'MGD', CMS: 'm³/s', LPS: 'L/s', MLD: 'ML/d' };
-/** More rows than this in a list, or names in the menu, help nobody. */
+/** More rows than this in a list, or names in a menu, help nobody. */
 const ROWS = 10;
-const NAMES = 3000;
+const MENU = 3000;
 const ZOOM = 1.6;
-const CLOSEST = 60;
+/** Where the model in the making is kept between visits, in this browser only. */
+const KEPT = 'swmm-web.model';
+const UNDOS = 200;
+/** A run that takes longer than this many seconds is not started behind somebody's back. */
+const PATIENCE = 3;
 
-let loaded: Loaded | null = null;
-let done: Done | null = null;
-let chosen: Chosen = { kind: 'system' };
-let view: View = { x: 0, y: 0, zoom: 1 };
-let stopper: AbortController | null = null;
+let project: Project | null = null;
+let past: Doc[] = [];
+let future: Doc[] = [];
+let selected: Ref | null = null;
+let tool: Tool = 'select';
+/** The node that a link is being drawn from. */
+let chain: string | null = null;
+/** The corners so far of the subcatchment being drawn. */
+let corners: Point[] = [];
+/** Where the mouse is while something is being drawn. */
+let hover: Point | null = null;
+/** The cross of the arrow keys, which shows while the keyboard is on the map. */
+let cross: Point | null = null;
+let keyed = false;
+/** A node, a gauge or a corner on its way to a new place. */
+let moving: { ref: Ref; at: Point } | { area: string; corner: number; at: Point } | null = null;
+/** Lengths and areas come from the map. */
+let measured = true;
+let message = '';
+let view: View | null = null;
+/** The view is the one that shows everything, and stays so when the page changes size. */
+let whole = true;
+let outcome: Outcome | null = null;
+let runner: AbortController | null = null;
+/** A run that somebody is watching: the page says what it does. */
+let watched = false;
+let auto = true;
+let pending = 0;
 let map: DrawnMap | null = null;
 let chart: Drawn | null = null;
 let strips: Strip[] = [];
@@ -81,6 +125,23 @@ const byName = <T extends { id: string }>(rows: readonly T[] | null): Map<string
 const show = (id: string, on: boolean): void => {
   byId(id).hidden = !on;
 };
+const tap = (): string => (touch.matches ? 'Tap' : 'Click');
+const lower = (kind: Kind): string => NAMES[kind].toLowerCase();
+const baseOf = (name: string): string => name.replace(/ \(example\)$/, '').replace(/\.[^.]+$/, '') || 'model';
+
+const networks = new WeakMap<Doc, Network>();
+function networkNow(): Network {
+  const { doc } = project as Project;
+  let network = networks.get(doc);
+  if (!network) {
+    network = networkOf(modelOf(doc));
+    networks.set(doc, network);
+  }
+  return network;
+}
+const modelNow = (): Model => modelOf((project as Project).doc);
+const fresh = (): boolean => outcome !== null && project !== null && outcome.doc === project.doc;
+const mapWord = (model: Model, word: string): readonly string[] => rowsOf(model, 'MAP').find(([first]) => key(first ?? '') === word)?.slice(1) ?? [];
 
 // ---------------------------------------------------------------- the files
 
@@ -93,9 +154,9 @@ function decode(bytes: Uint8Array): string {
 }
 
 /** The files a model names and did not get. */
-const missingOf = ({ model, files }: Loaded): string[] => {
+const missingOf = ({ doc, files }: Project): string[] => {
   const have = new Set([...files.keys()].map(key));
-  return filesOf(model).filter((name) => !have.has(key(name)));
+  return filesOf(modelOf(doc)).filter((name) => !have.has(key(name)));
 };
 
 async function load(chosenFiles: Iterable<File>): Promise<void> {
@@ -108,93 +169,177 @@ async function load(chosenFiles: Iterable<File>): Promise<void> {
   const found = order.map((file) => {
     if (file.bytes.length > 200e6) return null;
     const text = decode(file.bytes);
-    const model = parseModel(text);
-    return looksLikeModel(model) ? { file, text, model } : null;
+    return looksLikeModel(parseModel(text)) ? { file, text } : null;
   }).find((candidate) => candidate !== null);
   const others = read.filter((file) => file !== found?.file);
   if (found) {
-    loaded = { name: found.file.name, text: found.text, model: found.model, network: networkOf(found.model), files: new Map(others.map(({ name, bytes }) => [name, bytes])), example: false };
+    open(found.file.name, found.text, new Map(others.map(({ name, bytes }) => [name, bytes])), false, true);
     const models = others.filter(({ name }) => /\.inp$/i.test(name));
     if (models.length) byId('problem').textContent = `One model at a time: this is ${found.file.name}. ${list(models.map(({ name }) => name))} went along as data.`;
-  } else if (loaded && !loaded.example) {
+  } else if (project && !project.example) {
     // More files for the model that is already here.
-    for (const { name, bytes } of others) loaded.files.set(name, bytes);
+    for (const { name, bytes } of others) project.files.set(name, bytes);
+    void run(true);
   } else {
     byId('problem').textContent = `${files.length === 1 ? `${files[0]?.name} is not` : 'None of these is'} a SWMM model. The page needs an .inp file, with [OPTIONS], [JUNCTIONS] and the rest.`;
+  }
+}
+
+/** Puts a model on the page: one that was dropped in, the example, an empty one or the one from the last visit. */
+function open(name: string, text: string, files: Map<string, Uint8Array>, example: boolean, byHand: boolean, touched = false): void {
+  runner?.abort(new DOMException('Replaced', 'AbortError'));
+  runner = null;
+  clearTimeout(pending);
+  project = { name, doc: parseDoc(text), files, example, touched };
+  [past, future, selected, tool, chain, corners, hover, cross, moving, outcome, view, whole, message, cursor] = [[], [], null, 'select', null, [], null, null, null, null, null, true, '', -1];
+  const units = key(mapWord(modelNow(), 'UNITS')[0] ?? '');
+  // A map in metres or feet can be measured. One in degrees, or in nobody knows what, cannot.
+  measured = units === 'METERS' || units === 'FEET';
+  byId('problem').textContent = '';
+  for (const id of ['build', 'save']) show(id, true);
+  show('work', false);
+  keepSoon();
+  refresh();
+  if (troubleOf(modelNow()).length === 0) void run(byHand);
+  else {
+    showState();
+    if (byHand) byId('verdict').focus();
+  }
+}
+
+const useExample = (byHand: boolean): void => open(EXAMPLE_NAME, EXAMPLE, new Map(), true, byHand);
+
+// ---------------------------------------------------------------- changes, and taking them back
+
+let keeper = 0;
+function keepSoon(): void {
+  clearTimeout(keeper);
+  keeper = window.setTimeout(() => {
+    try {
+      const text = project?.touched ? writeDoc(project.doc) : '';
+      // A browser keeps a few megabytes for a site. A model larger than that is the owner's to save.
+      if (project && text !== '' && text.length < 2e6) localStorage.setItem(KEPT, JSON.stringify({ name: project.name, text, example: project.example }));
+      else localStorage.removeItem(KEPT);
+    } catch {
+      // No room, or a browser that keeps nothing: the model is still on the page.
+    }
+  }, 300);
+}
+function kept(): { name: string; text: string; example: boolean } | null {
+  try {
+    const found: unknown = JSON.parse(localStorage.getItem(KEPT) ?? 'null');
+    if (typeof found !== 'object' || found === null) return null;
+    const { name, text, example } = found as Record<string, unknown>;
+    return typeof name === 'string' && typeof text === 'string' && looksLikeModel(parseModel(text)) ? { name, text, example: example === true } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Takes a change of the model: it can be undone, and SWMM runs again when that is quick. */
+function apply(next: Doc, note = ''): void {
+  if (!project) return;
+  if (next === project.doc) {
+    if (note) say(note);
     return;
   }
-  await run(true);
+  past.push(project.doc);
+  if (past.length > UNDOS) past.shift();
+  future = [];
+  project.doc = next;
+  changed(note);
 }
 
-function useExample(focus: boolean): Promise<void> {
-  loaded = { name: EXAMPLE_NAME, text: EXAMPLE, model: parseModel(EXAMPLE), network: networkOf(parseModel(EXAMPLE)), files: new Map(), example: true };
-  byId('problem').textContent = '';
-  return run(focus);
+function changed(note: string): void {
+  if (!project) return;
+  project.touched = true;
+  // The map stays as it is under the hand that is drawing on it. The All button shows everything again.
+  whole = false;
+  // What was selected may be gone, or go by another name.
+  if (selected) selected = find(modelNow(), familyOf(selected.kind), selected.id);
+  if (chain !== null && !find(modelNow(), 'node', chain)) chain = null;
+  message = note;
+  keepSoon();
+  clearTimeout(pending);
+  if (auto && !fresh() && troubleOf(modelNow()).length === 0) pending = window.setTimeout(() => void run(false), 450);
+  refresh();
+  showState();
+  showChosen();
 }
 
-function clear(): void {
-  stopper?.abort();
-  stopper = null;
-  loaded = null;
-  done = null;
-  for (const id of ['running', 'work', 'save']) show(id, false);
-  for (const id of ['problem', 'needs', 'loaded', 'more']) byId(id).textContent = '';
-  byId('warnings').replaceChildren();
-  byId('verdict').textContent = 'No model yet';
-  byId('more').textContent = 'Drop one in, or use the example to see what comes out.';
-  byId('verdict').focus();
+function step(from: Doc[], to: Doc[], word: string): void {
+  const doc = from.pop();
+  if (!project || doc === undefined) return;
+  to.push(project.doc);
+  project.doc = doc;
+  [chain, corners] = [null, []];
+  changed(`${word}.`);
 }
+const undo = (): void => step(past, future, 'Taken back');
+const redo = (): void => step(future, past, 'Done again');
 
 // ---------------------------------------------------------------- the run
 
-async function run(focus: boolean): Promise<void> {
-  if (!loaded) return;
-  stopper?.abort();
+async function run(byHand: boolean): Promise<void> {
+  if (!project) return;
+  clearTimeout(pending);
+  runner?.abort(new DOMException('Replaced', 'AbortError'));
   const mine = new AbortController();
-  stopper = mine;
-  done = null;
-  const model = loaded;
-  const needs = missingOf(model);
-  byId('loaded').textContent = `Model: ${[model.name, ...model.files.keys()].join(', ')}`;
-  byId('needs').textContent = needs.length ? `This model reads ${list(needs)}, which ${needs.length === 1 ? 'is' : 'are'} not here. Drop ${needs.length === 1 ? 'it' : 'them'} in as well.` : '';
-  for (const id of ['work', 'save']) show(id, false);
-  show('running', true);
+  runner = mine;
+  const { doc, files, name } = project;
   const bar = byId<HTMLProgressElement>('progress');
   bar.value = 0;
-  byId('stage').textContent = 'SWMM is running';
-  byId('verdict').textContent = `Running ${model.name.replace(/ \(example\)$/, '')}`;
-  byId('more').textContent = '';
-  byId('warnings').replaceChildren();
+  // The page says what a run does when somebody asked for it, or when it takes a while. A quick run after a change
+  // only swaps the numbers.
+  const watch = (): void => {
+    watched = true;
+    show('running', true);
+    byId('stage').textContent = 'SWMM is running';
+    byId('verdict').textContent = `Running ${name.replace(/ \(example\)$/, '')}`;
+    byId('more').textContent = '';
+    byId('warnings').replaceChildren();
+  };
+  watched = false;
+  const slow = byHand ? 0 : window.setTimeout(watch, 700);
+  if (byHand) watch();
   let result: RunResult;
   try {
-    result = await runModel(model.text, {
-      files: model.files,
+    result = await runModel(writeDoc(doc), {
+      files,
       saveAll: true,
       signal: mine.signal,
       onProgress: (share) => {
-        if (stopper !== mine) return;
+        if (runner !== mine) return;
         bar.value = share;
         byId('stage').textContent = `SWMM is running: ${percent(share)}`;
       },
     });
   } catch {
+    clearTimeout(slow);
     // Stopped. A newer run may have taken over, and then the page is its to fill.
-    if (stopper !== mine) return;
-    stopper = null;
+    if (runner !== mine) return;
+    runner = null;
+    watched = false;
     show('running', false);
     byId('verdict').textContent = 'Stopped';
-    byId('more').textContent = 'The run was stopped before SWMM finished. Drop the model in again to run it.';
+    byId('more').textContent = 'The run was stopped before SWMM finished. Press Run SWMM to start it again.';
     byId('verdict').focus();
     return;
   }
-  if (stopper !== mine) return;
-  stopper = null;
+  clearTimeout(slow);
+  if (runner !== mine) return;
+  runner = null;
+  watched = false;
   show('running', false);
-  finish(model, result);
-  if (focus) byId('verdict').focus();
+  finish(doc, result);
+  if (result.seconds > PATIENCE && auto) {
+    auto = false;
+    byId<HTMLInputElement>('auto').checked = false;
+  }
+  if (byHand) byId('verdict').focus();
 }
 
-function finish(model: Loaded, result: RunResult): void {
+function finish(doc: Doc, result: RunResult): void {
   const report = readReport(result.report);
   let output: Output | null = null;
   let trouble = '';
@@ -206,56 +351,33 @@ function finish(model: Loaded, result: RunResult): void {
       trouble = error.message;
     }
   }
-  const notes: HTMLElement[] = [
-    ...errorsOf(result.report).slice(0, 8).map((text) => h('li', { class: 'is-error' }, text)),
-    ...(model.example ? [h('li', { class: 'is-note' }, 'Maple Court is invented. Its sewers were sized for a smaller storm, so it floods on purpose.')] : []),
-    ...report.warnings.slice(0, 5).map((text) => h('li', null, text)),
-    ...(report.warnings.length > 5 ? [h('li', null, `And ${count(report.warnings.length - 5, 'more warning')} in SWMM’s report.`)] : []),
-  ];
-  byId('warnings').replaceChildren(...notes);
   byId<HTMLDetailsElement>('report-part').open = false;
   byId('report').textContent = '';
-  show('save', true);
-  byId<HTMLButtonElement>('save-results').disabled = !result.output;
-
-  if (!output) {
-    done = null;
-    stash = { model, result };
-    show('work', false);
-    const crashed = result.code === CRASHED;
-    byId('verdict').textContent = result.ok ? 'SWMM ran, but there is nothing to show' : crashed ? 'The SWMM engine gave up' : 'SWMM stopped at an error';
-    byId('more').textContent = result.ok ? trouble : crashed ? lastLineOf(result.report) : report.errors.length ? 'SWMM says what is wrong, and its whole report is just below.' : lastLineOf(result.report);
-    return;
+  if (!output) outcome = { doc, result, report, done: null, trouble };
+  else {
+    const summary = summarize(output);
+    const flooded = new Map<string, number>();
+    if (report.nodeFlooding) for (const { id, floodVolume, hours } of report.nodeFlooding) flooded.set(key(id), Math.max(floodVolume, hours > 0 ? 1e-9 : 0));
+    else for (const { id, floodVolume } of summary.nodes) if (floodVolume > 0) flooded.set(key(id), floodVolume);
+    const full = new Set<string>(report.conduitSurcharge
+      ? report.conduitSurcharge.filter(({ hoursBothEnds }) => hoursBothEnds > 0).map(({ id }) => key(id))
+      : summary.links.filter(({ hoursFull }) => hoursFull > 0).map(({ id }) => key(id)));
+    const indexOf = {
+      node: new Map(output.nodes.map(({ id }, i) => [key(id), i])),
+      link: new Map(output.links.map(({ id }, i) => [key(id), i])),
+      subcatchment: new Map(output.subcatchments.map(({ id }, i) => [key(id), i])),
+    };
+    outcome = { doc, result, report, done: { output, summary, marks: { flooded, full }, indexOf }, trouble };
+    cursor = -1;
+    showTiles(outcome);
+    showWorst(outcome);
+    fillPick(outcome.done as Done);
   }
-
-  const summary = summarize(output);
-  const flooded = new Map<string, number>();
-  if (report.nodeFlooding) for (const { id, floodVolume, hours } of report.nodeFlooding) flooded.set(key(id), Math.max(floodVolume, hours > 0 ? 1e-9 : 0));
-  else for (const { id, floodVolume } of summary.nodes) if (floodVolume > 0) flooded.set(key(id), floodVolume);
-  const full = new Set<string>(report.conduitSurcharge
-    ? report.conduitSurcharge.filter(({ hoursBothEnds }) => hoursBothEnds > 0).map(({ id }) => key(id))
-    : summary.links.filter(({ hoursFull }) => hoursFull > 0).map(({ id }) => key(id)));
-  const indexOf = {
-    node: new Map(output.nodes.map(({ id }, i) => [key(id), i])),
-    link: new Map(output.links.map(({ id }, i) => [key(id), i])),
-    subcatchment: new Map(output.subcatchments.map(({ id }, i) => [key(id), i])),
-  };
-  done = { result, report, output, summary, marks: { flooded, full }, indexOf };
-  stash = { model, result };
-  chosen = { kind: 'system' };
-  view = wholeOf(model.network);
-  cursor = -1;
-  show('work', true);
-  showVerdict(done);
-  showTiles(done);
-  showWorst(done);
-  fillPick(done);
-  showMap();
+  showState();
   showChosen();
+  refresh();
 }
 
-/** What a download needs, also of a run that failed. */
-let stash: { model: Loaded; result: RunResult } | null = null;
 /** SWMM's errors, each with the line of the model that it prints under them. */
 function errorsOf(report: string): string[] {
   const lines = report.split(/\r?\n/).map((line) => line.trim());
@@ -267,18 +389,66 @@ function errorsOf(report: string): string[] {
 }
 const lastLineOf = (report: string): string => report.trim().split(/\r?\n/).findLast((line) => line.trim() !== '')?.trim() ?? '';
 
-// ---------------------------------------------------------------- what came out
-
-function showVerdict({ result, report, output, marks }: Done): void {
-  const floods = marks.flooded.size;
-  const conduits = output.links.filter(({ type }) => type === 'conduit').length;
-  byId('verdict').textContent = floods ? `${count(floods, 'node')} ${floods === 1 ? 'floods' : 'flood'}` : 'Nothing floods';
-  const pipes = conduits ? `${marks.full.size === 0 ? 'No pipe ran' : `${numeral(marks.full.size, 0)} of ${count(conduits, 'pipe')} ran`} full. ` : '';
-  const warned = report.warnings.length ? ` It has ${count(report.warnings.length, 'warning')}.` : '';
-  byId('more').textContent = `${pipes}SWMM took ${digits(result.seconds, 2)} s.${warned}`;
+/** Nodes that were drawn and never given a level: all of them at the same one. */
+function flat(model: Model): boolean {
+  const levels = (['JUNCTIONS', 'OUTFALLS', 'STORAGE', 'DIVIDERS'] as const).flatMap((section) => rowsOf(model, section).map(([, level]) => numberOf(level ?? '')));
+  return levels.length > 1 && levels.every((level) => level === levels[0]);
 }
 
-function showTiles({ report, output, summary, marks }: Done): void {
+/** What stands over everything: how the model did, or why there is nothing to say about it yet. */
+function showState(): void {
+  if (!project) return;
+  const model = modelNow();
+  const trouble = troubleOf(model);
+  const current = fresh();
+  const needs = missingOf(project);
+  byId('loaded').textContent = `Model: ${[project.name, ...project.files.keys()].join(', ')}${project.touched ? '. It is kept in this browser, so a reload does not lose it.' : ''}`;
+  byId('needs').textContent = needs.length ? `This model reads ${list(needs)}, which ${needs.length === 1 ? 'is' : 'are'} not here. Drop ${needs.length === 1 ? 'it' : 'them'} in as well.` : '';
+  show('work', outcome?.done != null && (current || trouble.length === 0));
+  byId('work').classList.toggle('is-stale', !current);
+  byId<HTMLButtonElement>('save-report').disabled = !outcome;
+  byId<HTMLButtonElement>('save-results').disabled = !outcome?.result.output;
+  show('report-part', outcome !== null);
+  if (watched) return;
+  const [verdict, more, warnings] = [byId('verdict'), byId('more'), byId('warnings')];
+  if (current && outcome) {
+    const { result, report, done } = outcome;
+    warnings.replaceChildren(
+      ...errorsOf(result.report).slice(0, 8).map((text) => h('li', { class: 'is-error' }, text)),
+      ...(project.example && !project.touched ? [h('li', { class: 'is-note' }, 'Maple Court is invented. Its sewers were sized for a smaller storm, so it floods on purpose.')] : []),
+      ...(done && flat(model) ? [h('li', { class: 'is-note' }, 'Every node sits at the same level, so no pipe has a fall. Give each node its invert level.')] : []),
+      ...report.warnings.slice(0, 3).map((text) => h('li', null, text)),
+      ...(report.warnings.length > 3 ? [h('li', null, `And ${count(report.warnings.length - 3, 'more warning')} in SWMM’s report.`)] : []),
+    );
+    if (done) {
+      const floods = done.marks.flooded.size;
+      const conduits = done.output.links.filter(({ type }) => type === 'conduit').length;
+      verdict.textContent = floods ? `${count(floods, 'node')} ${floods === 1 ? 'floods' : 'flood'}` : 'Nothing floods';
+      const pipes = conduits ? `${done.marks.full.size === 0 ? 'No pipe ran' : `${numeral(done.marks.full.size, 0)} of ${count(conduits, 'pipe')} ran`} full. ` : '';
+      more.textContent = `${pipes}SWMM took ${digits(result.seconds, 2)} s.${report.warnings.length ? ` It has ${count(report.warnings.length, 'warning')}.` : ''}`;
+    } else {
+      const crashed = result.code === CRASHED;
+      verdict.textContent = result.ok ? 'SWMM ran, but there is nothing to show' : crashed ? 'The SWMM engine gave up' : 'SWMM stopped at an error';
+      more.textContent = result.ok ? outcome.trouble : crashed ? lastLineOf(result.report) : report.errors.length ? 'SWMM says what is wrong, and its whole report is at the foot of the page.' : lastLineOf(result.report);
+    }
+  } else if (trouble.length) {
+    const empty = namesOf(model, 'node').length === 0;
+    verdict.textContent = empty ? 'An empty map' : 'Not ready to run yet';
+    more.textContent = empty ? `Pick Junction over the map and ${tap().toLowerCase()} where the first manhole goes. Then an outfall, and a pipe between them.` : 'SWMM would stop at this:';
+    warnings.replaceChildren(...(empty ? [] : trouble.map((text) => h('li', { class: 'is-note' }, text))));
+  } else if (!auto || runner === null) {
+    verdict.textContent = 'The model changed';
+    more.textContent = 'Press Run SWMM to see what it does now.';
+    warnings.replaceChildren();
+  }
+  // Otherwise a run is on its way, and what the page says stays until it is here.
+}
+
+// ---------------------------------------------------------------- what came out
+
+function showTiles({ report, done }: Outcome): void {
+  if (!done) return;
+  const { output, summary, marks } = done;
   const unit = unitsOf(output);
   const floodVolume = report.nodeFlooding ? report.nodeFlooding.reduce((sum, { floodVolume: volume }) => sum + volume, 0) : summary.system.floodVolume;
   const conduits = output.links.filter(({ type }) => type === 'conduit').length;
@@ -304,7 +474,7 @@ function showTiles({ report, output, summary, marks }: Done): void {
 }
 
 /** A table whose first column picks a part of the model. */
-function table(id: string, heads: string[], rows: { kind: Kind; id: string; cells: string[] }[], total: number, more: string): void {
+function table(id: string, heads: string[], rows: { kind: Shown; id: string; cells: string[] }[], total: number, more: string): void {
   const body = rows.map(({ kind, id: name, cells }) => h('tr', null,
     h('th', { scope: 'row' }, h('button', { class: 'pick', type: 'button', 'data-kind': kind, 'data-id': name, 'aria-pressed': 'false' }, name)),
     ...cells.map((cell) => h('td', null, cell))));
@@ -313,7 +483,9 @@ function table(id: string, heads: string[], rows: { kind: Kind; id: string; cell
   show(`${id}-part`, rows.length > 0);
 }
 
-function showWorst({ report, output, summary, marks }: Done): void {
+function showWorst({ report, done }: Outcome): void {
+  if (!done) return;
+  const { output, summary, marks } = done;
   const unit = unitsOf(output);
   const floods = report.nodeFlooding
     ? report.nodeFlooding.map(({ id, floodVolume, hours }) => ({ id, volume: floodVolume, hours }))
@@ -341,8 +513,8 @@ function showWorst({ report, output, summary, marks }: Done): void {
 /** The menu of everything that can be shown. A model with thousands of parts lists the ones that matter. */
 function fillPick({ output, marks }: Done): void {
   const total = output.nodes.length + output.links.length + output.subcatchments.length;
-  const all = total <= NAMES;
-  const group = (label: string, kind: Kind, names: readonly { id: string }[], keep: (name: string, index: number) => boolean): HTMLOptGroupElement | null => {
+  const all = total <= MENU;
+  const group = (label: string, kind: Shown, names: readonly { id: string }[], keep: (name: string, index: number) => boolean): HTMLOptGroupElement | null => {
     const options = names.flatMap(({ id }, index) => (all || keep(key(id), index) ? [h('option', { value: `${kind}:${index}` }, id)] : []));
     return options.length ? h('optgroup', { label: all ? label : `${label} (the ones to look at)` }, ...options) : null;
   };
@@ -354,89 +526,24 @@ function fillPick({ output, marks }: Done): void {
   ].filter((part) => part !== null));
 }
 
-// ---------------------------------------------------------------- the map
-
-function showMap(): void {
-  if (!loaded || !done) return;
-  const { network } = loaded;
-  const box = byId('map');
-  const placed = network.box !== null && network.nodes.length + network.links.length > 0;
-  show('map-part', placed);
-  if (!placed) return;
-  const width = Math.max(Math.floor(box.parentElement!.clientWidth - 2 * parseFloat(getComputedStyle(box.parentElement!).paddingLeft)), 240);
-  const height = heightFor(network, width, wide.matches ? 520 : Math.min(420, Math.round(width * 0.9)));
-  const picked: Picked | null = chosen.kind === 'system' ? null : { kind: chosen.kind, id: nameOf(done, chosen) };
-  const { flooded, full } = done.marks;
-  map = drawMap(network, done.marks, picked, view, width, height, `Map of the model: ${count(network.nodes.length, 'node')} and ${count(network.links.length, 'link')}. ${count(flooded.size, 'node')} flooded and ${count(full.size, 'pipe')} ran full; they are listed under Worst first.`);
-  box.replaceChildren(map.svg);
-  box.classList.toggle('is-close', view.zoom > 1);
-  byId<HTMLButtonElement>('zoom-out').disabled = view.zoom <= 1;
-  byId<HTMLButtonElement>('zoom-fit').disabled = view.zoom <= 1;
-  byId<HTMLButtonElement>('zoom-in').disabled = view.zoom >= CLOSEST;
-  const tap = touch.matches ? 'Tap' : 'Click';
-  byId('map-note').textContent = `${tap} a node, a pipe or an area to see it through the run.${network.unplaced ? ` ${count(network.unplaced, 'part')} of the model ${network.unplaced === 1 ? 'has' : 'have'} no place on the map; the menu below has them all.` : ''}${view.zoom > 1 ? ' Drag to move the map.' : ''}`;
-}
-
-function zoom(by: number): void {
-  if (!loaded) return;
-  const next = Math.min(Math.max(view.zoom * by, 1), CLOSEST);
-  view = next <= 1.0001 ? wholeOf(loaded.network) : { ...view, zoom: next };
-  showMap();
-}
-
-function watchMap(): void {
-  const box = byId('map');
-  let from: { x: number; y: number; view: View; moved: boolean } | null = null;
-  let waiting = false;
-  box.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0) return;
-    from = { x: event.clientX, y: event.clientY, view, moved: false };
-    if (view.zoom > 1) box.setPointerCapture(event.pointerId);
-  });
-  box.addEventListener('pointermove', (event) => {
-    if (!from || !map || view.zoom <= 1) return;
-    const [dx, dy] = [event.clientX - from.x, event.clientY - from.y];
-    if (!from.moved && Math.hypot(dx, dy) < 5) return;
-    from.moved = true;
-    box.classList.add('is-moving');
-    view = { ...from.view, x: from.view.x - dx * map.perPixel, y: from.view.y + dy * map.perPixel };
-    if (waiting) return;
-    waiting = true;
-    requestAnimationFrame(() => {
-      waiting = false;
-      showMap();
-    });
-  });
-  const end = (event: PointerEvent): void => {
-    const started = from;
-    from = null;
-    box.classList.remove('is-moving');
-    if (!started || started.moved || event.type === 'pointercancel' || !map || !done) return;
-    const picked = map.pick(event.clientX, event.clientY);
-    const index = picked ? done.indexOf[picked.kind].get(key(picked.id)) : undefined;
-    if (picked && index !== undefined) choose({ kind: picked.kind, index });
-  };
-  box.addEventListener('pointerup', end);
-  box.addEventListener('pointercancel', end);
-  byId('zoom-in').addEventListener('click', () => zoom(ZOOM));
-  byId('zoom-out').addEventListener('click', () => zoom(1 / ZOOM));
-  byId('zoom-fit').addEventListener('click', () => zoom(0));
-}
-
 // ---------------------------------------------------------------- one part through the run
 
+/** What the chart shows: the part that is selected, when the last run knows it. */
+function chosenNow(): Chosen {
+  const done = outcome?.done;
+  if (!done || !selected) return { kind: 'system' };
+  const family = familyOf(selected.kind);
+  const index = family === 'gage' ? undefined : done.indexOf[family].get(key(selected.id));
+  return index === undefined || family === 'gage' ? { kind: 'system' } : { kind: family, index };
+}
 const nameOf = ({ output }: Done, part: Exclude<Chosen, { kind: 'system' }>): string => (part.kind === 'node' ? output.nodes : part.kind === 'link' ? output.links : output.subcatchments)[part.index]?.id ?? '';
 
-function choose(next: Chosen): void {
-  chosen = next;
-  cursor = -1;
-  showMap();
-  showChosen();
-}
-
 function showChosen(): void {
-  if (!done) return;
-  const { output, summary, report } = done;
+  const done = outcome?.done;
+  if (!outcome || !done) return;
+  const { report } = outcome;
+  const { output, summary } = done;
+  const chosen = chosenNow();
   const unit = unitsOf(output);
   const line = (name: string, values: ArrayLike<number>, look: Line['look'] = 'line', tone: Line['tone'] = 'ink'): Line => ({ name, values, look, tone });
   let title: string;
@@ -534,8 +641,9 @@ function showChosen(): void {
 }
 
 function drawChart(): void {
-  if (!done) return;
+  const done = outcome?.done;
   const box = byId('chart');
+  if (!done || box.clientWidth === 0) return;
   const { output } = done;
   const width = Math.max(Math.floor(box.clientWidth), 260);
   const focused = box.contains(document.activeElement);
@@ -546,6 +654,7 @@ function drawChart(): void {
 }
 
 function point(period: number): void {
+  const done = outcome?.done;
   cursor = period;
   if (!done || !chart) return;
   chart.point(period);
@@ -565,11 +674,518 @@ function watchChart(): void {
     if (event.pointerType === 'mouse') point(-1);
   });
   box.addEventListener('keydown', (event) => {
+    const done = outcome?.done;
     if (!done || !['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape'].includes(event.key)) return;
     event.preventDefault();
     const last = done.output.periods - 1;
-    const step = event.shiftKey ? 10 : 1;
-    point(event.key === 'Escape' ? -1 : event.key === 'Home' ? 0 : event.key === 'End' ? last : Math.min(Math.max((cursor < 0 ? 0 : cursor) + (event.key === 'ArrowLeft' ? -step : step), 0), last));
+    const jump = event.shiftKey ? 10 : 1;
+    point(event.key === 'Escape' ? -1 : event.key === 'Home' ? 0 : event.key === 'End' ? last : Math.min(Math.max((cursor < 0 ? 0 : cursor) + (event.key === 'ArrowLeft' ? -jump : jump), 0), last));
+  });
+}
+
+// ---------------------------------------------------------------- the map
+
+/** The ground to show: around everything that has a place, or the sheet that the file gives its map. */
+function extent(): Box {
+  const sizes = mapWord(modelNow(), 'DIMENSIONS').map((word) => numberOf(word));
+  const [minX, minY, maxX, maxY] = sizes;
+  const sheet: Box = sizes.length === 4 && minX != null && minY != null && maxX != null && maxY != null && maxX > minX && maxY > minY ? { minX, minY, maxX, maxY } : { minX: 0, minY: 0, maxX: 1000, maxY: 700 };
+  const { box } = networkNow();
+  if (!box) return sheet;
+  // One node, or a few in a row, still need ground around them to draw on.
+  const [across, up] = [box.maxX - box.minX, box.maxY - box.minY];
+  const least = Math.max(across, up) > 0 ? Math.max(across, up) * 0.4 : (sheet.maxX - sheet.minX) / 2;
+  const [padX, padY] = [Math.max(least - across, 0) / 2, Math.max(least - up, 0) / 2];
+  return { minX: box.minX - padX, minY: box.minY - padY, maxX: box.maxX + padX, maxY: box.maxY + padY };
+}
+
+/** The model with what is being dragged at the place it is dragged to. */
+function shownNetwork(): Network {
+  const network = networkNow();
+  if (!moving) return network;
+  const { at } = moving;
+  if ('area' in moving) {
+    const { area, corner } = moving;
+    return { ...network, areas: network.areas.map((own) => (key(own.id) === key(area) ? { ...own, outline: own.outline.with(corner, at) } : own)) };
+  }
+  const id = key(moving.ref.id);
+  if (moving.ref.kind === 'gage') return { ...network, gauges: network.gauges.map((gauge) => (key(gauge.id) === id ? { ...gauge, at } : gauge)) };
+  return {
+    ...network,
+    nodes: network.nodes.map((node) => (key(node.id) === id ? { ...node, at } : node)),
+    links: network.links.map((link) => (key(link.from) === id || key(link.to) === id ? { ...link, path: [key(link.from) === id ? at : link.path[0] as Point, ...link.path.slice(1, -1), key(link.to) === id ? at : link.path.at(-1) as Point] } : link)),
+  };
+}
+
+let mapSize = { width: 0, height: 0 };
+function showMap(): void {
+  if (!project) return;
+  const box = byId('map');
+  const width = Math.floor(box.clientWidth);
+  if (width < 40) return;
+  // The height follows the width only: a phone that hides its address bar would otherwise push the page around.
+  if (width !== mapSize.width) mapSize = { width, height: wide.matches ? 560 : Math.round(Math.min(Math.max(innerHeight * 0.56, 300), 460)) };
+  const { height } = mapSize;
+  if (whole || !view) view = fit(extent(), width, height);
+  const network = shownNetwork();
+  const marks = fresh() ? outcome?.done?.marks ?? null : null;
+  const model = modelNow();
+  const units = key(mapWord(model, 'UNITS')[0] ?? '');
+  const from = chain === null ? undefined : network.nodes.find(({ id }) => key(id) === key(chain as string))?.at;
+  const pointer = hover ?? (keyed ? cross : null);
+  const draft: Draft | null = from ? { kind: 'link', from, to: pointer } : corners.length ? { kind: 'area', corners, to: pointer } : null;
+  map = drawMap({
+    network, marks, selected, draft, cross: keyed ? cross : null,
+    // While lengths come from the map, one unit of it is one metre or one foot, as the flow unit has it.
+    unit: measured ? (isMetric(model) ? 'm' : 'ft') : units === 'METERS' ? 'm' : units === 'FEET' ? 'ft' : units === 'DEGREES' ? '°' : '',
+    label: `Map of the model: ${count(network.nodes.length, 'node')}, ${count(network.links.length, 'link')} and ${count(network.areas.length, 'subcatchment')}.${marks ? ` ${count(marks.flooded.size, 'node')} flooded and ${count(marks.full.size, 'pipe')} ran full; they are listed under Worst first.` : ''}`,
+  }, view, width, height);
+  box.replaceChildren(map.svg);
+  box.classList.toggle('is-drawing', tool !== 'select');
+  // With everything in view and nothing in hand, a finger on the map scrolls the page, as it would anywhere else.
+  box.classList.toggle('is-still', whole && tool === 'select' && selected === null);
+  byId<HTMLButtonElement>('zoom-fit').disabled = whole;
+}
+
+function zoom(by: number, clientX?: number, clientY?: number): void {
+  if (!project || !view || !map) return;
+  const { width, height } = mapSize;
+  const base = fit(extent(), width, height).scale;
+  const scale = Math.min(Math.max(view.scale * by, base / 20), base * 400);
+  // What is under the pointer stays under it.
+  const frame = map.svg.getBoundingClientRect();
+  const [px, py] = clientX === undefined || clientY === undefined ? [width / 2, height / 2] : [clientX - frame.left, clientY - frame.top];
+  const under = { x: view.x + (px - width / 2) / view.scale, y: view.y - (py - height / 2) / view.scale };
+  view = { x: under.x - (px - width / 2) / scale, y: under.y + (py - height / 2) / scale, scale };
+  whole = false;
+  showMap();
+}
+
+/** Brings a part into view when it is not on the map as it is shown. */
+function reveal(ref: Ref): void {
+  if (!view || !map) return;
+  const network = networkNow();
+  const family = familyOf(ref.kind);
+  const at = family === 'node' ? network.nodes.find(({ id }) => key(id) === key(ref.id))?.at
+    : family === 'gage' ? network.gauges.find(({ id }) => key(id) === key(ref.id))?.at
+      : family === 'link' ? network.links.find(({ id }) => key(id) === key(ref.id))?.path[0]
+        : network.areas.find(({ id }) => key(id) === key(ref.id))?.outline[0];
+  if (!at) return;
+  const [dx, dy] = [(at.x - view.x) * view.scale, (at.y - view.y) * view.scale];
+  if (Math.abs(dx) < mapSize.width / 2 - 20 && Math.abs(dy) < mapSize.height / 2 - 20) return;
+  view = { ...view, x: at.x, y: at.y };
+  whole = false;
+}
+
+/** As many decimals as a pixel of the map is worth. */
+const decimals = (): number => Math.min(Math.max(Math.ceil(-Math.log10(map?.perPixel ?? 1)), 0), 8);
+const rounded = ({ x, y }: Point): Point => ({ x: Number(x.toFixed(decimals())), y: Number(y.toFixed(decimals())) });
+
+function select(ref: Ref | null, show = false): void {
+  selected = ref;
+  cursor = -1;
+  // On a narrow screen the form is out of sight when a part is picked on the map.
+  message = ref && !show && !wide.matches ? `${NAMES[ref.kind]} ${ref.id}: its numbers are under the map.` : '';
+  if (ref && show) reveal(ref);
+  refresh();
+  showChosen();
+}
+
+const HELP: Record<Tool, () => string> = {
+  select: () => {
+    const lost = project ? networkNow().unplaced : 0;
+    return `${lost ? `${count(lost, 'part')} of this model ${lost === 1 ? 'has' : 'have'} no place on the map: pick ${lost === 1 ? 'it' : 'them'} from the Show menu. ` : ''}${tap()} a part to see and change its numbers.${touch.matches ? ' Drag the one you picked to move it.' : ' Drag a node to move it.'}`;
+  },
+  junction: () => `${tap()} the map where the junction goes: a manhole, or any place where pipes meet.`,
+  outfall: () => `${tap()} the map where the water leaves the model.`,
+  storage: () => `${tap()} the map where the pond or tank goes.`,
+  conduit: () => (chain === null ? `${tap()} the node where the pipe starts. Empty ground gets a new junction.` : `From ${chain}: ${tap().toLowerCase()} where the pipe ends. Empty ground gets a new junction.`),
+  pump: () => (chain === null ? `${tap()} the node that the pump takes water from.` : `From ${chain}: ${tap().toLowerCase()} the node that it pumps to.`),
+  orifice: () => (chain === null ? `${tap()} the node that the orifice lets water out of.` : `From ${chain}: ${tap().toLowerCase()} the node that the water goes to.`),
+  weir: () => (chain === null ? `${tap()} the node that the weir lets water out of.` : `From ${chain}: ${tap().toLowerCase()} the node that the water goes to.`),
+  outlet: () => (chain === null ? `${tap()} the node that the outlet lets water out of.` : `From ${chain}: ${tap().toLowerCase()} the node that the water goes to.`),
+  subcatchment: () => (corners.length === 0 ? `${tap()} the corners of the subcatchment, one after the other.` : corners.length < 3 ? `${count(corners.length, 'corner')}. ${tap()} the next one.` : `${count(corners.length, 'corner')}. ${tap()} the next one, or the first one again to close the outline.`),
+  gage: () => `${tap()} the map where the rain gauge goes. It only marks the map: its rain falls on every subcatchment that names it.`,
+};
+function say(text: string): void {
+  message = text;
+  byId('map-note').textContent = message || HELP[tool]();
+}
+
+function setTool(next: Tool): void {
+  [tool, chain, corners, hover, message] = [next, null, [], null, ''];
+  refresh();
+}
+
+/** Ends what is being drawn. With nothing being drawn, goes back to selecting. */
+function endDrawing(): void {
+  if (tool === 'subcatchment' && corners.length >= 3) {
+    closeArea();
+    return;
+  }
+  if (chain !== null || corners.length) {
+    [chain, corners, hover, message] = [null, [], null, ''];
+    refresh();
+    return;
+  }
+  setTool('select');
+}
+
+function closeArea(): void {
+  if (!project) return;
+  const made = addArea(project.doc, corners.map(rounded), measured, decimals());
+  [corners, hover] = [[], null];
+  selected = { kind: 'subcatchment', id: made.id };
+  const outlet = rowsOf(modelOf(made.doc), 'SUBCATCHMENTS').find(([id]) => id === made.id)?.[2] ?? '';
+  apply(made.doc, `Subcatchment ${made.id} is drawn${outlet ? ` and drains to ${outlet}` : ', and drains to nothing yet'}.${made.gage ? ` The model had no rain, so it got the gauge ${made.gage} with a made-up storm: put in your own.` : ''}`);
+}
+
+/** What a tap on the map does, with the tool that is in hand. */
+function tapAt(clientX: number, clientY: number): void {
+  if (!project || !map) return;
+  const at = rounded(map.at(clientX, clientY));
+  const { doc } = project;
+  if (tool === 'select') {
+    select(map.pick(clientX, clientY));
+    return;
+  }
+  if (tool === 'junction' || tool === 'outfall' || tool === 'storage') {
+    const made = addNode(doc, tool, at, undefined, decimals());
+    selected = { kind: tool, id: made.id };
+    apply(made.doc, `${NAMES[tool]} ${made.id} is on the map. ${tap()} again for another.`);
+    return;
+  }
+  if (tool === 'gage') {
+    const made = addGage(doc, at, decimals());
+    selected = { kind: 'gage', id: made.id };
+    apply(made.doc, `Rain gauge ${made.id} is on the map.`);
+    return;
+  }
+  if (tool === 'subcatchment') {
+    const near = (corner: Point | undefined, reach: number): boolean => {
+      if (!corner || !map) return false;
+      const there = map.screen(corner);
+      return Math.hypot(there.clientX - clientX, there.clientY - clientY) < reach;
+    };
+    // The first corner again closes the outline, and so does a second tap on the last one.
+    if (corners.length >= 3 && (near(corners[0], 16) || near(corners.at(-1), 7))) closeArea();
+    else if (!near(corners.at(-1), 7)) {
+      corners = [...corners, at];
+      say('');
+      refresh();
+    }
+    return;
+  }
+  // A link: from one node to the next. A run of pipes goes on from where the last one ended.
+  const hit = map.pick(clientX, clientY, 'node');
+  const pipe = tool === 'conduit';
+  let next = doc;
+  let end = hit?.id;
+  if (end === undefined) {
+    if (!pipe) {
+      say(`${NAMES[tool]}s go from one node to another. ${tap()} a node.`);
+      return;
+    }
+    ({ doc: next, id: end } = addNode(next, 'junction', at, chain ?? undefined, decimals()));
+  }
+  if (chain === null) {
+    chain = end;
+    if (next !== doc) apply(next, `Junction ${end} is new. Now ${tap().toLowerCase()} where the pipe ends.`);
+    else {
+      say('');
+      refresh();
+    }
+    return;
+  }
+  if (key(end) === key(chain)) {
+    endDrawing();
+    return;
+  }
+  const places = new Map(networkOf(modelOf(next)).nodes.map(({ id, at: where }) => [key(id), where]));
+  const [a, b] = [places.get(key(chain)), places.get(key(end))];
+  const length = pipe && measured && a && b ? lengthOf([a, b]) : null;
+  const made = addLink(next, tool, chain, end, length);
+  const from = chain;
+  selected = { kind: tool, id: made.id };
+  // A run of pipes goes on from where it is, except at an outfall: nothing leaves one.
+  const onward = pipe && find(modelOf(made.doc), 'node', end)?.kind !== 'outfall';
+  chain = onward ? end : null;
+  const unit = isMetric(modelOf(made.doc)) ? 'm' : 'ft';
+  apply(made.doc, `${NAMES[tool]} ${made.id} goes from ${from} to ${end}${length ? `, ${write(length, 1)} ${unit}` : ''}.${onward ? ` ${tap()} on to carry on from ${end}, or press Done.` : ''}`);
+}
+
+function watchMap(): void {
+  const box = byId('map');
+  const down = new Map<number, { x: number; y: number }>();
+  type Gesture = { type: 'pan'; view: View } | { type: 'node'; ref: Ref } | { type: 'corner'; area: string; corner: number } | { type: 'pinch'; apart: number; scale: number };
+  let gesture: (Gesture & { x: number; y: number; moved: boolean }) | null = null;
+  const apartOf = (): number => {
+    const [a, b] = [...down.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 1;
+  };
+  box.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || !map || !view) return;
+    down.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    box.setPointerCapture(event.pointerId);
+    const start = { x: event.clientX, y: event.clientY, moved: false };
+    if (down.size === 2) {
+      gesture = { ...start, type: 'pinch', apart: apartOf(), scale: view.scale, moved: true };
+      moving = null;
+      return;
+    }
+    gesture = { ...start, type: 'pan', view };
+    if (tool !== 'select') return;
+    const corner = map.corner(event.clientX, event.clientY);
+    if (corner !== null && selected) {
+      gesture = { ...start, type: 'corner', area: selected.id, corner };
+      return;
+    }
+    const hit = map.pick(event.clientX, event.clientY);
+    // A finger that pans the map must not take a manhole along, so on a touch screen only the selected part moves.
+    if (hit && (familyOf(hit.kind) === 'node' || hit.kind === 'gage') && (!touch.matches || sameRef(hit, selected))) gesture = { ...start, type: 'node', ref: hit };
+  });
+  box.addEventListener('pointermove', (event) => {
+    if (!map || !view) return;
+    if (down.has(event.pointerId)) down.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (!gesture) {
+      // The line that follows the mouse while a pipe or an outline is drawn.
+      if (event.pointerType === 'mouse' && (chain !== null || corners.length)) {
+        hover = map.at(event.clientX, event.clientY);
+        drawSoon();
+      }
+      return;
+    }
+    if (gesture.type === 'pinch') {
+      if (down.size < 2) return;
+      const [a, b] = [...down.values()] as [{ x: number; y: number }, { x: number; y: number }];
+      zoom((gesture.scale * apartOf()) / gesture.apart / view.scale, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      return;
+    }
+    const [dx, dy] = [event.clientX - gesture.x, event.clientY - gesture.y];
+    if (!gesture.moved && Math.hypot(dx, dy) < (event.pointerType === 'mouse' ? 4 : 9)) return;
+    gesture.moved = true;
+    if (gesture.type === 'pan') {
+      box.classList.add('is-moving');
+      view = { ...gesture.view, x: gesture.view.x - dx / view.scale, y: gesture.view.y + dy / view.scale };
+      whole = false;
+    } else if (gesture.type === 'node') moving = { ref: gesture.ref, at: rounded(map.at(event.clientX, event.clientY)) };
+    else moving = { area: gesture.area, corner: gesture.corner, at: rounded(map.at(event.clientX, event.clientY)) };
+    drawSoon();
+  });
+  const end = (event: PointerEvent): void => {
+    if (!down.delete(event.pointerId)) return;
+    const ended = gesture;
+    const moved = moving;
+    if (ended?.type === 'pinch' && down.size > 0) return;
+    gesture = null;
+    moving = null;
+    box.classList.remove('is-moving');
+    if (!ended || !project || event.type === 'pointercancel') {
+      drawSoon();
+      return;
+    }
+    if (!ended.moved) tapAt(event.clientX, event.clientY);
+    else if (moved && 'ref' in moved) {
+      const placed = place(project.doc, moved.ref, moved.at, decimals());
+      selected = moved.ref;
+      apply(measured && moved.ref.kind !== 'gage' ? measure(placed, moved.ref.id) : placed, `${NAMES[moved.ref.kind]} ${moved.ref.id} moved.${measured && moved.ref.kind !== 'gage' ? ' Its pipes were measured again.' : ''}`);
+    } else if (moved) {
+      const outline = networkNow().areas.find(({ id }) => key(id) === key(moved.area))?.outline.with(moved.corner, moved.at);
+      if (outline) {
+        const shaped = setOutline(project.doc, moved.area, outline, decimals());
+        apply(measured ? setCell(shaped, 'SUBCATCHMENTS', moved.area, 3, write(areaOf(outline) / perArea(modelNow()), 4)) : shaped, `The outline of ${moved.area} changed.${measured ? ' Its area was measured again.' : ''}`);
+      }
+    } else drawSoon();
+  };
+  box.addEventListener('pointerup', end);
+  box.addEventListener('pointercancel', end);
+  box.addEventListener('pointerleave', () => {
+    if (hover) {
+      hover = null;
+      drawSoon();
+    }
+  });
+  // A wheel scrolls the page, as everywhere. With Ctrl, or as a pinch on a touchpad, it zooms the map.
+  box.addEventListener('wheel', (event) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    zoom(Math.exp(-event.deltaY / 240), event.clientX, event.clientY);
+  }, { passive: false });
+  box.addEventListener('keydown', (event) => {
+    if (!map || !view || event.ctrlKey || event.metaKey || event.altKey) return;
+    const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key];
+    if (arrow) {
+      event.preventDefault();
+      keyed = true;
+      const far = (event.shiftKey ? 80 : 16) / view.scale;
+      cross = rounded({ x: (cross ?? view).x + (arrow[0] as number) * far, y: (cross ?? view).y + (arrow[1] as number) * far });
+      // The map follows a cross that walks off it.
+      if (Math.abs(cross.x - view.x) * view.scale > mapSize.width / 2 - 24 || Math.abs(cross.y - view.y) * view.scale > mapSize.height / 2 - 24) {
+        view = { ...view, x: cross.x, y: cross.y };
+        whole = false;
+      }
+      drawSoon();
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      keyed = true;
+      cross ??= rounded({ x: view.x, y: view.y });
+      const { clientX, clientY } = map.screen(cross);
+      tapAt(clientX, clientY);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      if (tool === 'select' && selected) select(null);
+      else endDrawing();
+    } else if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      removeSelected();
+    } else if (event.key === '+' || event.key === '=') zoom(ZOOM);
+    else if (event.key === '-') zoom(1 / ZOOM);
+    else if (event.key === '0') fitAll();
+  });
+  // The cross stays where it was left, so that a trip to the tools and back does not start over from the middle.
+  box.addEventListener('focus', () => {
+    keyed = box.matches(':focus-visible');
+    drawSoon();
+  });
+  box.addEventListener('blur', () => {
+    keyed = false;
+    drawSoon();
+  });
+  byId('zoom-in').addEventListener('click', () => zoom(ZOOM));
+  byId('zoom-out').addEventListener('click', () => zoom(1 / ZOOM));
+  byId('zoom-fit').addEventListener('click', fitAll);
+}
+function fitAll(): void {
+  whole = true;
+  showMap();
+}
+
+let drawing = 0;
+function drawSoon(): void {
+  cancelAnimationFrame(drawing);
+  drawing = requestAnimationFrame(showMap);
+}
+
+// ---------------------------------------------------------------- the panel beside the map
+
+const GROUPS: readonly (readonly [string, Kind])[] = [
+  ['Junctions', 'junction'], ['Outfalls', 'outfall'], ['Storage', 'storage'], ['Dividers', 'divider'], ['Pipes', 'conduit'], ['Pumps', 'pump'], ['Orifices', 'orifice'], ['Weirs', 'weir'],
+  ['Outlets', 'outlet'], ['Subcatchments', 'subcatchment'], ['Rain gauges', 'gage'],
+];
+const SECTION: Record<Kind, Parameters<typeof rowsOf>[1]> = {
+  junction: 'JUNCTIONS', outfall: 'OUTFALLS', storage: 'STORAGE', divider: 'DIVIDERS', conduit: 'CONDUITS', pump: 'PUMPS', orifice: 'ORIFICES', weir: 'WEIRS', outlet: 'OUTLETS',
+  subcatchment: 'SUBCATCHMENTS', gage: 'RAINGAGES',
+};
+
+function removeSelected(): void {
+  if (!project || !selected) return;
+  const gone = selected;
+  const { doc, also, left } = remove(project.doc, gone);
+  selected = null;
+  apply(doc, `${NAMES[gone.kind]} ${gone.id} is gone${also.length ? `, and with it ${list(also.map(({ id }) => id))}` : ''}.${left.length ? ` ${list(left.slice(0, 4))}${left.length > 4 ? ' and others' : ''} now ${gone.kind === 'gage' ? `${left.length === 1 ? 'has' : 'have'} no rain` : `${left.length === 1 ? 'drains' : 'drain'} to nothing`}.` : ''} Undo brings it back.`);
+  byId('map').focus({ preventScroll: true });
+}
+
+/** What the panel was last made from. */
+let paneled: { doc: Doc; ref: Ref | null; measured: boolean } | null = null;
+function showPanel(): void {
+  if (!project) return;
+  const box = byId('props');
+  const model = modelNow();
+  const { doc } = project;
+  // Made again only when it would say something else: a run that ends must not wipe what is being typed.
+  if (paneled && paneled.doc === doc && paneled.measured === measured && sameRef(paneled.ref, selected)) return;
+  paneled = { doc, ref: selected, measured };
+  // Whoever is typing in the panel keeps their place when it is made again.
+  const active = document.activeElement instanceof HTMLElement && box.contains(document.activeElement) ? document.activeElement : null;
+  const held = active && active.id ? { id: active.id, range: active instanceof HTMLInputElement && active.type === 'text' ? [active.selectionStart, active.selectionEnd] as const : null } : null;
+
+  const total = GROUPS.reduce((sum, [, kind]) => sum + rowsOf(model, SECTION[kind]).length, 0);
+  const menu = h('select', { id: 'find' },
+    h('option', { value: '' }, 'The whole model'),
+    ...GROUPS.map(([label, kind]) => {
+      const names = rowsOf(model, SECTION[kind]).flatMap(([name]) => (name === undefined ? [] : [name]));
+      // The menu of a large model leaves out its junctions and pipes; the map has them all.
+      const shown = total <= MENU || (kind !== 'junction' && kind !== 'conduit') ? names.slice(0, MENU) : [];
+      const here = selected?.kind === kind && !shown.some((name) => key(name) === key(selected?.id ?? '')) ? [selected.id] : [];
+      return shown.length + here.length ? h('optgroup', { label }, ...[...here, ...shown].map((name) => h('option', { value: `${kind}:${name}` }, name))) : null;
+    }));
+  menu.value = selected ? `${selected.kind}:${selected.id}` : '';
+  menu.addEventListener('change', () => {
+    const [kind, ...rest] = menu.value.split(':');
+    select(menu.value === '' ? null : find(modelNow(), familyOf(kind as Kind), rest.join(':')), true);
+  });
+  const top: Child[] = [h('label', { class: 'control is-inline find' }, h('span', null, 'Show'), menu)];
+  const bottom: Child[] = [];
+
+  if (selected) {
+    const ref = selected;
+    top.push(fieldRow('f-name', 'Name', 'text', ref.id, (typed) => {
+      if (!project) return null;
+      const name = typed.trim();
+      const wrong = nameProblem(modelNow(), ref, name);
+      if (wrong) return wrong;
+      selected = { kind: ref.kind, id: name };
+      apply(rename(project.doc, ref, name), `${ref.id} is now ${name}, everywhere the model names it.`);
+      return null;
+    }));
+    const turn = familyOf(ref.kind) === 'link' ? h('button', { id: 'reverse', class: 'button is-quiet', type: 'button' }, 'Turn it around') : null;
+    turn?.addEventListener('click', () => {
+      if (project) apply(reverse(project.doc, ref), `${NAMES[ref.kind]} ${ref.id} now goes the other way.`);
+    });
+    const drop = h('button', { id: 'delete', class: 'button is-quiet', type: 'button' }, `Delete this ${lower(ref.kind)}`);
+    drop.addEventListener('click', removeSelected);
+    bottom.push(h('p', { class: 'buttons' }, turn, drop));
+    fillPanel(box, { title: `${NAMES[ref.kind]} ${ref.id}`, top, groups: fieldsOf(doc, ref), facts: factsOf(doc, ref), bottom }, () => (project as Project).doc, (next) => apply(next));
+  } else {
+    const fromMap = h('input', { id: 'measured', type: 'checkbox', checked: measured });
+    fromMap.addEventListener('change', () => {
+      measured = fromMap.checked;
+      refresh();
+    });
+    const unit = isMetric(model) ? ['metre', 'hectares'] : ['foot', 'acres'];
+    const parts = GROUPS.map(([label, kind]) => [rowsOf(model, SECTION[kind]).length, label.toLowerCase()] as const).filter(([number]) => number > 0);
+    bottom.push(
+      h('label', { class: 'check' }, fromMap, ' Take lengths and areas from the map'),
+      h('p', { class: 'field-hint' }, `One unit of the map is one ${unit[0]}: a pipe gets its length when it is drawn or its node moves, and a subcatchment its ${unit[1]}.`),
+      h('p', { class: 'hint counts' }, parts.length ? `In it: ${list(parts.map(([number, label]) => `${numeral(number, 0)} ${number === 1 ? label.replace(/s$/, '') : label}`))}.` : 'Nothing in it yet.'),
+    );
+    fillPanel(box, { title: 'The model', top, groups: modelFields(doc), facts: [], bottom }, () => (project as Project).doc, (next) => apply(next));
+  }
+  if (held) {
+    const again = document.getElementById(held.id);
+    if (again instanceof HTMLElement) {
+      again.focus({ preventScroll: true });
+      if (held.range && again instanceof HTMLInputElement) again.setSelectionRange(held.range[0], held.range[1]);
+    }
+  }
+}
+
+function showBar(): void {
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.draw-tool')) button.setAttribute('aria-pressed', String(button.dataset['tool'] === tool));
+  byId<HTMLButtonElement>('undo').disabled = past.length === 0;
+  byId<HTMLButtonElement>('redo').disabled = future.length === 0;
+  // The tools that are seldom needed stay folded away, unless one of them is in hand.
+  if (['pump', 'orifice', 'weir', 'outlet'].includes(tool)) showOthers(true);
+  const done = byId<HTMLButtonElement>('done');
+  done.hidden = tool === 'select';
+  done.textContent = tool === 'subcatchment' && corners.length >= 3 ? 'Close the outline' : chain !== null || corners.length ? 'Stop here' : 'Done';
+  byId('map-note').textContent = message || HELP[tool]();
+}
+
+function showOthers(on: boolean): void {
+  byId('other-tools').hidden = !on;
+  byId('more-tools').setAttribute('aria-expanded', String(on));
+}
+
+let refreshing = 0;
+/** Draws the map, the panel and the buttons again, once, after whatever is happening has happened. */
+function refresh(): void {
+  cancelAnimationFrame(refreshing);
+  refreshing = requestAnimationFrame(() => {
+    showBar();
+    showMap();
+    showPanel();
   });
 }
 
@@ -583,7 +1199,9 @@ function download(name: string, parts: BlobPart[], type: string): void {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(address), 60_000);
 }
-const baseOf = (name: string): string => name.replace(/ \(example\)$/, '').replace(/\.[^.]+$/, '') || 'model';
+const saveModel = (): void => {
+  if (project) download(`${baseOf(project.name)}.inp`, [writeDoc(project.doc)], 'text/plain');
+};
 
 // ---------------------------------------------------------------- the page
 
@@ -602,32 +1220,68 @@ addEventListener('drop', (event) => {
   event.preventDefault();
   if (event.dataTransfer?.files.length) void load(event.dataTransfer.files);
 });
-byId('example').addEventListener('click', () => void useExample(true));
-byId('clear').addEventListener('click', clear);
-byId('stop').addEventListener('click', () => stopper?.abort(new DOMException('Stopped', 'AbortError')));
+byId('example').addEventListener('click', () => useExample(true));
+byId('new').addEventListener('click', () => open(BLANK_NAME, blank(true), new Map(), false, true));
+byId('save-model').addEventListener('click', saveModel);
+byId('save-inp').addEventListener('click', saveModel);
+byId('run').addEventListener('click', () => void run(true));
+byId<HTMLInputElement>('auto').addEventListener('change', (event) => {
+  auto = (event.currentTarget as HTMLInputElement).checked;
+  if (auto && project && !fresh() && runner === null && troubleOf(modelNow()).length === 0) void run(false);
+});
+byId('stop').addEventListener('click', () => runner?.abort(new DOMException('Stopped', 'AbortError')));
+byId('tools').addEventListener('click', (event) => {
+  const button = (event.target as Element).closest<HTMLButtonElement>('.draw-tool');
+  if (button) setTool(button.dataset['tool'] as Tool);
+});
+byId('more-tools').addEventListener('click', () => {
+  const on = byId('other-tools').hidden !== false;
+  // Folding them away with one of them in hand would hide what the next tap does.
+  if (!on && ['pump', 'orifice', 'weir', 'outlet'].includes(tool)) setTool('select');
+  showOthers(on);
+});
+byId('done').addEventListener('click', () => {
+  endDrawing();
+  byId('map').focus({ preventScroll: true });
+});
+byId('undo').addEventListener('click', undo);
+byId('redo').addEventListener('click', redo);
+addEventListener('keydown', (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+  // In a field, Ctrl+Z is for what was typed there.
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+  const letter = event.key.toLowerCase();
+  if (letter === 'z' && !event.shiftKey) undo();
+  else if (letter === 'y' || (letter === 'z' && event.shiftKey)) redo();
+  else return;
+  event.preventDefault();
+});
 byId('pick').addEventListener('change', (event) => {
+  const done = outcome?.done;
   const [kind, index] = (event.currentTarget as HTMLSelectElement).value.split(':');
-  choose(kind === 'system' || kind === undefined ? { kind: 'system' } : { kind: kind as Kind, index: Number(index) });
+  if (!done || !project || kind === undefined || kind === 'system') {
+    select(null);
+    return;
+  }
+  const part = { kind: kind as Shown, index: Number(index) };
+  select(find(modelNow(), part.kind as Family, nameOf(done, part)), true);
 });
 document.addEventListener('click', (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>('.pick');
-  if (!button || !done) return;
-  const kind = button.dataset['kind'] as Kind;
-  const index = done.indexOf[kind].get(key(button.dataset['id'] ?? ''));
-  if (index === undefined) return;
+  if (!button || !project) return;
   // A second press lets go of it.
-  choose(button.getAttribute('aria-pressed') === 'true' ? { kind: 'system' } : { kind, index });
+  select(button.getAttribute('aria-pressed') === 'true' ? null : find(modelNow(), button.dataset['kind'] as Family, button.dataset['id'] ?? ''), true);
 });
 byId('save-report').addEventListener('click', () => {
-  if (stash) download(`${baseOf(stash.model.name)}.rpt`, [stash.result.report], 'text/plain');
+  if (outcome && project) download(`${baseOf(project.name)}.rpt`, [outcome.result.report], 'text/plain');
 });
 byId('save-results').addEventListener('click', () => {
-  if (stash?.result.output) download(`${baseOf(stash.model.name)}.out`, [stash.result.output], 'application/octet-stream');
+  if (outcome?.result.output && project) download(`${baseOf(project.name)}.out`, [outcome.result.output], 'application/octet-stream');
 });
 byId<HTMLDetailsElement>('report-part').addEventListener('toggle', (event) => {
   const report = byId('report');
   // A report can be many megabytes, so it is only put on the page when someone asks to read it.
-  if ((event.currentTarget as HTMLDetailsElement).open && stash && report.textContent === '') report.textContent = stash.result.report.length > 3e6 ? `${stash.result.report.slice(0, 3e6)}\n\n… The rest is in the file you can download.` : stash.result.report;
+  if ((event.currentTarget as HTMLDetailsElement).open && outcome && report.textContent === '') report.textContent = outcome.result.report.length > 3e6 ? `${outcome.result.report.slice(0, 3e6)}\n\n… The rest is in the file you can download.` : outcome.result.report;
 });
 watchMap();
 watchChart();
@@ -637,16 +1291,19 @@ new ResizeObserver(() => {
   // Drawing changes the height of what is being watched, so it waits for the next frame: a browser complains otherwise.
   cancelAnimationFrame(redraw);
   redraw = requestAnimationFrame(() => {
-    const now = `${byId('map-part').clientWidth} ${byId('chart').clientWidth}`;
+    const now = `${byId('map').clientWidth} ${byId('chart').clientWidth}`;
     if (now === widths) return;
     widths = now;
     showMap();
     drawChart();
   });
-}).observe(byId('work').firstElementChild as Element);
+}).observe(byId('map-part'));
 wide.addEventListener('change', () => {
+  mapSize = { width: 0, height: 0 };
   showMap();
   drawChart();
 });
 
-void useExample(false);
+const before = kept();
+if (before) open(before.name, before.text, new Map(), before.example, false, true);
+else useExample(false);

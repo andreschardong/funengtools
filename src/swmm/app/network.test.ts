@@ -13,7 +13,7 @@ describe('the map of a model', () => {
     expect(network.box).toEqual({ minX: 50, minY: 50, maxX: 720, maxY: 460 });
     expect(network.nodes.find(({ id }) => id === 'Pond')).toEqual({ id: 'Pond', kind: 'storage', at: { x: 570, y: 150 } });
     // A link goes from its first node through its bends to its last.
-    expect(network.links.find(({ id }) => id === 'P10')).toEqual({ id: 'P10', kind: 'conduit', path: [{ x: 500, y: 200 }, { x: 540, y: 190 }, { x: 570, y: 150 }] });
+    expect(network.links.find(({ id }) => id === 'P10')).toEqual({ id: 'P10', kind: 'conduit', from: 'MH10', to: 'Pond', path: [{ x: 500, y: 200 }, { x: 540, y: 190 }, { x: 570, y: 150 }] });
     expect(network.links.find(({ id }) => id === 'W1')?.kind).toBe('weir');
   });
 

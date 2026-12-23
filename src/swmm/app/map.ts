@@ -1,8 +1,10 @@
-// The plan of the model, with the water that came out of it. Thousands of pipes are a few paths, so a large model draws
-// as fast as a small one, and a click is found by distance and not by one listener a pipe.
+// The plan of the model: what is being built, and after a run the water that came out of it. Thousands of pipes are a few
+// paths, so a large model draws as fast as a small one, and a click is found by distance and not by one listener a pipe.
 import { key } from '../../compare/model';
 import { s } from '../../shared/dom';
-import type { Network, Point } from './network';
+import { familyOf, middleOf } from '../edit/objects';
+import type { Ref } from '../edit/objects';
+import type { Box, Network, Point } from './network';
 
 export interface Marks {
   /** The flood volume of every node that flooded, by its name in capitals. */
@@ -10,28 +12,52 @@ export interface Marks {
   /** The links that ran full, by their name in capitals. */
   full: ReadonlySet<string>;
 }
-export interface Picked { kind: 'node' | 'link' | 'subcatchment'; id: string }
-/** The middle of what is shown, in the units of the model, and how many times closer than the whole model. */
-export interface View { x: number; y: number; zoom: number }
+/** The middle of what is shown, in the units of the model, and the pixels to one of those units. */
+export interface View { x: number; y: number; scale: number }
+/** What is being drawn and is not in the model yet. */
+export type Draft = { kind: 'link'; from: Point; to: Point | null } | { kind: 'area'; corners: readonly Point[]; to: Point | null };
+export interface Scene {
+  network: Network;
+  /** Of the last run, or null when the model changed since. */
+  marks: Marks | null;
+  selected: Ref | null;
+  draft: Draft | null;
+  /** The cross that the arrow keys move. */
+  cross: Point | null;
+  /** What one unit of the map is: "m", "ft" or nothing when the file does not say. */
+  unit: string;
+  label: string;
+}
 export interface DrawnMap {
   svg: SVGSVGElement;
   /** What is under a place on the screen. */
-  pick: (clientX: number, clientY: number) => Picked | null;
+  pick: (clientX: number, clientY: number, only?: 'node') => Ref | null;
+  /** The corner of the selected outline under a place on the screen. */
+  corner: (clientX: number, clientY: number) => number | null;
+  /** A place on the screen in the units of the model, and back. */
+  at: (clientX: number, clientY: number) => Point;
+  screen: (place: Point) => { clientX: number; clientY: number };
   /** Units of the model to a pixel. */
   perPixel: number;
 }
 
-const PAD = 28;
+const PAD = 36;
 const NAMED = 6;
+/** More names than this on one map are a grey cloud. */
+const NAMES = 90;
+const ARROWS = 400;
 
-export const wholeOf = ({ box }: Network): View => (box ? { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2, zoom: 1 } : { x: 0, y: 0, zoom: 1 });
+/** The view that shows everything in a box. A model that is one point, or one line, still gets a scale. */
+export function fit(box: Box, width: number, height: number): View {
+  const scale = Math.min((width - 2 * PAD) / Math.max(box.maxX - box.minX, 1e-9), (height - 2 * PAD) / Math.max(box.maxY - box.minY, 1e-9));
+  return { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2, scale: Number.isFinite(scale) && scale < 1e9 ? scale : 1 };
+}
 
-/** The height that shows the whole model at this width, within what a screen can take. */
-export function heightFor({ box }: Network, width: number, most: number): number {
-  if (!box) return 0;
-  const [wide, tall] = [box.maxX - box.minX, box.maxY - box.minY];
-  const natural = wide > 0 ? ((width - 2 * PAD) * tall) / wide + 2 * PAD : most;
-  return Math.round(Math.min(Math.max(natural, Math.min(240, most)), most));
+/** 1, 2 or 5 times a power of ten: the round length nearest to one that is about a hundred pixels. */
+function roundLength(length: number): number {
+  const power = 10 ** Math.floor(Math.log10(length));
+  const first = length / power;
+  return (first < 1.5 ? 1 : first < 3.5 ? 2 : first < 7.5 ? 5 : 10) * power;
 }
 
 const distanceTo = (px: number, py: number, a: Point, b: Point): number => {
@@ -48,34 +74,75 @@ const inside = (px: number, py: number, outline: readonly Point[]): boolean => {
   return within;
 };
 
-export function drawMap(network: Network, marks: Marks, selected: Picked | null, view: View, width: number, height: number, label: string): DrawnMap {
-  const box = network.box ?? { minX: 0, minY: 0, maxX: 1, maxY: 1 };
-  const fit = Math.min((width - 2 * PAD) / Math.max(box.maxX - box.minX, 1e-9), (height - 2 * PAD) / Math.max(box.maxY - box.minY, 1e-9));
-  // A model that is one point, or one line, still gets a scale.
-  const scale = (Number.isFinite(fit) && fit < 1e9 ? fit : 1) * view.zoom;
+export function drawMap(scene: Scene, view: View, width: number, height: number): DrawnMap {
+  const { network, selected } = scene;
+  const marks: Marks = scene.marks ?? { flooded: new Map(), full: new Set() };
+  const { scale } = view;
   // North is up on a map and down on a screen.
   const on = ({ x, y }: Point): Point => ({ x: width / 2 + (x - view.x) * scale, y: height / 2 - (y - view.y) * scale });
   const fix = (value: number): string => value.toFixed(1);
   const lineOf = (points: readonly Point[]): string => points.map((point, i) => { const { x, y } = on(point); return `${i ? 'L' : 'M'}${fix(x)} ${fix(y)}`; }).join('');
   const ringOf = ({ x, y }: Point, r: number): string => `M${fix(x - r)} ${fix(y)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
+  const boxOf = ({ x, y }: Point, r: number): string => `M${fix(x - r)} ${fix(y - r)}h${2 * r}v${2 * r}h${-2 * r}z`;
+  const seen = ({ x, y }: Point): boolean => x >= 0 && x <= width && y >= 0 && y <= height;
 
-  const svg = s('svg', { viewBox: `0 0 ${width} ${height}`, width, height, role: 'img', 'aria-label': label });
+  const svg = s('svg', { viewBox: `0 0 ${width} ${height}`, width, height, role: 'img', 'aria-label': scene.label });
+
+  // A grid of round lengths, and what one of its squares measures.
+  const step = roundLength(96 / scale);
+  const [left, bottom] = [view.x - width / 2 / scale, view.y - height / 2 / scale];
+  let grid = '';
+  for (let x = Math.ceil(left / step) * step; (x - left) * scale <= width; x += step) grid += `M${fix((x - left) * scale)} 0V${height}`;
+  for (let y = Math.ceil(bottom / step) * step; (y - bottom) * scale <= height; y += step) grid += `M0 ${fix(height - (y - bottom) * scale)}H${width}`;
+  svg.append(s('path', { class: 'grid', d: grid }));
+
   svg.append(s('path', { class: 'areas', d: network.areas.map(({ outline }) => `${lineOf(outline)}z`).join('') }));
+  // Where each subcatchment sends its water.
+  const places = new Map<string, Point>(network.nodes.map(({ id, at }) => [key(id), at]));
+  const middles = new Map<string, Point>(network.areas.map(({ id, outline }) => [key(id), middleOf(outline)]));
+  let drains = '';
+  for (const { id, outlet } of network.areas) {
+    const to = places.get(key(outlet)) ?? middles.get(key(outlet));
+    if (to) drains += lineOf([middles.get(key(id)) as Point, to]);
+  }
+  svg.append(s('path', { class: 'drains', d: drains }));
 
   const lines = { plain: '', control: '', full: '' };
-  for (const { id, kind, path } of network.links) lines[marks.full.has(key(id)) ? 'full' : kind === 'conduit' ? 'plain' : 'control'] += lineOf(path);
-  svg.append(s('path', { class: 'links', d: lines.plain }), s('path', { class: 'links is-control', d: lines.control }), s('path', { class: 'links is-full', d: lines.full }));
+  let arrows = '';
+  const pointed = network.links.length <= ARROWS;
+  for (const { id, kind, path } of network.links) {
+    lines[marks.full.has(key(id)) ? 'full' : kind === 'conduit' ? 'plain' : 'control'] += lineOf(path);
+    if (!pointed) continue;
+    // An arrow in the middle of the longest stretch says which way the link goes.
+    let longest = 0;
+    let [a, b] = [on(path[0] as Point), on(path[1] as Point)];
+    for (let i = 1; i < path.length; i += 1) {
+      const [from, to] = [on(path[i - 1] as Point), on(path[i] as Point)];
+      const long = Math.hypot(to.x - from.x, to.y - from.y);
+      if (long > longest) [longest, a, b] = [long, from, to];
+    }
+    if (longest < 34) continue;
+    const [ux, uy] = [(b.x - a.x) / longest, (b.y - a.y) / longest];
+    const [mx, my] = [(a.x + b.x) / 2 + ux * 4, (a.y + b.y) / 2 + uy * 4];
+    arrows += `M${fix(mx - ux * 8 - uy * 4.5)} ${fix(my - uy * 8 + ux * 4.5)}L${fix(mx)} ${fix(my)}L${fix(mx - ux * 8 + uy * 4.5)} ${fix(my - uy * 8 - ux * 4.5)}`;
+  }
+  svg.append(s('path', { class: 'links', d: lines.plain }), s('path', { class: 'links is-control', d: lines.control }), s('path', { class: 'links is-full', d: lines.full }), s('path', { class: 'arrows', d: arrows }));
 
   const many = network.nodes.length > 1500;
-  const dot = many ? 1.6 : 3.5;
-  const shapes = { junction: '', outfall: '', storage: '' };
+  const dot = many ? 1.6 : 4;
+  const shapes = { junction: '', outfall: '', storage: '', gauge: '' };
   for (const { kind, at } of network.nodes) {
     const { x, y } = on(at);
     if (kind === 'outfall') shapes.outfall += `M${fix(x - 7)} ${fix(y - 6)}h14l-7 12z`;
-    else if (kind === 'storage') shapes.storage += `M${fix(x - 6)} ${fix(y - 6)}h12v12h-12z`;
+    else if (kind === 'storage') shapes.storage += boxOf({ x, y }, 6);
     else shapes.junction += ringOf({ x, y }, dot);
   }
-  svg.append(s('path', { class: many ? 'nodes is-many' : 'nodes', d: shapes.junction }), s('path', { class: 'nodes is-storage', d: shapes.storage }), s('path', { class: 'nodes is-outfall', d: shapes.outfall }));
+  for (const { at } of network.gauges) {
+    const { x, y } = on(at);
+    // A drop.
+    shapes.gauge += `M${fix(x)} ${fix(y - 10)}c5 6 7 9 7 12a7 7 0 0 1 -14 0c0 -3 2 -6 7 -12z`;
+  }
+  svg.append(s('path', { class: many ? 'nodes is-many' : 'nodes', d: shapes.junction }), s('path', { class: 'nodes is-storage', d: shapes.storage }), s('path', { class: 'nodes is-outfall', d: shapes.outfall }), s('path', { class: 'gauges', d: shapes.gauge }));
 
   // Puddles: the more water came out, the larger. The largest are drawn last, and named.
   const wet = network.nodes.filter(({ id }) => (marks.flooded.get(key(id)) ?? 0) > 0).sort((a, b) => (marks.flooded.get(key(a.id)) as number) - (marks.flooded.get(key(b.id)) as number));
@@ -87,56 +154,132 @@ export function drawMap(network: Network, marks: Marks, selected: Picked | null,
     svg.append(s('circle', { class: 'puddle', cx: fix(x), cy: fix(y), r: fix(puddle * (0.4 + 0.6 * Math.sqrt((marks.flooded.get(key(id)) as number) / most))) }));
   }
 
-  const chosen = selected && (selected.kind === 'node' ? network.nodes : selected.kind === 'link' ? network.links : network.areas).find(({ id }) => key(id) === key(selected.id));
-  if (selected && chosen) {
-    if ('at' in chosen) svg.append(s('path', { class: 'chosen', d: ringOf(on(chosen.at), 13) }));
-    else if ('path' in chosen) svg.append(s('path', { class: 'chosen is-line', d: lineOf(chosen.path) }));
-    else svg.append(s('path', { class: 'chosen is-area', d: `${lineOf(chosen.outline)}z` }));
+  const family = selected ? familyOf(selected.kind) : null;
+  const is = (id: string): boolean => selected !== null && key(id) === key(selected.id);
+  const node = family === 'node' ? network.nodes.find(({ id }) => is(id)) : undefined;
+  const link = family === 'link' ? network.links.find(({ id }) => is(id)) : undefined;
+  const area = family === 'subcatchment' ? network.areas.find(({ id }) => is(id)) : undefined;
+  const gauge = family === 'gage' ? network.gauges.find(({ id }) => is(id)) : undefined;
+  if (node) svg.append(s('path', { class: 'chosen', d: ringOf(on(node.at), 13) }));
+  if (gauge) svg.append(s('path', { class: 'chosen', d: ringOf({ x: on(gauge.at).x, y: on(gauge.at).y + 1 }, 14) }));
+  if (link) svg.append(s('path', { class: 'chosen is-line', d: lineOf(link.path) }));
+  if (area) svg.append(s('path', { class: 'chosen is-area', d: `${lineOf(area.outline)}z` }), s('path', { class: 'corners', d: area.outline.map((corner) => boxOf(on(corner), 5)).join('') }));
+
+  const { draft } = scene;
+  if (draft?.kind === 'link' && draft.to) svg.append(s('path', { class: 'draft', d: lineOf([draft.from, draft.to]) }));
+  if (draft?.kind === 'link') svg.append(s('path', { class: 'chosen', d: ringOf(on(draft.from), 13) }));
+  if (draft?.kind === 'area' && draft.corners.length) {
+    const path = [...draft.corners, ...(draft.to ? [draft.to] : [])];
+    svg.append(
+      s('path', { class: 'draft', d: `${lineOf(path)}${path.length > 2 ? 'z' : ''}` }),
+      s('path', { class: 'corners', d: draft.corners.map((corner) => boxOf(on(corner), 5)).join('') }),
+      s('path', { class: 'chosen', d: ringOf(on(draft.corners[0] as Point), 11) }),
+    );
   }
 
-  // Names: what is chosen, the worst floods and where the water leaves. A name that would sit on another is left out.
+  // Names: the selected part, the worst floods and where the water leaves. With room, every part. A name that would sit
+  // on another is left out.
   const taken: { x: number; y: number; wide: number }[] = [];
-  const name = (text: string, at: Point, lift: number): void => {
+  const name = (text: string, at: Point, lift: number, look = 'map-name'): void => {
     const { x, y } = on(at);
     const wide = text.length * 8.5 + 8;
     const place = { x: Math.min(Math.max(x, wide / 2 + 2), width - wide / 2 - 2), y: Math.max(y - lift, 14), wide };
-    if (place.y > height - 2 || x < 0 || x > width || taken.some((other) => Math.abs(other.y - place.y) < 17 && Math.abs(other.x - place.x) < (other.wide + wide) / 2)) return;
+    if (place.y > height - 2 || x < 0 || x > width || y < -lift || taken.some((other) => Math.abs(other.y - place.y) < 17 && Math.abs(other.x - place.x) < (other.wide + wide) / 2)) return;
     taken.push(place);
-    svg.append(s('text', { class: 'map-name', x: fix(place.x), y: fix(place.y), 'text-anchor': 'middle' }, text));
+    svg.append(s('text', { class: look, x: fix(place.x), y: fix(place.y), 'text-anchor': 'middle' }, text));
   };
-  if (selected && chosen) {
-    const at = 'at' in chosen ? chosen.at : 'path' in chosen ? chosen.path[Math.floor((chosen.path.length - 1) / 2)] as Point : chosen.outline[0] as Point;
-    name(chosen.id, at, 'at' in chosen ? 20 : 8);
+  const middle = (path: readonly Point[]): Point => {
+    const at = Math.floor((path.length - 1) / 2);
+    const [a, b] = [path[at] as Point, path[at + 1] ?? path[at] as Point];
+    return path.length % 2 ? a : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  if (node) name(node.id, node.at, 20);
+  if (gauge) name(gauge.id, gauge.at, 22);
+  if (link) name(link.id, middle(link.path), 9);
+  if (area) name(area.id, middleOf(area.outline), -5);
+  for (const { id, at } of wet.slice(-NAMED).reverse()) if (!(node && is(id))) name(id, at, puddle + 6);
+  const inView = network.nodes.filter(({ at }) => seen(on(at)));
+  const room = inView.length <= NAMES;
+  for (const kind of ['outfall', 'storage', 'junction', 'divider']) {
+    const small = kind === 'junction' || kind === 'divider';
+    if (small && !room) continue;
+    const own = inView.filter((one) => one.kind === kind);
+    for (const { id, at } of room ? own : own.slice(0, NAMED)) if (!(node && is(id))) name(id, at, small ? 11 : 14);
   }
-  for (const { id, at } of wet.slice(-NAMED).reverse()) if (!(selected?.kind === 'node' && key(selected.id) === key(id))) name(id, at, puddle + 6);
-  for (const kind of ['outfall', 'storage']) {
-    for (const { id, at } of network.nodes.filter((node) => node.kind === kind).slice(0, NAMED)) if (!(selected?.kind === 'node' && key(selected.id) === key(id))) name(id, at, 14);
+  if (room) {
+    for (const { id, at } of network.gauges) if (!(gauge && is(id))) name(id, at, 16, 'map-name is-light');
+    const shown = network.links.filter(({ path }) => seen(on(middle(path))));
+    if (shown.length <= NAMES) for (const { id, path } of shown) if (!(link && is(id))) name(id, middle(path), 7, 'map-name is-light');
+    const fields = network.areas.filter(({ outline }) => seen(on(middleOf(outline))));
+    if (fields.length <= NAMES) for (const { id, outline } of fields) if (!(area && is(id))) name(id, middleOf(outline), -5, 'map-name is-light');
   }
 
+  // How long a square of the grid is.
+  const bar = step * scale;
+  const written = step >= 1e-4 && step < 1e15 ? step.toLocaleString('en-CA', { maximumFractionDigits: 4 }) : String(step);
+  svg.append(
+    s('path', { class: 'scale', d: `M12.5 ${height - 18}v6h${fix(bar)}v-6` }),
+    s('text', { class: 'scale-name', x: fix(12 + bar / 2), y: height - 18, 'text-anchor': 'middle' }, `${written}${scene.unit && ` ${scene.unit}`}`),
+  );
+
+  if (scene.cross) {
+    const { x, y } = on(scene.cross);
+    svg.append(s('path', { class: 'cross', d: `M${fix(x - 14)} ${fix(y)}h10m8 0h10M${fix(x)} ${fix(y - 14)}v10m0 8v10` }));
+  }
+
+  const local = (clientX: number, clientY: number): [number, number] => {
+    const frame = svg.getBoundingClientRect();
+    return [((clientX - frame.left) / Math.max(frame.width, 1)) * width, ((clientY - frame.top) / Math.max(frame.height, 1)) * height];
+  };
   return {
     svg,
     perPixel: 1 / scale,
-    pick: (clientX, clientY) => {
+    at: (clientX, clientY) => {
+      const [px, py] = local(clientX, clientY);
+      return { x: view.x + (px - width / 2) / scale, y: view.y - (py - height / 2) / scale };
+    },
+    screen: (place) => {
       const frame = svg.getBoundingClientRect();
-      const [px, py] = [((clientX - frame.left) / Math.max(frame.width, 1)) * width, ((clientY - frame.top) / Math.max(frame.height, 1)) * height];
-      let best: Picked | null = null;
-      let near = 16;
-      for (const { id, at } of network.nodes) {
+      const { x, y } = on(place);
+      return { clientX: frame.left + (x / width) * frame.width, clientY: frame.top + (y / height) * frame.height };
+    },
+    corner: (clientX, clientY) => {
+      if (!area) return null;
+      const [px, py] = local(clientX, clientY);
+      let [best, near] = [-1, 14];
+      area.outline.forEach((corner, i) => {
+        const { x, y } = on(corner);
+        const far = Math.hypot(px - x, py - y);
+        if (far < near) [near, best] = [far, i];
+      });
+      return best < 0 ? null : best;
+    },
+    pick: (clientX, clientY, only) => {
+      const [px, py] = local(clientX, clientY);
+      let best: Ref | null = null;
+      let near = 18;
+      for (const { id, kind, at } of network.nodes) {
         const { x, y } = on(at);
         const far = Math.hypot(px - x, py - y);
-        if (far < near) [near, best] = [far, { kind: 'node', id }];
+        if (far < near) [near, best] = [far, { kind, id }];
+      }
+      if (best || only === 'node') return best;
+      for (const { id, at } of network.gauges) {
+        const { x, y } = on(at);
+        const far = Math.hypot(px - x, py - y);
+        if (far < near) [near, best] = [far, { kind: 'gage', id }];
       }
       if (best) return best;
       near = 10;
-      for (const { id, path } of network.links) {
+      for (const { id, kind, path } of network.links) {
         for (let i = 1; i < path.length; i += 1) {
           const far = distanceTo(px, py, on(path[i - 1] as Point), on(path[i] as Point));
-          if (far < near) [near, best] = [far, { kind: 'link', id }];
+          if (far < near) [near, best] = [far, { kind, id }];
         }
       }
       if (best) return best;
-      const area = network.areas.find(({ outline }) => inside(px, py, outline.map(on)));
-      return area ? { kind: 'subcatchment', id: area.id } : null;
+      const found = network.areas.find(({ outline }) => inside(px, py, outline.map(on)));
+      return found ? { kind: 'subcatchment', id: found.id } : null;
     },
   };
 }

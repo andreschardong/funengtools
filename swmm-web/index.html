@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Where does that SWMM model flood? Run SWMM in your browser</title>
-  <meta name="description" content="Run EPA SWMM 5.2.4 in your browser. Drop in an .inp file and see where it floods, which pipes run full and what reaches the outfall. Nothing is uploaded. Free, no login.">
+  <title>Where does that SWMM model flood? Build and run SWMM in your browser</title>
+  <meta name="description" content="EPA SWMM 5.2.4 in your browser. Draw a network or drop in an .inp file, change its numbers and see where it floods. Nothing is uploaded. Free, no login.">
   <link rel="canonical" href="https://swmm-web.funengtools.com/">
   <meta name="theme-color" content="#ffcf2e" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1c2b35" media="(prefers-color-scheme: dark)">
@@ -15,7 +15,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Fun Eng Tools">
   <meta property="og:title" content="Where does that SWMM model flood?">
-  <meta property="og:description" content="Drop in a SWMM file. The real engine runs it in your browser and shows where the water comes out.">
+  <meta property="og:description" content="Draw a network or drop in a SWMM file. The real engine runs it in your browser and shows where the water comes out.">
   <meta property="og:url" content="https://swmm-web.funengtools.com/">
   <meta name="twitter:card" content="summary">
   <script type="application/ld+json">
@@ -24,7 +24,7 @@
     "@type": "WebApplication",
     "name": "Where does that SWMM model flood?",
     "url": "https://swmm-web.funengtools.com/",
-    "description": "Runs EPA SWMM 5.2.4 in the browser and shows where a model floods, which pipes run full and what reaches the outfalls. The files stay on the visitor’s computer.",
+    "description": "Builds and runs EPA SWMM 5.2.4 models in the browser: draw the network, set its numbers and see where it floods, which pipes run full and what reaches the outfalls. The files stay on the visitor’s computer.",
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": "Any",
     "browserRequirements": "Requires JavaScript and WebAssembly",
@@ -46,13 +46,13 @@
       <div class="wide desk">
         <div class="title">
           <h1>Where does that SWMM model flood?</h1>
-          <p class="intro">Drop in an .inp file. The real EPA SWMM 5.2.4 runs it in this page and shows where the water comes out. Nothing to install.</p>
-          <p class="private">Nothing is uploaded. Your model never leaves your computer. <a class="own" href="#source">Use your own model</a></p>
+          <p class="intro">Draw a network on the map, or drop in an .inp file. The real EPA SWMM 5.2.4 runs it in this page and shows where the water comes out. Nothing to install.</p>
+          <p class="private">Nothing is uploaded. Your model never leaves your computer. <a class="own" href="#source">Open or start a model</a></p>
           <noscript><p class="noscript">SWMM runs in your browser here, so this page needs JavaScript turned on.</p></noscript>
         </div>
         <div class="source panel" id="source">
-          <label class="drop" id="drop"><span class="drop-title">Drop your model here, or click to choose</span><span class="drop-name">An .inp file, together with any rain or other data files it reads</span><input id="files" type="file" class="visually-hidden" multiple></label>
-          <p class="buttons"><button id="example" class="text-button" type="button">Use the example</button> <button id="clear" class="text-button" type="button">Start over</button></p>
+          <label class="drop" id="drop"><span class="drop-title">Drop a model here, or click to choose</span><span class="drop-name">An .inp file, together with any rain or other data files it reads</span><input id="files" type="file" class="visually-hidden" multiple></label>
+          <p class="buttons"><button id="new" class="text-button" type="button">Start an empty model</button> <button id="example" class="text-button" type="button">Use the example</button> <button id="save-model" class="text-button" type="button">Save the model (.inp)</button></p>
           <p id="loaded" class="hint"></p>
           <p id="needs" class="problem" role="status"></p>
           <p id="problem" class="problem" role="alert"></p>
@@ -62,31 +62,56 @@
           <h2 id="verdict" tabindex="-1">Starting SWMM</h2>
           <p id="more"></p>
           <ul id="warnings" class="warnings"></ul>
+          <div id="running" class="panel running" hidden>
+            <label class="control" for="progress"><span id="stage">SWMM is running</span></label>
+            <div class="running-row"><progress id="progress" max="1" value="0"></progress><button id="stop" class="button is-quiet" type="button">Stop</button></div>
+          </div>
+          <p class="run-row"><button id="run" class="button" type="button">Run SWMM</button> <label class="check"><input id="auto" type="checkbox" checked> Run again after every change</label></p>
         </section>
 
-        <div id="running" class="panel running" hidden>
-          <label class="control" for="progress"><span id="stage">SWMM is running</span></label>
-          <div class="running-row"><progress id="progress" max="1" value="0"></progress><button id="stop" class="button is-quiet" type="button">Stop</button></div>
+        <div id="build" class="build" hidden>
+          <section id="map-part" class="map-part panel" aria-labelledby="map-title">
+            <div class="part-head">
+              <h2 id="map-title">The model from above</h2>
+              <div class="map-tools" role="group" aria-label="Zoom the map"><button id="zoom-in" class="tool-button" type="button" aria-label="Closer">+</button><button id="zoom-out" class="tool-button" type="button" aria-label="Farther">−</button><button id="zoom-fit" class="tool-button is-word" type="button">All</button></div>
+            </div>
+            <div id="tools" class="tools" role="toolbar" aria-label="What a tap on the map does">
+              <button class="draw-tool" type="button" data-tool="select" aria-pressed="true">Select</button>
+              <button class="draw-tool" type="button" data-tool="junction" aria-pressed="false">Junction</button>
+              <button class="draw-tool" type="button" data-tool="outfall" aria-pressed="false">Outfall</button>
+              <button class="draw-tool" type="button" data-tool="storage" aria-pressed="false">Storage</button>
+              <button class="draw-tool" type="button" data-tool="conduit" aria-pressed="false">Pipe</button>
+              <button class="draw-tool" type="button" data-tool="subcatchment" aria-pressed="false">Subcatchment</button>
+              <button class="draw-tool" type="button" data-tool="gage" aria-pressed="false">Rain gauge</button>
+              <button id="more-tools" class="more-tool" type="button" aria-expanded="false" aria-controls="other-tools">More</button>
+              <span id="other-tools" class="other-tools" hidden>
+                <button class="draw-tool" type="button" data-tool="pump" aria-pressed="false">Pump</button>
+                <button class="draw-tool" type="button" data-tool="orifice" aria-pressed="false">Orifice</button>
+                <button class="draw-tool" type="button" data-tool="weir" aria-pressed="false">Weir</button>
+                <button class="draw-tool" type="button" data-tool="outlet" aria-pressed="false">Outlet</button>
+              </span>
+            </div>
+            <div class="edits">
+              <button id="done" class="edit is-main" type="button" hidden>Done</button>
+              <button id="undo" class="edit" type="button" disabled>Undo</button>
+              <button id="redo" class="edit" type="button" disabled>Redo</button>
+              <p id="map-note" class="hint" role="status"></p>
+            </div>
+            <div id="map" class="map" tabindex="0" role="application" aria-label="The map of the model. The arrow keys move a cross over it, and Enter does there what a tap would." aria-describedby="map-note"></div>
+            <ul class="legend">
+              <li class="is-puddle">Flooded, larger for more water</li>
+              <li class="is-full">Pipe that ran full</li>
+              <li class="is-storage">Storage</li>
+              <li class="is-outfall">Outfall</li>
+              <li class="is-gauge">Rain gauge</li>
+            </ul>
+          </section>
+          <section class="props-part panel" aria-label="The numbers of what is selected"><div id="props" class="props"></div></section>
         </div>
 
         <div id="work" class="work" hidden>
           <div class="bench">
             <div id="tiles" class="tiles panel" role="group" aria-label="The run in four numbers"></div>
-
-            <section id="map-part" class="map-part panel" aria-labelledby="map-title">
-              <div class="part-head">
-                <h2 id="map-title">The model from above</h2>
-                <div class="map-tools" role="group" aria-label="Zoom the map"><button id="zoom-in" class="tool-button" type="button" aria-label="Closer">+</button><button id="zoom-out" class="tool-button" type="button" aria-label="Farther">−</button><button id="zoom-fit" class="tool-button is-word" type="button">All</button></div>
-              </div>
-              <ul class="legend">
-                <li class="is-puddle">Flooded, larger for more water</li>
-                <li class="is-full">Pipe that ran full</li>
-                <li class="is-storage">Storage</li>
-                <li class="is-outfall">Outfall</li>
-              </ul>
-              <div id="map" class="map"></div>
-              <p id="map-note" class="hint"></p>
-            </section>
 
             <section id="chart-part" class="chart-part panel" aria-labelledby="chart-title">
               <div class="part-head">
@@ -111,8 +136,8 @@
 
         <section id="save" class="panel save" aria-labelledby="save-title" hidden>
           <div class="save-row">
-            <div><h2 id="save-title">Take it with you</h2><p class="hint">The same two files that SWMM writes on your computer.</p></div>
-            <p class="buttons"><button id="save-report" class="button" type="button">Download the report (.rpt)</button> <button id="save-results" class="button is-quiet" type="button">Download the results (.out)</button></p>
+            <div><h2 id="save-title">Take it with you</h2><p class="hint">The model as an .inp file that EPA’s program opens too, and the two files that SWMM writes.</p></div>
+            <p class="buttons"><button id="save-inp" class="button" type="button">Download the model (.inp)</button> <button id="save-report" class="button is-quiet" type="button">Download the report (.rpt)</button> <button id="save-results" class="button is-quiet" type="button">Download the results (.out)</button></p>
           </div>
           <details id="report-part"><summary>Read SWMM’s report here</summary><pre id="report" tabindex="0"></pre></details>
         </section>
@@ -125,11 +150,13 @@
         <p>This is not a look-alike. It is EPA’s own SWMM 5.2.4, the same C code as the Windows program, compiled to run inside a web page. Your browser does the work, so the model and its results stay on your computer.</p>
         <p>The page asks SWMM to save results for every node, link and subcatchment, whatever the [REPORT] section of the file says. Nothing else in your model is changed.</p>
         <p>The numbers in the tiles and under “Worst first” are those of SWMM’s report, which counts every routing step. The chart shows what SWMM saved at each report step, so a peak between two report times is in the report and not on the chart.</p>
+        <p>A model that you draw or change is kept in this browser, so a reload does not lose it. It is nowhere else: save the .inp file to keep it. What the page has no form for, such as control rules, pollutants or LID units, stays in the file as it was and runs as it was.</p>
       </section>
       <section aria-labelledby="limits-title">
         <h2 id="limits-title">What to watch for</h2>
         <ul class="limits">
           <li><strong>A model that runs is not a model that’s right.</strong> SWMM will calmly route water through a pipe that was never built.</li>
+          <li><strong>What you draw starts with ordinary numbers.</strong> Lengths and areas come from the map. Levels do not: every new node sits at 0 until you type its invert.</li>
           <li><strong>A continuity error over 10% means trouble.</strong> Shorten the routing step before you believe any number here.</li>
           <li><strong>Other files come along or the run stops.</strong> Rain, climate and inflow files must be dropped in together with the model. Files that the model saves, such as a hot start, are not kept.</li>
           <li><strong>Long runs fill memory.</strong> Every result of every report step stays in this tab. A year at one-minute steps is a lot; a longer report step makes it smaller.</li>

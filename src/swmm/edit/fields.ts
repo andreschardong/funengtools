@@ -1,0 +1,567 @@
+// What a person can change about each part of a model, with the words and units to show for it. The columns are those of
+// SWMM's input file; the words are for somebody who has not read its manual this week.
+import { flowUnits, hasElevationOffsets, isMetric, key, numberOf, rowsOf } from '../../compare/model';
+import type { Model, Row, Section } from '../../compare/model';
+import { addRows, changeRows, modelOf, replaceRows, setTitle, titleOf } from './doc';
+import type { Doc } from './doc';
+import { HOME, addStorm, cell, familyOf, find, methodOf, named, namesOf, optionText, place, rowOf, setCell, setOption, template, write } from './objects';
+import type { Kind, Ref } from './objects';
+import { curveOf, curvesOf, freeName, plain, seriesNames, seriesOf, setCurve, setSeries } from './tables';
+import type { Outcome } from './tables';
+
+export interface Field {
+  id: string;
+  label: string;
+  type: 'number' | 'text' | 'choice' | 'date' | 'table';
+  value: string;
+  unit?: string;
+  choices?: readonly (readonly [value: string, label: string])[];
+  hint?: string;
+  set: (doc: Doc, typed: string) => Outcome;
+}
+export interface Group { title: string; fields: Field[] }
+
+const FLOW: Record<string, string> = { CFS: 'cfs', GPM: 'gpm', MGD: 'MGD', CMS: 'm³/s', LPS: 'L/s', MLD: 'ML/d' };
+export interface Units { metric: boolean; length: string; area: string; plan: string; depth: string; rate: string; flow: string }
+export const unitsOf = (model: Model): Units => {
+  const metric = isMetric(model);
+  return { metric, length: metric ? 'm' : 'ft', area: metric ? 'ha' : 'ac', plan: metric ? 'm²' : 'ft²', depth: metric ? 'mm' : 'in', rate: metric ? 'mm/h' : 'in/h', flow: FLOW[flowUnits(model)] ?? flowUnits(model) };
+};
+
+export const NAMES: Record<Kind, string> = {
+  junction: 'Junction', outfall: 'Outfall', storage: 'Storage', divider: 'Divider', conduit: 'Pipe', pump: 'Pump', orifice: 'Orifice', weir: 'Weir', outlet: 'Outlet',
+  subcatchment: 'Subcatchment', gage: 'Rain gauge',
+};
+
+type Check = (value: number) => string | null;
+const notBelow = (least: number): Check => (value) => (value < least ? `It cannot be less than ${least}.` : null);
+const over = (least: number): Check => (value) => (value <= least ? `It has to be more than ${least}.` : null);
+const within = (least: number, most: number): Check => (value) => (value < least || value > most ? `It has to be from ${least} to ${most}.` : null);
+
+/** The number that was typed, as the file takes it, or what is wrong with it. */
+function typedNumber(typed: string, check?: Check): { word: string } | { problem: string } {
+  const word = plain(typed.trim());
+  const value = numberOf(word);
+  if (value === null) return { problem: word === '' ? 'It needs a number.' : `${word} is not a number.` };
+  const wrong = check?.(value);
+  return wrong ? { problem: wrong } : { word };
+}
+
+const YES_NO = [['NO', 'No'], ['YES', 'Yes']] as const;
+const words = (choices: readonly string[]): [string, string][] => choices.map((word) => [word, `${word.charAt(0)}${word.slice(1).toLowerCase().replaceAll('_', ' ')}`]);
+/** The choices with the one the file has among them, whatever its capitals, even when SWMM would not know it. */
+function chosen(value: string, choices: readonly (readonly [string, string])[], keyword: boolean): { value: string; choices: readonly (readonly [string, string])[] } {
+  const found = choices.find(([choice]) => key(choice) === key(value));
+  if (found) return { value: found[0], choices };
+  const shown = keyword ? key(value) : value;
+  return { value: shown, choices: [[shown, shown === '' ? 'None yet' : `${shown} (not in the model)`], ...choices] };
+}
+
+const SHAPES: Record<string, readonly string[]> = {
+  CIRCULAR: ['Diameter'], FORCE_MAIN: ['Diameter', 'Roughness of the main'], FILLED_CIRCULAR: ['Diameter', 'Depth of sediment'], RECT_CLOSED: ['Height', 'Width'],
+  RECT_OPEN: ['Height', 'Width'], TRAPEZOIDAL: ['Height', 'Bottom width', 'Left slope, run to rise', 'Right slope, run to rise'], TRIANGULAR: ['Height', 'Top width'],
+  HORIZ_ELLIPSE: ['Height', 'Width'], VERT_ELLIPSE: ['Height', 'Width'], ARCH: ['Height', 'Width'], PARABOLIC: ['Height', 'Top width'], POWER: ['Height', 'Top width', 'Exponent'],
+  RECT_TRIANGULAR: ['Height', 'Top width', 'Height of the triangle'], RECT_ROUND: ['Height', 'Top width', 'Radius of the bottom'],
+  MODBASKETHANDLE: ['Height', 'Bottom width', 'Radius of the top'], EGG: ['Height'], HORSESHOE: ['Height'], GOTHIC: ['Height'], CATENARY: ['Height'], SEMIELLIPTICAL: ['Height'],
+  BASKETHANDLE: ['Height'], SEMICIRCULAR: ['Height'], DUMMY: [],
+};
+/** Shapes whose first word is the name of something else in the file. */
+const NAMED_SHAPES: Record<string, readonly string[]> = { IRREGULAR: ['Transect'], CUSTOM: ['Height', 'Shape curve'], STREET: ['Street section'] };
+const SHAPE_LABELS: Record<string, string> = { CIRCULAR: 'Round', RECT_CLOSED: 'Box', RECT_OPEN: 'Open rectangle', TRAPEZOIDAL: 'Trapezoid, open', TRIANGULAR: 'Triangle, open', DUMMY: 'None (dummy)' };
+const SHAPE_CHOICES: [string, string][] = [...Object.keys(SHAPES), ...Object.keys(NAMED_SHAPES)].map((shape) => [shape, SHAPE_LABELS[shape] ?? words([shape])[0]?.[1] ?? shape]);
+
+const STORAGE_SHAPES: Record<string, readonly (string | null)[]> = {
+  FUNCTIONAL: ['Coefficient A', 'Exponent B', 'Constant C'], CYLINDRICAL: ['Length', 'Width', null], CONICAL: ['Length of the base', 'Width of the base', 'Side slope, run to rise'],
+  PARABOLOID: ['Length at the top', 'Width at the top', 'Height'], PYRAMIDAL: ['Length of the base', 'Width of the base', 'Side slope, run to rise'],
+};
+const STORAGE_STARTS: Record<string, readonly string[]> = { CYLINDRICAL: ['20', '20', '0'], CONICAL: ['20', '20', '1'], PARABOLOID: ['20', '20', '2'], PYRAMIDAL: ['20', '20', '1'] };
+
+interface Outfall { elevation: string; type: string; data: string; gated: string; rest: readonly string[] }
+function readOutfall(row: Row | undefined): Outfall {
+  const type = key(row?.[2] ?? 'FREE');
+  const bare = type === 'FREE' || type === 'NORMAL';
+  const tail = row?.slice(bare ? 3 : 4) ?? [];
+  return { elevation: row?.[1] ?? '0', type, data: bare ? '' : row?.[3] ?? '', gated: tail[0] ?? 'NO', rest: tail.slice(1) };
+}
+const writeOutfall = (id: string, { elevation, type, data, gated, rest }: Outfall): string[] => [id, elevation, type, ...(type === 'FREE' || type === 'NORMAL' ? [] : [data]), gated, ...rest];
+
+interface Storage { head: readonly string[]; shape: string; sizes: readonly string[]; tail: readonly string[] }
+function readStorage(model: Model, row: Row | undefined): Storage {
+  const defaults = template(model, 'STORAGE');
+  const shape = key(row?.[4] ?? 'FUNCTIONAL');
+  const head = [1, 2, 3].map((i) => row?.[i] ?? defaults[i - 1] as string);
+  if (shape === 'TABULAR') return { head, shape, sizes: [row?.[5] ?? ''], tail: row?.slice(6) ?? [] };
+  return { head, shape, sizes: [5, 6, 7].map((i) => row?.[i] ?? '0'), tail: row?.slice(8) ?? [] };
+}
+const writeStorage = (id: string, { head, shape, sizes, tail }: Storage): string[] => [id, ...head, shape, ...sizes, ...tail];
+
+/** One row of a part, read and written whole, for the rows whose columns move with a keyword. */
+function whole<T>(doc: Doc, section: Section, id: string, read: (row: Row | undefined) => T, written: (id: string, value: T) => string[], change: (value: T) => T): Doc {
+  return replaceRows(doc, section, named(id), [written(id, change(read(rowOf(modelOf(doc), section, id))))]);
+}
+
+/** Everything that can be changed about one part, in the order a person would fill it in. */
+export function fieldsOf(doc: Doc, ref: Ref): Group[] {
+  const model = modelOf(doc);
+  const unit = unitsOf(model);
+  const { id } = ref;
+  const home = HOME[ref.kind];
+
+  const number = (label: string, section: Section, index: number, extra: { unit?: string; hint?: string; check?: Check } = {}): Field => ({
+    id: `${section}-${index}`, label, type: 'number', value: cell(model, section, id, index), ...(extra.unit === undefined ? {} : { unit: extra.unit }), ...(extra.hint === undefined ? {} : { hint: extra.hint }),
+    set: (now, typed) => {
+      const read = typedNumber(typed, extra.check);
+      return 'problem' in read ? read : setCell(now, section, id, index, read.word);
+    },
+  });
+  const choice = (label: string, section: Section, index: number, choices: readonly (readonly [string, string])[], extra: { hint?: string; keyword?: boolean; then?: (now: Doc, value: string) => Doc } = {}): Field => ({
+    id: `${section}-${index}`, label, type: 'choice', ...chosen(cell(model, section, id, index), choices, extra.keyword ?? true), ...(extra.hint === undefined ? {} : { hint: extra.hint }),
+    set: (now, value) => (extra.then ?? ((next) => next))(setCell(now, section, id, index, value), value),
+  });
+  const nodes = namesOf(model, 'node');
+  /** One of the model's own parts. A menu of thousands helps nobody, so a large model gets a blank to type the name in. */
+  const one = (label: string, section: Section, index: number, names: readonly string[], what: string, hint?: string): Field => {
+    if (names.length <= 300) return choice(label, section, index, names.map((name) => [name, name]), { keyword: false, ...(hint === undefined ? {} : { hint }) });
+    return {
+      id: `${section}-${index}`, label, type: 'text', value: cell(model, section, id, index), ...(hint === undefined ? {} : { hint }),
+      set: (now, typed) => {
+        const found = names.find((name) => key(name) === key(typed.trim()));
+        return found === undefined ? { problem: `There is no ${what} named ${typed.trim() || 'that'}.` } : setCell(now, section, id, index, found);
+      },
+    };
+  };
+  const ends = (): Field[] => [one('From', home, 1, nodes, 'node'), one('To', home, 2, nodes, 'node')];
+
+  const placed = rowsOf(model, ref.kind === 'gage' ? 'SYMBOLS' : 'COORDINATES').findLast(named(id));
+  const where = (axis: 0 | 1): Field => ({
+    id: `place-${axis}`, label: axis ? 'Y' : 'X', type: 'number', value: placed?.[axis + 1] ?? '',
+    set: (now, typed) => {
+      const read = typedNumber(typed);
+      if ('problem' in read) return read;
+      const other = numberOf(placed?.[2 - axis]) ?? 0;
+      return place(now, ref, axis ? { x: other, y: Number(read.word) } : { x: Number(read.word), y: other }, 8);
+    },
+  });
+  const onMap: Group = { title: 'Place on the map', fields: [where(0), where(1)] };
+
+  const shape = (choices: readonly (readonly [string, string])[], labels: (shape: string) => readonly string[]): Field[] => {
+    const now = key(cell(model, 'XSECTIONS', id, 1));
+    const sizes = labels(now);
+    return [
+      choice('Shape', 'XSECTIONS', 1, choices, {
+        then: (next, value) => {
+          // A box of no width stops SWMM, so a size that the new shape needs starts as the height, and a slope as 1.
+          const height = cell(modelOf(next), 'XSECTIONS', id, 2);
+          return labels(value).reduce((made, label, i) => (i > 0 && (numberOf(cell(modelOf(made), 'XSECTIONS', id, i + 2)) ?? 0) <= 0 && !(value in NAMED_SHAPES)
+            ? setCell(made, 'XSECTIONS', id, i + 2, /slope/i.test(label) ? '1' : /Exponent/.test(label) ? '2' : height)
+            : made), next);
+        },
+      }),
+      ...sizes.map((label, i): Field => {
+        const isName = now in NAMED_SHAPES && !/Height/.test(label);
+        const ratio = /slope|Exponent/i.test(label);
+        if (!isName) return number(label, 'XSECTIONS', i + 2, { ...(ratio || /Roughness/.test(label) ? {} : { unit: unit.length }), check: i === 0 ? over(0) : notBelow(0) });
+        return { id: `XSECTIONS-${i + 2}`, label, type: 'text', value: cell(model, 'XSECTIONS', id, i + 2), set: (next, typed) => (typed.trim() === '' ? { problem: 'It needs a name.' } : setCell(next, 'XSECTIONS', id, i + 2, typed.trim())) };
+      }),
+    ];
+  };
+
+  const curveNames = (type: (name: string) => boolean): string[] => curvesOf(model).filter((curve) => type(curve.type)).map((curve) => curve.name);
+
+  switch (ref.kind) {
+    case 'junction': {
+      const dwf = rowsOf(model, 'DWF').find((row) => named(id)(row) && key(row[1] ?? '') === 'FLOW');
+      const steady: Field = {
+        id: 'dwf', label: 'Steady inflow', type: 'number', value: dwf?.[2] ?? '', unit: unit.flow, hint: 'A flow that comes in all through the run, such as sewage. Leave it empty for none.',
+        set: (now, typed) => {
+          const isFlow = (row: Row): boolean => named(id)(row) && key(row[1] ?? '') === 'FLOW';
+          if (typed.trim() === '') return changeRows(now, 'DWF', (row) => (isFlow(row) ? null : undefined));
+          const read = typedNumber(typed);
+          if ('problem' in read) return read;
+          return replaceRows(now, 'DWF', isFlow, [[id, 'FLOW', read.word, ...(dwf?.slice(3) ?? [])]]);
+        },
+      };
+      return [{
+        title: 'Heights', fields: [
+          number('Invert elevation', home, 1, { unit: unit.length }),
+          number('Depth to the rim', home, 2, { unit: unit.length, check: notBelow(0), hint: 'Water above the rim floods. At 0, SWMM takes the top of the highest pipe.' }),
+          number('Depth at the start', home, 3, { unit: unit.length, check: notBelow(0) }),
+          number('Head it can take above the rim', home, 4, { unit: unit.length, check: notBelow(0), hint: 'For a bolted or sealed cover.' }),
+          number('Area that floods', home, 5, { unit: unit.plan, check: notBelow(0), hint: 'Used only when the model lets water pond.' }),
+        ],
+      }, { title: 'Water that comes in', fields: [steady] }, onMap];
+    }
+    case 'outfall': {
+      const outfall = readOutfall(rowOf(model, home, id));
+      const set = (change: (now: Outfall) => Outfall) => (now: Doc): Doc => whole(now, home, id, readOutfall, writeOutfall, change);
+      const types = [['FREE', 'Free fall'], ['NORMAL', 'Normal depth in the pipe'], ['FIXED', 'A water level that stays'], ['TIDAL', 'A tide curve'], ['TIMESERIES', 'A water level through time']] as const;
+      const tides = curveNames((type) => type === 'TIDAL');
+      const fields: Field[] = [
+        number('Invert elevation', home, 1, { unit: unit.length }),
+        {
+          id: 'outfall-type', label: 'Water at the outfall', type: 'choice', ...chosen(outfall.type, types, true),
+          set: (now, value) => set((old) => ({ ...old, type: value, data: value === 'FIXED' ? old.elevation : value === 'TIDAL' ? tides[0] ?? '' : value === 'TIMESERIES' ? seriesNames(model)[0] ?? '' : '' }))(now),
+        },
+      ];
+      if (outfall.type === 'FIXED') {
+        fields.push({ id: 'outfall-stage', label: 'Water level', type: 'number', value: outfall.data, unit: unit.length, set: (now, typed) => {
+          const read = typedNumber(typed);
+          return 'problem' in read ? read : set((old) => ({ ...old, data: read.word }))(now);
+        } });
+      } else if (outfall.type === 'TIDAL' || outfall.type === 'TIMESERIES') {
+        const names = outfall.type === 'TIDAL' ? tides : seriesNames(model);
+        fields.push({ id: 'outfall-data', label: outfall.type === 'TIDAL' ? 'Tide curve' : 'Time series', type: 'choice', ...chosen(outfall.data, names.map((name) => [name, name]), false), set: (now, value) => set((old) => ({ ...old, data: value }))(now) });
+      }
+      fields.push({ id: 'outfall-gate', label: 'Flap gate', type: 'choice', ...chosen(outfall.gated, YES_NO, true), hint: 'A gate that keeps the river out of the sewer.', set: (now, value) => set((old) => ({ ...old, gated: value }))(now) });
+      return [{ title: 'Where the water leaves', fields }, onMap];
+    }
+    case 'storage': {
+      const storage = readStorage(model, rowOf(model, home, id));
+      const read = (row: Row | undefined): Storage => readStorage(model, row);
+      const set = (change: (now: Storage) => Storage) => (now: Doc): Doc => whole(now, home, id, read, writeStorage, change);
+      const areas = curveNames((type) => type === 'STORAGE');
+      const shapes = [['FUNCTIONAL', 'A formula'], ['TABULAR', 'A table of depth and area'], ['CYLINDRICAL', 'Cylinder'], ['CONICAL', 'Cone, cut off'], ['PARABOLOID', 'Bowl'], ['PYRAMIDAL', 'Pyramid, cut off']] as const;
+      const fields: Field[] = [
+        number('Invert elevation', home, 1, { unit: unit.length }),
+        number('Depth when full', home, 2, { unit: unit.length, check: notBelow(0) }),
+        number('Depth at the start', home, 3, { unit: unit.length, check: notBelow(0) }),
+        {
+          id: 'storage-shape', label: 'Its area', type: 'choice', ...chosen(storage.shape, shapes, true),
+          set: (now, value) => {
+            if (value !== 'TABULAR') return set((old) => ({ ...old, shape: value, sizes: STORAGE_STARTS[value] ?? [unit.metric ? '1000' : '10000', '0', '0'] }))(now);
+            // A table needs a curve. The first one of the model will do, and a model without any gets one to fill in.
+            let curve = areas[0];
+            let next = now;
+            if (curve === undefined) {
+              curve = freeName(now, 'CURVES', `${id}_area`);
+              next = addRows(now, 'CURVES', [[curve, 'STORAGE', '0', unit.metric ? '1000' : '10000'], [curve, storage.head[1] ?? '2', unit.metric ? '1000' : '10000']]);
+            }
+            return set((old) => ({ ...old, shape: value, sizes: [curve as string] }))(next);
+          },
+        },
+      ];
+      if (storage.shape === 'TABULAR') {
+        const curve = storage.sizes[0] ?? '';
+        fields.push({ id: 'storage-curve', label: 'Table', type: 'choice', ...chosen(curve, areas.map((name) => [name, name]), false), set: (now, value) => set((old) => ({ ...old, sizes: [value] }))(now) });
+        if (areas.some((name) => key(name) === key(curve))) {
+          fields.push({
+            id: 'storage-table', label: `Depth and area of ${curve}`, type: 'table', value: curveOf(model, curve).text, hint: `One line for each depth: the depth in ${unit.length}, then the area of the water in ${unit.plan}.`,
+            set: (now, typed) => setCurve(now, curve, 'STORAGE', typed, ['depth', 'area']),
+          });
+        }
+      } else {
+        const labels = STORAGE_SHAPES[storage.shape] ?? STORAGE_SHAPES['FUNCTIONAL'] as readonly (string | null)[];
+        labels.forEach((label, i) => {
+          if (label === null) return;
+          const formula = storage.shape === 'FUNCTIONAL';
+          fields.push({
+            id: `storage-size-${i}`, label, type: 'number', value: storage.sizes[i] ?? '0', ...(formula || /slope/.test(label) ? {} : { unit: unit.length }),
+            ...(formula && i === 0 ? { hint: `Area in ${unit.plan} = A × depth^B + C. With B at 0, the area is A + C at every depth.` } : {}),
+            set: (now, typed) => {
+              const size = typedNumber(typed, formula || /slope/.test(label) ? notBelow(0) : over(0));
+              return 'problem' in size ? size : set((old) => ({ ...old, sizes: old.sizes.map((word, at) => (at === i ? size.word : word)) }))(now);
+            },
+          });
+        });
+      }
+      fields.push({
+        id: 'storage-evap', label: 'Share of evaporation it loses', type: 'number', value: storage.tail[1] ?? '0',
+        set: (now, typed) => {
+          const share = typedNumber(typed, within(0, 1));
+          return 'problem' in share ? share : set((old) => ({ ...old, tail: [old.tail[0] ?? '0', share.word, ...old.tail.slice(2)] }))(now);
+        },
+      });
+      return [{ title: 'The basin', fields }, onMap];
+    }
+    case 'divider':
+      return [{ title: 'Heights', fields: [number('Invert elevation', home, 1, { unit: unit.length })] }, onMap];
+    case 'conduit':
+      return [
+        { title: 'Between', fields: ends() },
+        {
+          title: 'The pipe', fields: [
+            number('Length', home, 3, { unit: unit.length, check: over(0) }),
+            number('Roughness (Manning’s n)', home, 4, { check: over(0) }),
+            ...shape(SHAPE_CHOICES, (now) => SHAPES[now] ?? NAMED_SHAPES[now] ?? ['Height']),
+            number('Barrels side by side', 'XSECTIONS', 6, { check: over(0) }),
+          ],
+        },
+        {
+          title: 'Heights', fields: [
+            number(hasElevationOffsets(model) ? 'Invert at the start' : 'Above the node at the start', home, 5, { unit: unit.length }),
+            number(hasElevationOffsets(model) ? 'Invert at the end' : 'Above the node at the end', home, 6, { unit: unit.length }),
+          ],
+        },
+        {
+          title: 'Flow and losses', fields: [
+            number('Flow at the start', home, 7, { unit: unit.flow }),
+            number('Most flow it lets through', home, 8, { unit: unit.flow, check: notBelow(0), hint: '0 for no limit.' }),
+            number('Entry loss', 'LOSSES', 1, { check: notBelow(0) }),
+            number('Exit loss', 'LOSSES', 2, { check: notBelow(0) }),
+            number('Loss along it', 'LOSSES', 3, { check: notBelow(0) }),
+            choice('Flap gate', 'LOSSES', 4, YES_NO),
+          ],
+        },
+      ];
+    case 'pump': {
+      const curves = curveNames((type) => type.startsWith('PUMP'));
+      return [
+        { title: 'Between', fields: ends() },
+        {
+          title: 'The pump', fields: [
+            choice('Pump curve', home, 3, [['*', 'None: it pumps whatever comes in'], ...curves.map((name) => [name, name] as const)], { keyword: false }),
+            choice('At the start it is', home, 4, [['ON', 'On'], ['OFF', 'Off']]),
+            number('Depth that starts it', home, 5, { unit: unit.length, check: notBelow(0) }),
+            number('Depth that stops it', home, 6, { unit: unit.length, check: notBelow(0) }),
+          ],
+        },
+      ];
+    }
+    case 'orifice':
+      return [
+        { title: 'Between', fields: ends() },
+        {
+          title: 'The opening', fields: [
+            choice('It is in the', home, 3, [['SIDE', 'Side'], ['BOTTOM', 'Bottom']]),
+            ...shape([['CIRCULAR', 'Round'], ['RECT_CLOSED', 'Rectangle']], (now) => (now === 'RECT_CLOSED' ? ['Height', 'Width'] : ['Diameter'])),
+            number('Height above the node', home, 4, { unit: unit.length }),
+            number('Discharge coefficient', home, 5, { check: over(0) }),
+            choice('Flap gate', home, 6, YES_NO),
+            number('Hours to open or close', home, 7, { check: notBelow(0), hint: '0 for at once.' }),
+          ],
+        },
+      ];
+    case 'weir': {
+      const shapeFor: Record<string, string> = { TRANSVERSE: 'RECT_OPEN', SIDEFLOW: 'RECT_OPEN', ROADWAY: 'RECT_OPEN', 'V-NOTCH': 'TRIANGULAR', TRAPEZOIDAL: 'TRAPEZOIDAL' };
+      const now = key(cell(model, home, id, 3));
+      return [
+        { title: 'Between', fields: ends() },
+        {
+          title: 'The weir', fields: [
+            choice('Kind', home, 3, [['TRANSVERSE', 'Across the flow'], ['SIDEFLOW', 'Along the flow'], ['V-NOTCH', 'V-notch'], ['TRAPEZOIDAL', 'Trapezoid'], ['ROADWAY', 'Over a road']], {
+              // SWMM stops at a weir whose opening is not the shape of its kind.
+              then: (next, value) => {
+                const made = setCell(next, 'XSECTIONS', id, 1, shapeFor[value] ?? 'RECT_OPEN');
+                return value === 'TRAPEZOIDAL' && (numberOf(cell(modelOf(made), 'XSECTIONS', id, 4)) ?? 0) <= 0 ? setCell(setCell(made, 'XSECTIONS', id, 4, '1'), 'XSECTIONS', id, 5, '1') : made;
+              },
+            }),
+            number('Height of the opening', 'XSECTIONS', 2, { unit: unit.length, check: over(0) }),
+            number(now === 'V-NOTCH' ? 'Width at the top' : 'Length of the crest', 'XSECTIONS', 3, { unit: unit.length, check: over(0) }),
+            ...(now === 'TRAPEZOIDAL' ? [number('Left slope, run to rise', 'XSECTIONS', 4, { check: notBelow(0) }), number('Right slope, run to rise', 'XSECTIONS', 5, { check: notBelow(0) })] : []),
+            number('Crest above the node', home, 4, { unit: unit.length }),
+            number('Discharge coefficient', home, 5, { check: over(0), hint: unit.metric ? 'About 1.84 for a sharp crest, in metric units.' : 'About 3.33 for a sharp crest, in US units.' }),
+            choice('Flap gate', home, 6, YES_NO),
+            number('End contractions', home, 7, { check: notBelow(0) }),
+          ],
+        },
+      ];
+    }
+    case 'outlet': {
+      const row = rowOf(model, home, id);
+      const type = key(row?.[4] ?? 'FUNCTIONAL/DEPTH');
+      const table = type.startsWith('TABULAR');
+      const ratings = curveNames((curve) => curve === 'RATING');
+      const gate = table ? 6 : 7;
+      return [
+        { title: 'Between', fields: ends() },
+        {
+          title: 'The outlet', fields: [
+            number('Height above the node', home, 3, { unit: unit.length }),
+            {
+              id: 'outlet-type', label: 'Flow comes from', type: 'choice',
+              ...chosen(type, [['FUNCTIONAL/DEPTH', 'A formula of the depth'], ['FUNCTIONAL/HEAD', 'A formula of the head'], ['TABULAR/DEPTH', 'A table by depth'], ['TABULAR/HEAD', 'A table by head']], true),
+              set: (next, value) => replaceRows(next, home, named(id), [[id, row?.[1] ?? '', row?.[2] ?? '', row?.[3] ?? '0', value, ...(value.startsWith('TABULAR') ? [table ? row?.[5] ?? '' : ratings[0] ?? ''] : table ? ['10', '0.5'] : [row?.[5] ?? '10', row?.[6] ?? '0.5']), row?.[gate] ?? 'NO']]),
+            },
+            ...(table
+              ? [one('Rating curve', home, 5, ratings, 'rating curve')]
+              : [number('Coefficient', home, 5, { check: notBelow(0), hint: `Flow in ${unit.flow} = coefficient × depth^exponent.` }), number('Exponent', home, 6, { check: notBelow(0) })]),
+            choice('Flap gate', home, gate, YES_NO),
+          ],
+        },
+      ];
+    }
+    case 'subcatchment': {
+      const gages = namesOf(model, 'gage');
+      const outlets = [...nodes, ...namesOf(model, 'subcatchment').filter((name) => key(name) !== key(id))];
+      const method = methodOf(model, rowOf(model, 'INFILTRATION', id)?.[6]);
+      const soak = (label: string, index: number, extra: { unit?: string; check?: Check; hint?: string } = {}): Field => number(label, 'INFILTRATION', index, extra);
+      const infiltration: Field[] = method === 'CURVE_NUMBER'
+        ? [soak('Curve number', 1, { check: within(1, 100) }), soak('Days for the soil to dry', 3, { check: notBelow(0) })]
+        : method === 'GREEN_AMPT' || method === 'MODIFIED_GREEN_AMPT'
+          ? [soak('Suction head', 1, { unit: unit.depth, check: notBelow(0) }), soak('Conductivity', 2, { unit: unit.rate, check: notBelow(0) }), soak('Dry share of the pores at the start', 3, { check: within(0, 1) })]
+          : [
+            soak('Fastest, on dry soil', 1, { unit: unit.rate, check: notBelow(0) }), soak('Slowest, on wet soil', 2, { unit: unit.rate, check: notBelow(0) }), soak('Decay', 3, { unit: 'per hour', check: notBelow(0) }),
+            soak('Days for the soil to dry', 4, { check: notBelow(0) }), soak('Most that soaks in', 5, { unit: unit.depth, check: notBelow(0), hint: '0 for no limit.' }),
+          ];
+      return [
+        {
+          title: 'Rain and where it goes', fields: [
+            one('Rain gauge', home, 1, gages, 'rain gauge'),
+            one('Drains to', home, 2, outlets, 'node or subcatchment'),
+          ],
+        },
+        {
+          title: 'The ground', fields: [
+            number('Area', home, 3, { unit: unit.area, check: over(0) }),
+            number('Impervious', home, 4, { unit: '%', check: within(0, 100) }),
+            number('Width of the flow over it', home, 5, { unit: unit.length, check: over(0), hint: 'The area divided by how far water runs over the ground before it reaches a gutter or a ditch.' }),
+            number('Slope', home, 6, { unit: '%', check: notBelow(0) }),
+          ],
+        },
+        {
+          title: 'Surfaces', fields: [
+            number('Roughness of the impervious part (n)', 'SUBAREAS', 1, { check: over(0) }),
+            number('Roughness of the pervious part (n)', 'SUBAREAS', 2, { check: over(0) }),
+            number('Puddles on the impervious part', 'SUBAREAS', 3, { unit: unit.depth, check: notBelow(0) }),
+            number('Puddles on the pervious part', 'SUBAREAS', 4, { unit: unit.depth, check: notBelow(0) }),
+            number('Impervious part without puddles', 'SUBAREAS', 5, { unit: '%', check: within(0, 100) }),
+            choice('Runoff goes', 'SUBAREAS', 6, [['OUTLET', 'Straight to the outlet'], ['PERVIOUS', 'From the impervious part over the pervious'], ['IMPERVIOUS', 'From the pervious part over the impervious']]),
+          ],
+        },
+        { title: `Soaking in (${words([method])[0]?.[1]})`, fields: infiltration },
+      ];
+    }
+    case 'gage': {
+      const row = rowOf(model, home, id);
+      const format = key(row?.[1] ?? 'INTENSITY');
+      const fromFile = key(row?.[4] ?? '') === 'FILE';
+      const series = row?.[5] ?? '';
+      const names = seriesNames(model);
+      const fields: Field[] = [
+        choice('The readings are', home, 1, [['INTENSITY', `Intensity, in ${unit.rate}`], ['VOLUME', `Rain in each interval, in ${unit.depth}`], ['CUMULATIVE', `Rain so far, in ${unit.depth}`]]),
+        {
+          id: 'gage-interval', label: 'Time between readings', type: 'text', value: row?.[2] ?? '0:10', hint: 'Hours and minutes, such as 0:10.',
+          set: (now, typed) => (/^\d+:[0-5]\d$/.test(typed.trim()) || (numberOf(typed.trim()) ?? 0) > 0 ? setCell(now, home, id, 2, typed.trim()) : { problem: 'Write hours and minutes, such as 0:10 or 1:00.' }),
+        },
+      ];
+      if (fromFile) fields.push({ id: 'gage-file', label: 'It reads the file', type: 'text', value: series, hint: 'Drop the file in together with the model.', set: (now, typed) => (typed.trim() === '' ? { problem: 'It needs the name of a file.' } : setCell(now, home, id, 5, typed.trim())) });
+      else {
+        fields.push({
+          id: 'gage-series', label: 'Rain', type: 'choice', ...chosen(series, [...names.map((name) => [name, name] as const), ['\n', 'A new storm to fill in']], false),
+          set: (now, value) => {
+            if (value !== '\n') return setCell(now, home, id, 5, value);
+            const made = addStorm(now);
+            return setCell(made.doc, home, id, 5, made.series);
+          },
+        });
+        const known = names.find((name) => key(name) === key(series));
+        const table = known === undefined ? null : seriesOf(model, known);
+        if (known !== undefined && table && 'text' in table) {
+          fields.push({
+            id: 'gage-table', label: `Readings of ${known}`, type: 'table', value: table.text,
+            hint: `One reading a line: the time since the run started, then the ${format === 'INTENSITY' ? `intensity in ${unit.rate}` : format === 'VOLUME' ? `rain of that interval in ${unit.depth}` : `rain so far in ${unit.depth}`}. Two columns of a spreadsheet can be pasted in.`,
+            set: (now, typed) => setSeries(now, known, typed),
+          });
+        } else if (table && 'file' in table) fields.push({ id: 'gage-series-file', label: 'That series reads the file', type: 'text', value: table.file, set: (now) => now });
+      }
+      return [{ title: 'The rain', fields }, onMap];
+    }
+  }
+}
+
+const OPTION_DEFAULTS: Record<string, string> = {
+  FLOW_UNITS: 'CFS', INFILTRATION: 'HORTON', FLOW_ROUTING: 'DYNWAVE', ALLOW_PONDING: 'NO', START_DATE: '01/01/2004', START_TIME: '00:00:00', END_DATE: '01/01/2004', END_TIME: '06:00:00',
+  REPORT_STEP: '00:15:00', WET_STEP: '00:05:00', DRY_STEP: '01:00:00', ROUTING_STEP: '20',
+};
+const isDate = (word: string): boolean => /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(word);
+const isClock = (word: string): boolean => /^\d{1,2}:[0-5]\d(:[0-5]\d)?$/.test(word);
+
+/** What can be changed about the run as a whole. */
+export function modelFields(doc: Doc): Group[] {
+  const model = modelOf(doc);
+  const option = (name: string): string => optionText(model, name) || OPTION_DEFAULTS[name] || '';
+  const choice = (label: string, name: string, choices: readonly (readonly [string, string])[], hint?: string): Field => ({
+    id: name, label, type: 'choice', ...chosen(option(name), choices, true), ...(hint === undefined ? {} : { hint }), set: (now, value) => setOption(now, name, value),
+  });
+  const date = (label: string, name: string, report?: string): Field => ({
+    id: name, label, type: 'date', value: option(name),
+    set: (now, typed) => {
+      if (!isDate(typed)) return { problem: 'Pick a date.' };
+      // The report starts with the run unless somebody set it apart.
+      const together = report !== undefined && optionText(model, report) !== '' && optionText(model, report) === optionText(model, name);
+      return together ? setOption(setOption(now, name, typed), report, typed) : setOption(now, name, typed);
+    },
+  });
+  const clock = (label: string, name: string, report?: string): Field => ({
+    id: name, label, type: 'text', value: option(name), hint: 'Hours and minutes of the day, such as 06:00.',
+    set: (now, typed) => {
+      const word = typed.trim();
+      if (!isClock(word)) return { problem: 'Write a time of day, such as 06:00.' };
+      const together = report !== undefined && optionText(model, report) !== '' && optionText(model, report) === optionText(model, name);
+      return together ? setOption(setOption(now, name, word), report, word) : setOption(now, name, word);
+    },
+  });
+  const step = (label: string, name: string, seconds: boolean, hint?: string): Field => ({
+    id: name, label, type: 'text', value: option(name), hint: hint ?? (seconds ? 'In seconds, such as 5.' : 'Hours, minutes and seconds, such as 0:05:00.'),
+    set: (now, typed) => {
+      const word = plain(typed.trim());
+      const fine = seconds ? (numberOf(word) ?? 0) > 0 || /^\d+:[0-5]\d:[0-5]\d$/.test(word) : /^\d+:[0-5]\d(:[0-5]\d)?$/.test(word) && /[1-9]/.test(word);
+      return fine ? setOption(now, name, word) : { problem: seconds ? 'Write the seconds, such as 5 or 30.' : 'Write hours, minutes and seconds, such as 0:05:00.' };
+    },
+  });
+  return [
+    {
+      title: 'The model', fields: [
+        { id: 'title', label: 'Title', type: 'text', value: titleOf(doc), set: (now, typed) => setTitle(now, typed) },
+        choice('Flows are in', 'FLOW_UNITS', [['LPS', 'Litres a second (L/s)'], ['CMS', 'Cubic metres a second (m³/s)'], ['MLD', 'Megalitres a day (ML/d)'], ['CFS', 'Cubic feet a second (cfs)'], ['GPM', 'US gallons a minute (gpm)'], ['MGD', 'Million US gallons a day (MGD)']],
+          'With a metric flow, lengths are in metres, areas in hectares and rain in millimetres. With the others: feet, acres and inches. SWMM does not convert the numbers that are already in the model.'),
+        choice('Water in the pipes is worked out by', 'FLOW_ROUTING', [['DYNWAVE', 'Dynamic wave: backwater and pressure too'], ['KINWAVE', 'Kinematic wave: downhill only'], ['STEADY', 'Steady flow']]),
+        choice('Rain soaks in by', 'INFILTRATION', [['HORTON', 'Horton'], ['MODIFIED_HORTON', 'Modified Horton'], ['GREEN_AMPT', 'Green-Ampt'], ['MODIFIED_GREEN_AMPT', 'Modified Green-Ampt'], ['CURVE_NUMBER', 'Curve number']],
+          'The numbers of each subcatchment stay as they are, so check them after a change here.'),
+        choice('Water that comes out of a node', 'ALLOW_PONDING', [['NO', 'Is lost'], ['YES', 'Ponds and flows back in']]),
+      ],
+    },
+    {
+      title: 'Time', fields: [
+        date('Starts on', 'START_DATE', 'REPORT_START_DATE'), clock('at', 'START_TIME', 'REPORT_START_TIME'), date('Ends on', 'END_DATE'), clock('at', 'END_TIME'),
+        step('Saves results every', 'REPORT_STEP', false), step('Routing step', 'ROUTING_STEP', true, 'In seconds. A shorter step is slower and steadier.'),
+        step('Runoff step in rain', 'WET_STEP', false), step('Runoff step when dry', 'DRY_STEP', false),
+      ],
+    },
+  ];
+}
+
+// ---------------------------------------------------------------- what follows from the numbers
+
+const FLOW_PER_UNIT: Record<string, number> = { CFS: 1, GPM: 448.831, MGD: 0.646317, CMS: 1, LPS: 1000, MLD: 86.4 };
+
+/** What the numbers of a part add up to: the slope of a pipe and what it carries full, the rim of a manhole. */
+export function factsOf(doc: Doc, ref: Ref): [string, string][] {
+  const model = modelOf(doc);
+  const unit = unitsOf(model);
+  const short = (value: number, digits = 3): string => String(Number(value.toPrecision(digits)));
+  if (familyOf(ref.kind) === 'node') {
+    const row = rowOf(model, HOME[ref.kind], ref.id);
+    const [invert, depth] = [numberOf(row?.[1]), numberOf(row?.[2])];
+    return ref.kind !== 'outfall' && ref.kind !== 'divider' && invert !== null && depth !== null && depth > 0 ? [[ref.kind === 'storage' ? 'Full at' : 'Rim at', `${write(invert + depth, 3)} ${unit.length}`]] : [];
+  }
+  if (ref.kind === 'subcatchment') {
+    const row = rowOf(model, 'SUBCATCHMENTS', ref.id);
+    const [area, width] = [numberOf(row?.[3]), numberOf(row?.[5])];
+    return area !== null && width !== null && width > 0 ? [['Water runs over the ground for', `${short((area * (unit.metric ? 10_000 : 43_560)) / width)} ${unit.length}`]] : [];
+  }
+  if (ref.kind !== 'conduit') return [];
+  const row = rowOf(model, 'CONDUITS', ref.id);
+  const invertOf = (node: string | undefined): number | null => {
+    const found = node === undefined ? null : find(model, 'node', node);
+    return found ? numberOf(rowOf(model, HOME[found.kind], found.id)?.[1]) : null;
+  };
+  const [up, down, length, rough] = [invertOf(row?.[1]), invertOf(row?.[2]), numberOf(row?.[3]), numberOf(row?.[4])];
+  if (up === null || down === null || length === null || length <= 0) return [];
+  // An offset is a height above the node, or with elevation offsets the invert of the pipe itself, which SWMM never puts below the node.
+  const end = (invert: number, offset: string | undefined): number => {
+    const value = numberOf(offset) ?? 0;
+    return hasElevationOffsets(model) ? (offset === undefined || offset === '*' ? invert : Math.max(value, invert)) : invert + value;
+  };
+  const fall = end(up, row?.[5]) - end(down, row?.[6]);
+  const slope = fall / length;
+  const facts: [string, string][] = [['Slope', slope === 0 ? 'flat' : `${slope < 0 ? '−' : ''}${short(Math.abs(slope) * 100)}%${slope < 0 ? ', uphill' : ''}`]];
+  const shape = rowOf(model, 'XSECTIONS', ref.id);
+  const diameter = numberOf(shape?.[2]);
+  if (key(shape?.[1] ?? '') === 'CIRCULAR' && diameter !== null && diameter > 0 && slope > 0 && rough !== null && rough > 0) {
+    const barrels = Math.max(numberOf(shape?.[6]) ?? 1, 1);
+    const full = ((unit.metric ? 1 : 1.486) / rough) * (Math.PI * diameter ** 2) / 4 * (diameter / 4) ** (2 / 3) * Math.sqrt(slope) * barrels * (FLOW_PER_UNIT[flowUnits(model)] ?? 1);
+    facts.push(['Carries, just full', `${short(full)} ${unit.flow}`]);
+  }
+  return facts;
+}
