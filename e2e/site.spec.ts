@@ -123,6 +123,8 @@ test('links the home page to every tool', { tag: '@engines' }, async ({ page }) 
     await page.getByRole('link', { name }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+    // Firefox reports a script that is still loading when the page is left.
+    await page.waitForLoadState('load');
     await page.getByRole('link', { name: 'All tools' }).click();
   }
   for (const [name, path] of [['How much water runs off?', FLOW], ['How big a pipe does it need?', PIPE], ['Will the street flood?', FLOOD], ['How big a pond does it need?', POND], ['How big a rain garden does your roof need?', GARDEN], ['Can you spot a 100-year storm?', QUIZ]] as const) {
@@ -130,6 +132,8 @@ test('links the home page to every tool', { tag: '@engines' }, async ({ page }) 
     await expect(page).toHaveURL(new RegExp(`${path}(\\?|$)`));
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
     await expect(page.locator('.plate svg')).toBeVisible();
+    // Firefox reports a script that is still loading when the page is left.
+    await page.waitForLoadState('load');
     await page.getByRole('link', { name: 'All tools' }).click();
     await expect(page).toHaveURL(/\/$/);
   }
