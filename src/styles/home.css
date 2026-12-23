@@ -55,6 +55,14 @@
 .wrong { fill: none; stroke: var(--bad); stroke-width: 2.5; stroke-dasharray: 6 5; }
 .gap { fill: color-mix(in srgb, var(--bad) 12%, transparent); stroke: var(--bad); stroke-width: 2; stroke-dasharray: 6 5; }
 .front { fill-opacity: 0.55; }
+/* A pipe that ran full, and the manholes along it. */
+:root { --ran-full: #c77700; }
+@media (prefers-color-scheme: dark) {
+  :root { --ran-full: #cf8420; }
+}
+.ran-full { fill: none; stroke: var(--ran-full); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.thin { stroke-width: 2.5; }
+.manhole { fill: var(--paper); stroke: var(--ink); stroke-width: 2.5; }
 .full { fill: var(--water); }
 .rain { fill: none; stroke: var(--water); stroke-width: 2.4; stroke-linecap: round; opacity: 0.6; }
 .boot > * { fill: #d9432f; stroke: #13212b; stroke-width: 4; stroke-linejoin: round; }
@@ -138,4 +146,10 @@
 /* The tools for work hang side by side, above the rest. */
 @media (min-width: 640px) {
   .for-work .sheet { grid-column: auto; grid-template-columns: minmax(0, 1fr); align-items: start; align-content: start; gap: 18px; }
+}
+/* Four of them: two by two. */
+@media (min-width: 1000px) {
+  .for-work { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .for-work .sheet { padding: 46px 36px 30px; }
+  .for-work .sheet p { max-width: 34em; }
 }
