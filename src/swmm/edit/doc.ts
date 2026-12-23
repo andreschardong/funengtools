@@ -35,6 +35,15 @@ function rowsIn(part: Part): readonly (Row | null)[] {
 
 const models = new WeakMap<Doc, Model>();
 /** The model as SWMM reads it. The same as parsing the written text, without writing it. */
+const known = new WeakMap<Model, Map<string, unknown>>();
+/** Something worked out from a model, once: a model does not change, and a large one is asked thousands of times. */
+export function once<T>(model: Model, name: string, make: () => T): T {
+  let made = known.get(model);
+  if (!made) known.set(model, made = new Map());
+  if (!made.has(name)) made.set(name, make());
+  return made.get(name) as T;
+}
+
 export function modelOf(doc: Doc): Model {
   let model = models.get(doc);
   if (!model) {

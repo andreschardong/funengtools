@@ -2,9 +2,9 @@
 // SWMM's input file; the words are for somebody who has not read its manual this week.
 import { flowUnits, hasElevationOffsets, isMetric, key, numberOf, rowsOf } from '../../compare/model';
 import type { Model, Row, Section } from '../../compare/model';
-import { addRows, changeRows, modelOf, replaceRows, setTitle, titleOf } from './doc';
+import { addRows, changeRows, modelOf, once, replaceRows, setTitle, titleOf } from './doc';
 import type { Doc } from './doc';
-import { HOME, addStorm, cell, familyOf, find, methodOf, named, namesOf, optionText, place, rowOf, setCell, setOption, template, write } from './objects';
+import { HOME, addStorm, cell, familyOf, find, lastRowOf, methodOf, named, namesOf, optionText, place, rowOf, setCell, setOption, template, write } from './objects';
 import type { Kind, Ref } from './objects';
 import { curveOf, curvesOf, freeName, plain, seriesNames, seriesOf, setCurve, setSeries } from './tables';
 import type { Outcome } from './tables';
@@ -17,6 +17,11 @@ export interface Field {
   unit?: string;
   choices?: readonly (readonly [value: string, label: string])[];
   hint?: string;
+  /**
+   * Where the value is in the file, when the field is one word of one row and changing it changes nothing else, with
+   * the word that the file gets for what was typed, or what is wrong with it.
+   */
+  at?: { section: Section; index: number; read: (typed: string) => { word: string } | { problem: string } };
   set: (doc: Doc, typed: string) => Outcome;
 }
 export interface Group { title: string; fields: Field[] }
@@ -109,6 +114,7 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
 
   const number = (label: string, section: Section, index: number, extra: { unit?: string; hint?: string; check?: Check } = {}): Field => ({
     id: `${section}-${index}`, label, type: 'number', value: cell(model, section, id, index), ...(extra.unit === undefined ? {} : { unit: extra.unit }), ...(extra.hint === undefined ? {} : { hint: extra.hint }),
+    at: { section, index, read: (typed) => typedNumber(typed, extra.check) },
     set: (now, typed) => {
       const read = typedNumber(typed, extra.check);
       return 'problem' in read ? read : setCell(now, section, id, index, read.word);
@@ -116,6 +122,7 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
   });
   const choice = (label: string, section: Section, index: number, choices: readonly (readonly [string, string])[], extra: { hint?: string; keyword?: boolean; then?: (now: Doc, value: string) => Doc } = {}): Field => ({
     id: `${section}-${index}`, label, type: 'choice', ...chosen(cell(model, section, id, index), choices, extra.keyword ?? true), ...(extra.hint === undefined ? {} : { hint: extra.hint }),
+    ...(extra.then ? {} : { at: { section, index, read: (word) => ({ word }) } }),
     set: (now, value) => (extra.then ?? ((next) => next))(setCell(now, section, id, index, value), value),
   });
   const nodes = namesOf(model, 'node');
@@ -132,7 +139,7 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
   };
   const ends = (): Field[] => [one('From', home, 1, nodes, 'node'), one('To', home, 2, nodes, 'node')];
 
-  const placed = rowsOf(model, ref.kind === 'gage' ? 'SYMBOLS' : 'COORDINATES').findLast(named(id));
+  const placed = lastRowOf(model, ref.kind === 'gage' ? 'SYMBOLS' : 'COORDINATES', id);
   const where = (axis: 0 | 1): Field => ({
     id: `place-${axis}`, label: axis ? 'Y' : 'X', type: 'number', value: placed?.[axis + 1] ?? '',
     set: (now, typed) => {
@@ -170,7 +177,12 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
 
   switch (ref.kind) {
     case 'junction': {
-      const dwf = rowsOf(model, 'DWF').find((row) => named(id)(row) && key(row[1] ?? '') === 'FLOW');
+      const flows = once(model, 'steady', () => {
+        const found = new Map<string, Row>();
+        for (const row of rowsOf(model, 'DWF')) if (row[0] !== undefined && key(row[1] ?? '') === 'FLOW' && !found.has(key(row[0]))) found.set(key(row[0]), row);
+        return found;
+      });
+      const dwf = flows.get(key(id));
       const steady: Field = {
         id: 'dwf', label: 'Steady inflow', type: 'number', value: dwf?.[2] ?? '', unit: unit.flow, hint: 'A flow that comes in all through the run, such as sewage. Leave it empty for none.',
         set: (now, typed) => {

@@ -35,6 +35,8 @@ import type { Draft, DrawnMap, Marks, View } from './map';
 import { filesOf, networkOf } from './network';
 import type { Box, LinkKind, Network, Point } from './network';
 import { fieldRow, fillPanel } from './panel';
+import { watchSheet } from './sheet';
+import type { Sheet } from './sheet';
 import { drawSide } from './profile';
 import type { DrawnSide } from './profile';
 import { below, fullest, routeOf, through, wayDown, webOf } from './route';
@@ -1939,6 +1941,9 @@ function removeSelected(): void {
 }
 
 /** What the panel was last made from. */
+/** The table of all parts, once the page is listening. */
+let sheet: Sheet | null = null;
+
 let paneled: { doc: Doc; ref: Ref | null; measured: boolean } | null = null;
 function showPanel(): void {
   if (!project) return;
@@ -2038,6 +2043,7 @@ function refresh(): void {
     showBar();
     showMap();
     showPanel();
+    sheet?.show();
   });
 }
 
@@ -2095,6 +2101,12 @@ byId('forget').addEventListener('click', () => {
   byId('compare-state').focus();
 });
 watchVersions();
+sheet = watchSheet({
+  doc: () => project?.doc ?? null,
+  selected: () => selected,
+  apply: (next, note) => apply(next, note),
+  select: (ref) => select(ref, true),
+});
 byId('tools').addEventListener('click', (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>('.draw-tool');
   if (button) setTool(button.dataset['tool'] as Tool);

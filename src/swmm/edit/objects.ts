@@ -4,7 +4,7 @@ import { isMetric, key, optionOf, rowsOf } from '../../compare/model';
 import type { Model, Row, Section } from '../../compare/model';
 import { networkOf } from '../app/network';
 import type { LinkKind, NodeKind, Point } from '../app/network';
-import { addRows, changeLines, changeRows, modelOf, replaceRows } from './doc';
+import { addRows, changeLines, changeRows, modelOf, once, replaceRows } from './doc';
 import type { Doc } from './doc';
 
 export type Kind = NodeKind | LinkKind | 'subcatchment' | 'gage';
@@ -22,7 +22,14 @@ export const familyOf = (kind: Kind): Family => (Object.keys(FAMILIES) as Family
 export const sameRef = (a: Ref | null, b: Ref | null): boolean => a === b || (a !== null && b !== null && familyOf(a.kind) === familyOf(b.kind) && key(a.id) === key(b.id));
 
 export const named = (id: string) => (row: Row): boolean => row[0] !== undefined && key(row[0]) === key(id);
-export const rowOf = (model: Model, section: Section, id: string): Row | undefined => rowsOf(model, section).find(named(id));
+/** The rows of a section by name: the first of a name, or the last where a later line wins. */
+const byName = (model: Model, section: Section, last: boolean): Map<string, Row> => once(model, `${last ? 'last' : 'first'}:${section}`, () => {
+  const found = new Map<string, Row>();
+  for (const row of rowsOf(model, section)) if (row[0] !== undefined && (last || !found.has(key(row[0])))) found.set(key(row[0]), row);
+  return found;
+});
+export const rowOf = (model: Model, section: Section, id: string): Row | undefined => byName(model, section, false).get(key(id));
+export const lastRowOf = (model: Model, section: Section, id: string): Row | undefined => byName(model, section, true).get(key(id));
 
 /** The part of a family that goes by a name, with the name as the file writes it. */
 export function find(model: Model, family: Family, id: string): Ref | null {
@@ -32,7 +39,7 @@ export function find(model: Model, family: Family, id: string): Ref | null {
   }
   return null;
 }
-export const namesOf = (model: Model, family: Family): string[] => FAMILIES[family].flatMap((kind) => rowsOf(model, HOME[kind]).flatMap(([name]) => (name === undefined ? [] : [name])));
+export const namesOf = (model: Model, family: Family): readonly string[] => once(model, `names:${family}`, () => FAMILIES[family].flatMap((kind) => rowsOf(model, HOME[kind]).flatMap(([name]) => (name === undefined ? [] : [name]))));
 
 /** A number as the file takes it, with no more decimals than it has. */
 export const write = (value: number, decimals = 3): string => String(Number(value.toFixed(decimals)));
@@ -102,6 +109,28 @@ export function setCell(doc: Doc, section: Section, id: string, index: number, v
     done = true;
     return filled(row);
   });
+}
+
+/** One word for each of many parts, by their names, in one pass through their section. */
+export function setCells(doc: Doc, section: Section, index: number, words: ReadonlyMap<string, string>): Doc {
+  const defaults = template(modelOf(doc), section);
+  const filled = (row: readonly string[], value: string): string[] => {
+    const next = [...row];
+    for (let i = next.length; i < index; i += 1) next[i] = defaults[i - 1] ?? '0';
+    next[index] = value;
+    return next;
+  };
+  const wanted = new Map([...words].map(([id, word]) => [key(id), word]));
+  const done = new Set<string>();
+  const changed = changeRows(doc, section, (row) => {
+    const name = key(row[0] ?? '');
+    const word = wanted.get(name);
+    if (word === undefined || done.has(name)) return undefined;
+    done.add(name);
+    return filled(row, word);
+  });
+  // A part without a row there yet gets one.
+  return addRows(changed, section, [...words].filter(([id]) => !done.has(key(id))).map(([id, word]) => filled([id, ...defaults], word)));
 }
 
 // ---------------------------------------------------------------- rain, to start with

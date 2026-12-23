@@ -543,6 +543,210 @@ test('keeps several versions side by side', { tag: '@engines' }, async ({ page }
   await expect.poll(() => page.evaluate(() => localStorage.getItem('swmm-web.versions'))).toBeNull();
 });
 
+test('changes many parts in one table', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  const cell = (id: string, label: string) => page.locator('#sheet').getByLabel(`${label} of ${id}`, { exact: true });
+  const tick = (id: string) => page.locator('#sheet').getByLabel(`Tick ${id}`, { exact: true });
+  const names = page.locator('#sheet tbody th');
+  const heads = page.locator('#sheet thead th');
+  const ticked = page.locator('#sheet-ticked');
+  const said = page.locator('#sheet-note');
+  const wrong = page.locator('#sheet-problem');
+  const flooding = page.locator('#tiles .tile').first();
+  const rough = 'Roughness (Manning’s n)';
+  const pipes = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10', 'P11'];
+
+  // Folded away until it is asked for.
+  await expect(page.locator('#sheet-body')).toBeHidden();
+  await page.click('#sheet-open');
+  await expect(page.locator('#sheet-open')).toHaveText('Hide the table');
+  await expect(page.locator('#sheet-open')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#sheet-kind option')).toHaveText(['Junctions (11)', 'Outfalls (1)', 'Storage units (1)', 'Pipes (11)', 'Orifices (1)', 'Weirs (1)', 'Subcatchments (10)', 'Rain gauges (1)']);
+  await expect(page.locator('#sheet-kind')).toHaveValue('conduit');
+  await expect(names).toHaveText(pipes);
+  await expect(heads).toContainText(['Name', 'From', 'To', 'Length m', rough, 'Shape', 'Diameter m', 'Barrels side by side']);
+  await expect(cell('P1', 'Diameter')).toHaveValue('0.375');
+  await expect(cell('P1', 'Shape')).toHaveValue('CIRCULAR');
+  await expect(cell('P1', 'To')).toHaveValue('MH2');
+  await expect(ticked).toHaveText('No row is ticked.');
+  await expect(page.locator('#sheet-set')).toBeDisabled();
+  await expect(page.locator('#sheet-what')).toHaveValue('CONDUITS-3');
+  await expect(page.locator('#sheet-turn')).toBeHidden();
+
+  // One number where it stands: Enter takes it and goes down the column, and SWMM runs again.
+  await cell('P1', 'Diameter').fill('0,6');
+  await cell('P1', 'Diameter').press('Enter');
+  await expect(cell('P2', 'Diameter')).toBeFocused();
+  await expect(cell('P1', 'Diameter')).toHaveValue('0.6');
+  await expect(flooding).toContainText('27 m³');
+  // The name shows the part on the map, with its form beside it.
+  await page.locator('#sheet').getByRole('button', { name: 'P1, show it on the map', exact: true }).click();
+  await expect(page.locator('#props-title')).toHaveText('Pipe P1');
+  await expect(field(page, 'Diameter')).toHaveValue('0.6');
+  await expect(page.locator('#sheet tr.is-chosen th')).toHaveText(['P1']);
+  // And the form changes the row.
+  await type(page, 'Length', '120');
+  await expect(cell('P1', 'Length')).toHaveValue('120');
+
+  // A number that SWMM would refuse goes nowhere.
+  await cell('P2', 'Length').fill('-4');
+  await cell('P2', 'Length').press('Tab');
+  await expect(wrong).toHaveText('P2, Length: It has to be more than 0.');
+  await expect(cell('P2', 'Length')).toHaveAttribute('aria-invalid', 'true');
+  await cell('P2', 'Length').fill('95');
+  await cell('P2', 'Length').press('Tab');
+  await expect(wrong).toBeEmpty();
+  await expect(cell('P2', 'Length')).toHaveValue('95');
+  await expect(cell('P2', 'Length')).not.toHaveAttribute('aria-invalid', 'true');
+
+  // Two rows ticked, and one roughness for both.
+  await tick('P3').check();
+  await tick('P4').check();
+  await expect(ticked).toHaveText('2 of 11 pipes ticked.');
+  await expect(page.locator('#sheet-all')).toHaveJSProperty('indeterminate', true);
+  await page.selectOption('#sheet-what', { label: rough });
+  await page.fill('#sheet-value', '0');
+  await page.click('#sheet-set');
+  await expect(wrong).toHaveText('It has to be more than 0.');
+  await expect(cell('P3', rough)).toHaveValue('0.013');
+  await page.fill('#sheet-value', '0.015');
+  await page.click('#sheet-set');
+  await expect(said).toHaveText(`${rough} is now 0.015 for 2 pipes. Undo takes it back.`);
+  await expect(note(page)).toHaveText(`${rough} is now 0.015 for 2 pipes. Undo takes it back.`);
+  await expect(wrong).toBeEmpty();
+  await expect(cell('P3', rough)).toHaveValue('0.015');
+  await expect(cell('P4', rough)).toHaveValue('0.015');
+  await expect(cell('P5', rough)).toHaveValue('0.013');
+  await page.click('#sheet-set');
+  await expect(said).toHaveText('Nothing changed: the rows had that already.');
+
+  // All of them multiplied, as one step for Undo.
+  await page.locator('#sheet-all').check();
+  await expect(ticked).toHaveText('11 of 11 pipes ticked.');
+  await page.selectOption('#sheet-how', 'times');
+  await page.fill('#sheet-value', '1.1');
+  await page.click('#sheet-set');
+  await expect(said).toHaveText(`Multiplied ${rough} by 1.1 for 11 pipes. Undo takes it back.`);
+  await expect(cell('P3', rough)).toHaveValue('0.0165');
+  await expect(cell('P5', rough)).toHaveValue('0.0143');
+  await page.click('#undo');
+  await expect(cell('P3', rough)).toHaveValue('0.015');
+  await expect(cell('P5', rough)).toHaveValue('0.013');
+  await expect(ticked).toHaveText('11 of 11 pipes ticked.');
+
+  // A shape is a menu and cannot be multiplied. A box needs a width, which round pipes do not have.
+  await page.locator('#sheet-all').uncheck();
+  await expect(ticked).toHaveText('No row is ticked.');
+  await tick('P11').check();
+  await page.selectOption('#sheet-what', { label: 'Shape' });
+  await expect(page.locator('#sheet-how')).toHaveValue('set');
+  await expect(page.locator('#sheet-how option[value=times]')).toBeDisabled();
+  await page.selectOption('#sheet-value', 'RECT_CLOSED');
+  await page.click('#sheet-set');
+  await expect(said).toHaveText('Shape is now Box for 1 pipe. Undo takes it back.');
+  await expect(heads).toContainText(['Diameter / Height m', 'Width m']);
+  await expect(cell('P11', 'Width')).toHaveValue('0.600');
+  await expect(cell('P1', 'Width')).toHaveCount(0);
+  await page.locator('#sheet-all').check();
+  await page.selectOption('#sheet-what', { label: 'Width, m' });
+  await page.fill('#sheet-value', '0.9');
+  await page.click('#sheet-set');
+  await expect(said).toHaveText('Width is now 0.9 m for 1 pipe. 10 of the ticked rows do not have it. Undo takes it back.');
+  await expect(cell('P11', 'Width')).toHaveValue('0.9');
+
+  // A name to look for, and a column to sort by: up, down, and the order of the file again.
+  await page.fill('#sheet-search', 'p1');
+  await expect(names).toHaveText(['P1', 'P10', 'P11']);
+  await expect(page.locator('#sheet-range')).toHaveText('Rows 1 to 3 of 3 with “p1” in the name');
+  await expect(page.locator('#sheet-all')).toHaveAccessibleName('Tick the 3 pipes that the search shows');
+  await page.fill('#sheet-search', 'zz');
+  await expect(page.locator('#sheet-range')).toHaveText('No pipe has “zz” in its name.');
+  await expect(page.locator('#sheet-scroll')).toBeHidden();
+  await page.fill('#sheet-search', '');
+  await expect(names).toHaveText(pipes);
+  const byLength = heads.getByRole('button', { name: 'Length' });
+  // By keyboard, and whoever stands on the head of a column stays there.
+  await byLength.focus();
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveText(['P10', 'P11', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P1']);
+  await expect(heads.filter({ hasText: 'Length' })).toHaveAttribute('aria-sort', 'ascending');
+  await expect(byLength).toBeFocused();
+  await byLength.click();
+  await expect(names).toHaveText(['P1', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P2', 'P11', 'P10']);
+  await expect(heads.filter({ hasText: 'Length' })).toHaveAttribute('aria-sort', 'descending');
+  await byLength.click();
+  await expect(names).toHaveText(pipes);
+  await expect(page.locator('#sheet thead [aria-sort]')).toHaveCount(0);
+
+  // Another kind has its own columns, and no ticks left over. Every invert down by half a metre.
+  await page.selectOption('#sheet-kind', 'junction');
+  await expect(names.first()).toHaveText('MH1');
+  await expect(names).toHaveCount(11);
+  await expect(ticked).toHaveText('No row is ticked.');
+  await expect(heads).toContainText(['Name', 'Invert elevation m', 'Depth to the rim m']);
+  await expect(cell('MH1', 'Invert elevation')).toHaveValue('103.00');
+  await page.locator('#sheet-all').check();
+  await expect(page.locator('#sheet-what')).toHaveValue('JUNCTIONS-1');
+  await page.selectOption('#sheet-how', 'add');
+  await page.fill('#sheet-value', '-0,5');
+  await page.click('#sheet-set');
+  await expect(said).toHaveText('Took 0,5 m off Invert elevation for 11 junctions. Undo takes it back.');
+  await expect(cell('MH1', 'Invert elevation')).toHaveValue('102.5');
+  await expect(verdict(page)).toHaveText(/flood/);
+
+  // The table is of the model that is open.
+  await page.click('#new');
+  await expect(verdict(page)).toHaveText('An empty map');
+  await expect(page.locator('#sheet-part')).toBeHidden();
+});
+
+test('turns the pages of a long table', async ({ page }) => {
+  await open(page);
+  const count = 120;
+  const lines = (line: (i: number) => string): string => Array.from({ length: count }, (_, i) => line(i)).join('\n');
+  const long = `[OPTIONS]\nFLOW_UNITS LPS\nFLOW_ROUTING DYNWAVE\nSTART_DATE 07/01/2026\nEND_DATE 07/01/2026\nEND_TIME 01:00:00\nREPORT_STEP 00:05:00\nROUTING_STEP 30\n[JUNCTIONS]\n${lines((i) => `N${i + 1} ${(120 - i * 0.1).toFixed(1)} 2 0 0 0`)}\n[OUTFALLS]\nOut 100 FREE NO\n[CONDUITS]\n${lines((i) => `C${i + 1} N${i + 1} ${i + 1 < count ? `N${i + 2}` : 'Out'} ${40 + (i % 7)} 0.013 0 0 0 0`)}\n[XSECTIONS]\n${lines((i) => `C${i + 1} CIRCULAR 0.45 0 0 0 1`)}\n[COORDINATES]\n${lines((i) => `N${i + 1} ${i * 40} ${(i % 2) * 30}`)}\nOut ${count * 40} 0\n`;
+  await page.setInputFiles('#files', { name: 'long-street.inp', mimeType: 'text/plain', buffer: Buffer.from(long) });
+  await expect(verdict(page)).toHaveText('Nothing floods');
+  await page.click('#sheet-open');
+  const names = page.locator('#sheet tbody th');
+  const range = page.locator('#sheet-range');
+  await expect(page.locator('#sheet-kind')).toHaveValue('conduit');
+  await expect(names).toHaveCount(50);
+  await expect(range).toHaveText('Rows 1 to 50 of 120');
+  await expect(page.locator('#sheet-before')).toBeDisabled();
+  await page.click('#sheet-after');
+  await expect(range).toHaveText('Rows 51 to 100 of 120');
+  await expect(names.first()).toHaveText('C51');
+  await page.click('#sheet-after');
+  await expect(range).toHaveText('Rows 101 to 120 of 120');
+  await expect(names).toHaveCount(20);
+  await expect(page.locator('#sheet-after')).toBeDisabled();
+
+  // The tick at the top is for all the rows, on every page.
+  await page.locator('#sheet-all').check();
+  await expect(page.locator('#sheet-ticked')).toHaveText('120 of 120 pipes ticked.');
+  await page.selectOption('#sheet-what', { label: 'Diameter, m' });
+  await page.fill('#sheet-value', '0.6');
+  await page.click('#sheet-set');
+  await expect(page.locator('#sheet-note')).toHaveText('Diameter is now 0.6 m for 120 pipes. Undo takes it back.');
+  await expect(range).toHaveText('Rows 101 to 120 of 120');
+  await page.click('#sheet-before');
+  await page.click('#sheet-before');
+  await expect(page.locator('#sheet').getByLabel('Diameter of C1', { exact: true })).toHaveValue('0.6');
+  await expect(page.locator('#sheet').getByLabel('Tick C1', { exact: true })).toBeChecked();
+
+  // A search starts at its first page, and a sort goes through all the rows.
+  await page.click('#sheet-after');
+  await page.fill('#sheet-search', 'c11');
+  await expect(range).toHaveText('Rows 1 to 11 of 11 with “c11” in the name');
+  await expect(names.first()).toHaveText('C11');
+  await page.fill('#sheet-search', '');
+  await page.locator('#sheet thead').getByRole('button', { name: 'Name' }).click();
+  await page.locator('#sheet thead').getByRole('button', { name: 'Name' }).click();
+  await expect(names.first()).toHaveText('C120');
+  await expect(range).toHaveText('Rows 1 to 50 of 120');
+});
+
 test('shows a run of pipes from the side, with the water in it', { tag: '@engines' }, async ({ page }) => {
   await open(page);
   const lead = page.locator('#profile-lead');
@@ -944,6 +1148,24 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.locator('#map-time').fill('19');
     await expect(page.locator('#map-now')).toContainText('Jul 1, 00:40:');
     expect(await problems()).toEqual([]);
+    // The table of all parts: rows ticked, a column sorted, a cell with something wrong in it, and what a change said.
+    await page.click('#sheet-open');
+    await page.locator('#sheet').getByLabel('Tick P3', { exact: true }).check();
+    await page.locator('#sheet thead').getByRole('button', { name: 'Length' }).click();
+    await page.locator('#sheet').getByLabel('Length of P2', { exact: true }).fill('none');
+    await page.locator('#sheet').getByLabel('Length of P2', { exact: true }).press('Tab');
+    await expect(page.locator('#sheet-problem')).toHaveText('P2, Length: none is not a number.');
+    expect(await problems()).toEqual([]);
+    await page.fill('#sheet-value', '90');
+    await page.click('#sheet-set');
+    await expect(page.locator('#sheet-note')).toContainText('Length is now 90 m for 1 pipe.');
+    // What SWMM made of it is dimmed until it has run again.
+    await expect(page.locator('#work')).not.toHaveClass(/is-stale/);
+    for (const kind of ['junction', 'subcatchment', 'storage']) {
+      await page.selectOption('#sheet-kind', kind);
+      expect(await problems(), kind).toEqual([]);
+    }
+    await page.click('#sheet-open');
     await page.setInputFiles('#files', fixture('lost.inp'));
     await expect(verdict(page)).toHaveText('SWMM stopped at an error');
     expect(await problems()).toEqual([]);
@@ -971,10 +1193,17 @@ test('fits every screen', { tag: '@engines' }, async ({ page }) => {
   await page.click('#more-tools');
   await page.locator('#map-time').fill('19');
   await expect(page.locator('#map-whole')).toBeVisible();
+  await page.click('#sheet-open');
+  await page.locator('#sheet-all').check();
+  await expect(page.locator('#sheet tbody tr')).toHaveCount(11);
   for (const width of [320, 390, 700, 768, 1024, 1140, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), { message: `${width} px` }).toBeLessThanOrEqual(0);
     await expect(page.locator('#map svg')).toBeVisible();
+    // The table of all parts scrolls in its own box, and what is around it stays on the screen.
+    await expect(page.locator('#sheet-set')).toBeVisible();
+    expect(await page.evaluate(() => Math.max(...[...document.querySelectorAll('#sheet-part :is(.sheet-bar, .sheet-many, .sheet-scroll)')].map((box) => box.getBoundingClientRect().right)) - innerWidth), `the table of parts at ${width} px`).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.querySelector('#sheet tbody th')!.getBoundingClientRect().width), `the names of the table at ${width} px`).toBeLessThan(width / 2);
     await expect(page.locator('#versions .version-name')).toBeVisible();
     expect(await page.evaluate(() => { const box = document.querySelector('#versions-part .scroll')!; return box.scrollWidth - box.clientWidth; }), `the versions at ${width} px`).toBeLessThanOrEqual(0);
     // The two tables of the comparison show every column, and no name is squeezed into a letter a line.

@@ -32,6 +32,11 @@ it: the nodes that flood now and the ones that no longer do, the pipes that run 
 the peak at each outfall and every number of SWMM's summary that moved, on the map, in the chart (the version before as
 dashed lines) and in tables.
 
+"Every part in a table" lists all the junctions, pipes, subcatchments or any other kind of part, a row each, with the
+numbers of the form beside the map. A number is changed where it stands. Rows that are ticked get one value together, or
+have a number added to theirs or multiplied: every invert down by 0.3 m, every roughness to 0.013. The table can be
+searched by name and sorted by a column, shows 50 rows at a time, and a change to all of them is one step for Undo.
+
 Up to six versions are kept, each under a name: "The versions side by side" is a table of them and of the model on the
 map, with the flood volume, the pipes that ran full and what left at the outfalls. One of them is the one that the page
 compares with, any of them can be put back on the map, and they stay in the browser (`swmm-web.versions`) with the model.
@@ -54,6 +59,9 @@ the chart; it is set by either slider, by Play or by a click in the chart.
 - The water of one time on the map is read in `src/swmm/app/wet.ts`, a whole record of the results file at once, and
   put into a map that is already drawn (`fill` in `map.ts`): a model of thousands of pipes plays without drawing the
   map again. Play goes by the clock, so a slow screen leaves times out and does not take longer.
+- The table of all parts has the fields of the form (`src/swmm/edit/sheet.ts`), so a row refuses what the form refuses.
+  A value for many rows is written in one pass through the section, and the rows of a section are found by name through
+  an index made once for each state of the model: reading the fields of 4,000 pipes takes a third of a second.
 - Two runs are compared part by part (`src/swmm/results/compare.ts`), and `src/swmm/app/versus.ts` puts it in words. A
   difference under 1% is left out, because SWMM's own tolerances move a number that far.
 - The engine is EPA's C code, unchanged, compiled to WebAssembly and run in a worker (`engine/`, `src/swmm/engine/`).
@@ -208,8 +216,8 @@ real ones.
 | `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/`, `will-the-street-flood/`, `how-big-a-pond/`, `how-big-a-rain-garden/`, `can-you-spot-a-100-year-storm/` | The page of each tool |
 | `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
 | `what-changed-in-that-swmm-model/`, `src/compare/` | The SWMM comparison: reading a model (`model.ts`), what its sections mean (`parts.ts`), the differences (`diff.ts`) and the checks (`checks.ts`) |
-| `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the words of a comparison (`versus.ts`) and the example model |
-| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), and an empty model (`blank.ts`) |
+| `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
+| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
 | `engine/`, `src/swmm/engine/` | EPA SWMM 5.2.4 as WebAssembly: how it is built (`engine/build.mjs`, `shim.c`), the compiled engine, and the worker that runs a model (`run.ts`) |
 | `src/swmm/results/` | Reading SWMM's results file (`read.ts`) and report (`report.ts`), peaks and volumes (`summary.ts`), and two runs side by side (`compare.ts`) |
 | `canadian-weather-data/`, `src/weather/` | The weather data: asking ECCC (`eccc.ts`), gaps and totals (`record.ts`) and the files (`files.ts`) |

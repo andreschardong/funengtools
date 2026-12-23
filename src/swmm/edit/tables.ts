@@ -2,7 +2,7 @@
 // spreadsheet.
 import { key, numberOf, rowsOf } from '../../compare/model';
 import type { Model, Row } from '../../compare/model';
-import { modelOf, replaceRows } from './doc';
+import { modelOf, once, replaceRows } from './doc';
 import type { Doc } from './doc';
 
 export type Outcome = Doc | { problem: string };
@@ -13,7 +13,7 @@ const isTime = (word: string): boolean => numberOf(word) !== null || /^\d+:\d{1,
 export const plain = (word: string): string => (/^[-+]?\d*,\d+$/.test(word) ? word.replace(',', '.') : word);
 const named = (name: string) => (row: Row): boolean => key(row[0] ?? '') === key(name);
 
-export const seriesNames = (model: Model): string[] => [...new Map(rowsOf(model, 'TIMESERIES').map(([name]) => [key(name ?? ''), name ?? ''])).values()];
+export const seriesNames = (model: Model): readonly string[] => once(model, 'series', () => [...new Map(rowsOf(model, 'TIMESERIES').map(([name]) => [key(name ?? ''), name ?? ''])).values()]);
 
 /** A time series as lines of a time and a value, with a date before them where the file has one. Or the file it reads. */
 export function seriesOf(model: Model, name: string): { text: string } | { file: string } {
@@ -54,11 +54,11 @@ export function setSeries(doc: Doc, name: string, text: string): Outcome {
 export const CURVE_TYPES = ['STORAGE', 'SHAPE', 'DIVERSION', 'TIDAL', 'PUMP1', 'PUMP2', 'PUMP3', 'PUMP4', 'PUMP5', 'RATING', 'CONTROL', 'WEIR'] as const;
 
 /** The curves of a model with their kind, which the file gives once, in the first line of each. */
-export function curvesOf(model: Model): { name: string; type: string }[] {
+export const curvesOf = (model: Model): readonly { name: string; type: string }[] => once(model, 'curves', () => {
   const found = new Map<string, { name: string; type: string }>();
   for (const [name, type] of rowsOf(model, 'CURVES')) if (name !== undefined && !found.has(key(name))) found.set(key(name), { name, type: key(type ?? '') });
   return [...found.values()];
-}
+});
 
 export function curveOf(model: Model, name: string): { type: string; text: string } {
   const lines: string[] = [];

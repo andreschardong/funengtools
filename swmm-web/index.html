@@ -123,6 +123,31 @@
           <section class="props-part panel" aria-label="The numbers of what is selected"><div id="props" class="props"></div></section>
         </div>
 
+        <section id="sheet-part" class="sheet-part panel" aria-labelledby="sheet-title" hidden>
+          <div class="part-head">
+            <h2 id="sheet-title">Every part in a table</h2>
+            <button id="sheet-open" class="edit" type="button" aria-expanded="false" aria-controls="sheet-body">Show the table</button>
+          </div>
+          <p class="hint">Change a number where it stands, or tick rows and change them together. Forty pipes with the wrong roughness are one job, not forty.</p>
+          <div id="sheet-body" hidden>
+            <div class="sheet-bar">
+              <label class="control is-inline"><span>Show</span><select id="sheet-kind"></select></label>
+              <label class="control is-inline"><span>Name has</span><input id="sheet-search" type="search" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+            </div>
+            <form id="sheet-many" class="sheet-many" aria-label="Change the ticked rows together">
+              <p id="sheet-ticked" class="sheet-ticked">No row is ticked.</p>
+              <label class="control is-inline"><span>Change</span><select id="sheet-what"></select></label>
+              <select id="sheet-how" class="sheet-how" aria-label="How to change it"><option value="set">to</option><option value="add">by adding</option><option value="times">by multiplying by</option></select>
+              <span class="sheet-value"><span id="sheet-value-box"></span><span id="sheet-unit" class="unit"></span></span>
+              <button id="sheet-set" class="edit is-main" type="submit" disabled>Change the ticked rows</button>
+            </form>
+            <p id="sheet-note" class="hint sheet-note" role="status"></p>
+            <p id="sheet-problem" class="field-problem" role="alert"></p>
+            <div id="sheet-scroll" class="scroll sheet-scroll" tabindex="0" role="group" aria-labelledby="sheet-title"><table id="sheet"></table></div>
+            <div class="sheet-pages"><span id="sheet-turn"><button id="sheet-before" class="edit" type="button">Rows before</button> <button id="sheet-after" class="edit" type="button">Next rows</button></span><p id="sheet-range" class="hint"></p></div>
+          </div>
+        </section>
+
         <section id="versions-part" class="versions-part panel" aria-labelledby="versions-title" hidden>
           <h2 id="versions-title">The versions side by side</h2>
           <p id="versions-note" class="hint"></p>
@@ -199,6 +224,7 @@
         <p>“The pipes from the side” is what drawings call a profile: one run of pipes, the ground over it and the water in it at any time of the run, with the highest the water got as a line. It starts with the run through the worst flood. Pick another start or end, or select a part on the map and draw it through that. Heights are stretched, or a kilometre of sewer would be a line.</p>
         <p>The map first shows what the whole run did. Move the time under it, or press Play, and it shows one time of the run: how full every pipe is and where water is coming out just then. The picture from the side follows the same time, and so does a dotted line in the chart. A click in the chart picks the time too. “Show the whole run” puts the map back.</p>
         <p>To see what a change does, press “Keep this version” first, or “Compare with a file” for a model you have on disk. The page runs both and lists what is different: in the model, and in what SWMM made of it. A difference under 1% is left out, because SWMM’s own tolerances move a number that far.</p>
+        <p>“Every part in a table” lists all the junctions, all the pipes or all the subcatchments, with the same numbers as the form beside the map. Tick rows to give them one value, to add to what they have or to multiply it: every invert down by 0.3 m, every roughness to 0.013. A change to a thousand rows is one step for Undo.</p>
         <p>Up to six versions can be kept, each under a name of your own: the street as it is, the larger pipe, the pond. A table puts them side by side with the model on the map. The dot in it picks the one that everything else on the page compares with, and “Open” puts a version back on the map.</p>
         <p>A model that you draw or change is kept in this browser, so a reload does not lose it. It is nowhere else: save the .inp file to keep it. What the page has no form for, such as control rules, pollutants or LID units, stays in the file as it was and runs as it was.</p>
       </section>
