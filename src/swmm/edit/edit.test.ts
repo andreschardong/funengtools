@@ -12,7 +12,7 @@ import { addRows, changeRows, modelOf, parseDoc, setTitle, titleOf, writeDoc } f
 import type { Doc } from './doc';
 import { factsOf, fieldsOf, modelFields } from './fields';
 import type { Field } from './fields';
-import { addArea, addGage, addLink, addNode, find, measure, nameProblem, namesOf, newName, place, remove, rename, reverse, rowOf, setCell, troubleOf } from './objects';
+import { addArea, addGage, addLink, addNode, find, measure, nameProblem, namesOf, newName, place, remove, removeMany, rename, reverse, rowOf, setCell, troubleOf } from './objects';
 import type { Kind, Ref } from './objects';
 import { curveOf, seriesOf, setCurve, setSeries } from './tables';
 
@@ -177,6 +177,27 @@ describe('changing a model', () => {
     const area = remove(example, { kind: 'subcatchment', id: 'Park' }).doc;
     for (const section of ['SUBCATCHMENTS', 'SUBAREAS', 'INFILTRATION', 'POLYGONS'] as const) expect(rowsOf(modelOf(area), section).some(([id]) => id === 'Park')).toBe(false);
     expect(remove(example, { kind: 'gage', id: 'Gauge' }).left).toHaveLength(10);
+  });
+
+  it('takes several parts out at once, as one by one would', () => {
+    const refs: Ref[] = [{ kind: 'junction', id: 'MH4' }, { kind: 'conduit', id: 'p9' }, { kind: 'subcatchment', id: 'Park' }, { kind: 'junction', id: 'MH1' }];
+    const many = removeMany(example, refs);
+    const one = refs.reduce((doc, ref) => (find(modelOf(doc), ref.kind === 'conduit' ? 'link' : ref.kind === 'subcatchment' ? 'subcatchment' : 'node', ref.id) ? remove(doc, ref).doc : doc), example);
+    expect(writeDoc(many.doc)).toBe(writeDoc(one));
+    // The pipes of both manholes went along, each named once, and P9 was asked for and is not "also".
+    expect(many.also.map(({ id }) => id).sort()).toEqual(['P1', 'P3', 'P4', 'P6']);
+    expect(namesOf(modelOf(many.doc), 'link')).not.toContain('P9');
+    // What drained to a manhole that is gone is left dry. Park is gone itself, and not "left".
+    expect(many.left).toContain('Birch_1');
+    expect(many.left).not.toContain('Park');
+    expect(removeMany(example, []).doc).toBe(example);
+    // Everything at once leaves a model without parts, and nobody left behind.
+    const model = modelOf(example);
+    const all: Ref[] = [...(['node', 'link', 'subcatchment', 'gage'] as const).flatMap((family) => namesOf(model, family).map((id) => find(model, family, id) as Ref))];
+    const none = removeMany(example, all);
+    expect(none.left).toEqual([]);
+    for (const family of ['node', 'link', 'subcatchment', 'gage'] as const) expect(namesOf(modelOf(none.doc), family)).toEqual([]);
+    for (const section of ['COORDINATES', 'XSECTIONS', 'POLYGONS', 'SUBAREAS', 'INFILTRATION', 'SYMBOLS'] as const) expect(rowsOf(modelOf(none.doc), section)).toEqual([]);
   });
 
   it('moves a node and measures its pipes again', () => {

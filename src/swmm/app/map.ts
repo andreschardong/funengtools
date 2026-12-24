@@ -4,6 +4,7 @@ import { key } from '../../compare/model';
 import { s } from '../../shared/dom';
 import { familyOf, middleOf } from '../edit/objects';
 import type { Ref } from '../edit/objects';
+import { among, marksOf } from './group';
 import type { Box, MapArea, MapLink, MapNode, Network, Point } from './network';
 import { TONES } from './theme';
 import type { Themed } from './theme';
@@ -39,6 +40,8 @@ export interface Scene {
   /** The links, the nodes or the subcatchments in the colours of a number. What is coloured so shows that number only: no puddle and no full pipe. */
   theme?: Tints;
   selected: Ref | null;
+  /** The parts that are taken together, when there are several. */
+  group?: readonly Ref[];
   draft: Draft | null;
   /** The cross that the arrow keys move. */
   cross: Point | null;
@@ -284,6 +287,20 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
   if (gauge) svg.append(s('path', { class: 'chosen', d: ringOf({ x: on(gauge.at).x, y: on(gauge.at).y + 1 }, 14) }));
   if (link) svg.append(s('path', { class: 'chosen is-line', d: lineOf(link.path) }));
   if (area) svg.append(s('path', { class: 'chosen is-area', d: `${lineOf(area.outline)}z` }), s('path', { class: 'corners', d: area.outline.map((corner) => boxOf(on(corner), 5)).join('') }));
+
+  // Several parts taken together: one path of rings, one of lines and one of outlines, however many they are.
+  if (scene.group?.length) {
+    const taken = marksOf(scene.group);
+    const rings = [
+      ...network.nodes.filter(({ kind, id }) => among(taken, { kind, id })).map(({ at }) => ringOf(on(at), 11)),
+      ...network.gauges.filter(({ id }) => among(taken, { kind: 'gage', id })).map(({ at }) => ringOf({ x: on(at).x, y: on(at).y + 1 }, 13)),
+    ].join('');
+    const lines = network.links.filter(({ kind, id }) => among(taken, { kind, id })).map(({ path }) => lineOf(path)).join('');
+    const outlines = network.areas.filter(({ id }) => among(taken, { kind: 'subcatchment', id })).map(({ outline }) => `${lineOf(outline)}z`).join('');
+    if (lines) svg.append(s('path', { class: 'chosen is-line is-many', d: lines }));
+    if (outlines) svg.append(s('path', { class: 'chosen is-area is-many', d: outlines }));
+    if (rings) svg.append(s('path', { class: 'chosen is-many', d: rings }));
+  }
 
   const { draft } = scene;
   if (draft?.kind === 'link' && draft.to) svg.append(s('path', { class: 'draft', d: lineOf([draft.from, draft.to]) }));

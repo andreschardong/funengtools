@@ -1911,6 +1911,115 @@ test('fits an empty map to a drawing, and saves the map for a GIS', { tag: '@eng
   await expect(page.locator('#save-map-note')).toHaveText('Nothing was saved: the map is empty.');
 });
 
+/** Where a part is on the map, counted from the corner of the map: the middle of the ring around it when it is picked. */
+async function spot(page: Page, name: string): Promise<{ x: number; y: number }> {
+  await page.locator('#find').selectOption({ label: name });
+  await expect(page.locator('#props-title')).toContainText(name);
+  return page.evaluate(() => {
+    const [map, ring] = ['#map', '#map > svg .chosen'].map((part) => document.querySelector(part)!.getBoundingClientRect()) as [DOMRect, DOMRect];
+    return { x: ring.left + ring.width / 2 - map.left, y: ring.top + ring.height / 2 - map.top };
+  });
+}
+/** That place on the screen, with the map in sight. */
+async function onScreen(page: Page, { x, y }: { x: number; y: number }): Promise<[number, number]> {
+  const map = page.locator('#map');
+  await map.scrollIntoViewIfNeeded();
+  const box = (await map.boundingBox())!;
+  return [box.x + x, box.y + y];
+}
+
+test('takes several parts together: on the map, into the table, and away', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  const title = page.locator('#props-title');
+  const counts = page.locator('#group-counts');
+  const rings = page.locator('#map > svg .chosen.is-many');
+  const names = page.locator('#sheet tbody th');
+  const several = page.locator('.draw-tool[data-tool="several"]');
+  const [first, second] = [await spot(page, 'MH1'), await spot(page, 'MH2')];
+  await page.locator('#find').selectOption('');
+  await expect(title).toHaveText('The model');
+
+  // With the tool, one part after the other. The first is simply picked; from the second on they are a handful.
+  await several.click();
+  await expect(several).toHaveAttribute('aria-pressed', 'true');
+  await expect(note(page)).toContainText('the parts to take together');
+  await page.mouse.click(...(await onScreen(page, first)));
+  await expect(title).toHaveText('Junction MH1');
+  await page.mouse.click(...(await onScreen(page, second)));
+  await expect(title).toHaveText('2 parts together');
+  await expect(counts).toHaveText('2 junctions.');
+  await expect(rings).toHaveCount(1);
+  await expect(page.locator('#map > svg')).toHaveAttribute('aria-label', /2 junctions are taken together\.$/);
+  // Empty ground lets nothing go, and a part that is tapped again leaves the handful.
+  await tap(page, 0.03, 0.6);
+  await expect(title).toHaveText('2 parts together');
+  await page.mouse.click(...(await onScreen(page, first)));
+  await expect(title).toHaveText('Junction MH2');
+
+  // A box takes the nodes in it and the pipe that has both its ends in it: MH1, MH2 and P1 between them.
+  const [fromX, fromY] = await onScreen(page, { x: first.x - 12, y: first.y - 12 });
+  const [toX, toY] = await onScreen(page, { x: second.x + 12, y: second.y + 12 });
+  await page.mouse.move(fromX, fromY);
+  await page.mouse.down();
+  await page.mouse.move((fromX + toX) / 2, toY, { steps: 3 });
+  await expect(page.locator('#map .band')).toBeVisible();
+  await page.mouse.move(toX, toY, { steps: 3 });
+  await page.mouse.up();
+  await expect(page.locator('#map .band')).toHaveCount(0);
+  await expect(title).toHaveText('3 parts together');
+  await expect(counts).toHaveText('2 junctions and 1 pipe.');
+  await expect(rings).toHaveCount(2);
+  expect((await new AxeBuilder({ page }).include('#props').analyze()).violations.map(({ id }) => id)).toEqual([]);
+
+  // Into the table: the rows of the handful, ticked, and no others.
+  await page.locator('#props [data-table="conduit"]').click();
+  await expect(page.locator('#sheet-kind')).toHaveValue('conduit');
+  await expect(names).toHaveText(['P1']);
+  await expect(page.locator('#sheet-only')).toBeChecked();
+  await expect(page.locator('#sheet-ticked')).toHaveText('1 of 11 pipes ticked.');
+  await expect(page.locator('#sheet').getByLabel('Tick P1', { exact: true })).toBeChecked();
+  // All the rows again, with the tick still on the one.
+  await page.locator('#sheet-only').uncheck();
+  await expect(names).toHaveCount(11);
+  await expect(page.locator('#sheet-ticked')).toHaveText('1 of 11 pipes ticked.');
+
+  // And the other way: rows that are ticked in the table become the handful on the map.
+  await expect(page.locator('#sheet-on-map')).toBeEnabled();
+  await page.locator('#sheet').getByLabel('Tick P2', { exact: true }).check();
+  await page.locator('#sheet').getByLabel('Tick P5', { exact: true }).check();
+  await page.locator('#sheet-on-map').click();
+  await expect(title).toHaveText('3 parts together');
+  await expect(counts).toHaveText('3 pipes.');
+  await expect(rings).toHaveCount(1);
+
+  // Deleted in one step, and back in one step. SWMM is not asked what it makes of the hole: this is about the model.
+  await page.locator('#auto').uncheck();
+  await page.locator('#delete-group').click();
+  await expect(note(page)).toHaveText('3 pipes are gone. Undo brings them back.');
+  await expect(title).toHaveText('The model');
+  await expect(page.locator('#props .counts')).toContainText('8 pipes');
+  await expect(names).toHaveCount(8);
+  await page.click('#undo');
+  await expect(page.locator('#props .counts')).toContainText('11 pipes');
+  await expect(names).toHaveCount(11);
+
+  // Without the tool: Shift and a click add a part to the one that is picked, and Escape lets go of them all.
+  // The map moved to the three pipes, so the manholes are somewhere else on the screen now.
+  await page.locator('.draw-tool[data-tool="select"]').click();
+  const [here, there] = [await spot(page, 'MH1'), await spot(page, 'MH2')];
+  expect(Math.hypot(here.x - first.x, here.y - first.y)).toBeGreaterThan(5);
+  await page.locator('#find').selectOption('');
+  await page.mouse.click(...(await onScreen(page, here)));
+  await expect(title).toHaveText('Junction MH1');
+  await page.keyboard.down('Shift');
+  await page.mouse.click(...(await onScreen(page, there)));
+  await page.keyboard.up('Shift');
+  await expect(title).toHaveText('2 parts together');
+  await page.locator('#map').press('Escape');
+  await expect(title).toHaveText('The model');
+  await expect(rings).toHaveCount(0);
+});
+
 test('lets only its scripts run the engine, and has a page for lost visitors', async ({ page, request }) => {
   const home = await request.get('/');
   expect(home.headers()['content-security-policy']).toContain("script-src 'self';");

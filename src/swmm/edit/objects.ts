@@ -336,6 +336,44 @@ export function remove(doc: Doc, ref: Ref): Removed {
   return { doc: [...also, ref].reduce(dropOne, doc), also, left: left.map((row) => row[0] as string) };
 }
 
+/**
+ * Takes several parts out at once, in one pass through the file: what `remove` does for one, for all of them. The links
+ * of a node that goes go with it, and a subcatchment that stays is named when it loses its rain or the place it drains to.
+ */
+export function removeMany(doc: Doc, refs: readonly Ref[]): Removed {
+  const model = modelOf(doc);
+  const gone: Record<Family, Set<string>> = { node: new Set(), link: new Set(), subcatchment: new Set(), gage: new Set() };
+  const home = new Map<Kind, Set<string>>();
+  const take = ({ kind, id }: Ref): void => {
+    gone[familyOf(kind)].add(key(id));
+    home.set(kind, (home.get(kind) ?? new Set()).add(key(id)));
+  };
+  refs.forEach(take);
+  const also: Ref[] = [];
+  for (const kind of FAMILIES.link) {
+    for (const [id, from, to] of rowsOf(model, HOME[kind])) {
+      if (id === undefined || gone.link.has(key(id))) continue;
+      if (gone.node.has(key(from ?? '')) || gone.node.has(key(to ?? ''))) also.push({ kind, id });
+    }
+  }
+  also.forEach(take);
+  // A subcatchment may drain to another one, unless a node has that name: SWMM looks for the node first.
+  const drained = (outlet: string): boolean => gone.node.has(key(outlet)) || (gone.subcatchment.has(key(outlet)) && !find(model, 'node', outlet));
+  const left = rowsOf(model, 'SUBCATCHMENTS')
+    .filter(([id, gauge, outlet]) => id !== undefined && !gone.subcatchment.has(key(id)) && (gone.gage.has(key(gauge ?? '')) || drained(outlet ?? '')))
+    .map((row) => row[0] as string);
+
+  let next = doc;
+  for (const [kind, names] of home) next = changeRows(next, HOME[kind], (row) => (row[0] !== undefined && names.has(key(row[0])) ? null : undefined));
+  for (const family of Object.keys(gone) as Family[]) {
+    const names = gone[family];
+    if (names.size === 0) continue;
+    for (const section of OWN[family]) next = changeRows(next, section, (row) => (row[0] !== undefined && names.has(key(row[0])) ? null : undefined));
+    next = changeRows(next, 'TAGS', (row) => (key(row[0] ?? '') === TAG[family] && names.has(key(row[1] ?? '')) ? null : undefined));
+  }
+  return { doc: next, also, left };
+}
+
 // ---------------------------------------------------------------- names
 
 /** Where the file names a part of each family, besides the row that makes it. */

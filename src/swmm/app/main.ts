@@ -12,7 +12,7 @@ import { BLANK_NAME, blank } from '../edit/blank';
 import { modelOf, parseDoc, replaceRows, writeDoc } from '../edit/doc';
 import type { Doc } from '../edit/doc';
 import { NAMES, factsOf, fieldsOf, modelFields } from '../edit/fields';
-import { addArea, addGage, addLink, addNode, areaOf, familyOf, find, lengthOf, measure, nameProblem, namesOf, perArea, place, remove, rename, reverse, sameRef, setCell, setOutline, troubleOf, write } from '../edit/objects';
+import { addArea, addGage, addLink, addNode, areaOf, familyOf, find, lengthOf, measure, nameProblem, namesOf, perArea, place, remove, removeMany, rename, reverse, sameRef, setCell, setOutline, troubleOf, write } from '../edit/objects';
 import type { Family, Kind, Ref } from '../edit/objects';
 import { CRASHED } from '../engine/result';
 import { runModel } from '../engine/run';
@@ -32,6 +32,7 @@ import type { Drawn, Line, Strip } from './chart';
 import { EXAMPLE, EXAMPLE_NAME } from './example';
 import { LayerError, around, cornersOfPicture, drawingMatrix, drawingOf, laid as carried, layerFileOf, pictureMatrix, readDxf, readGeoJson, readShapefile, readWorld, stemOf, worldOver } from './layers';
 import type { Drawing, Ground, LayerFile, Shapes, World } from './layers';
+import { byKind, countOfKind, countsOf, groundOf, joined, partsIn, toggled } from './group';
 import { drawMap, fit } from './map';
 import { mapFile } from './mapfile';
 import type { Column } from './mapfile';
@@ -56,7 +57,7 @@ import type { Units } from './versus';
 
 type Shown = 'node' | 'link' | 'subcatchment';
 type Chosen = { kind: 'system' } | { kind: Shown; index: number };
-type Tool = 'select' | 'junction' | 'outfall' | 'storage' | LinkKind | 'subcatchment' | 'gage';
+type Tool = 'select' | 'several' | 'junction' | 'outfall' | 'storage' | LinkKind | 'subcatchment' | 'gage';
 
 interface Project {
   name: string;
@@ -145,6 +146,8 @@ let project: Project | null = null;
 let past: Doc[] = [];
 let future: Doc[] = [];
 let selected: Ref | null = null;
+/** The parts that are taken together, when there are two or more. One part alone is `selected`. */
+let group: Ref[] = [];
 let tool: Tool = 'select';
 /** The node that a link is being drawn from. */
 let chain: string | null = null;
@@ -300,6 +303,7 @@ function open(name: string, text: string, files: Map<string, Uint8Array>, exampl
   byId('place-problem').textContent = '';
   stopPlaying();
   [wanted, profile, side, timed, stopped, mapTimed, frames] = [null, null, null, false, -1, false, null];
+  group = [];
   [past, future, selected, tool, chain, corners, hover, cross, moving, outcome, view, whole, message, cursor] = [[], [], null, 'select', null, [], null, null, null, null, null, true, '', -1];
   const units = key(mapWord(modelNow(), 'UNITS')[0] ?? '');
   // A map in metres or feet can be measured. One in degrees, or in nobody knows what, cannot.
@@ -409,6 +413,12 @@ function changed(note: string): void {
   whole = false;
   // What was selected may be gone, or go by another name.
   if (selected) selected = find(modelNow(), familyOf(selected.kind), selected.id);
+  if (group.length) {
+    const model = modelNow();
+    const still = group.flatMap((ref) => find(model, familyOf(ref.kind), ref.id) ?? []);
+    // A part that was just drawn or moved is the one in hand, and the handful is let go.
+    [group, selected] = selected ? [[], selected] : still.length === 1 ? [[], still[0] as Ref] : [still, null];
+  }
   if (chain !== null && !find(modelNow(), 'node', chain)) chain = null;
   message = note;
   keepSoon();
@@ -1774,11 +1784,11 @@ function showMap(): void {
   const pointer = hover ?? (keyed ? cross : null);
   const draft: Draft | null = from ? { kind: 'link', from, to: pointer } : corners.length ? { kind: 'area', corners, to: pointer } : null;
   map = drawMap({
-    network, marks, before: marks ? againstNow()?.marks ?? null : null, theme: tinted, selected, draft, cross: keyed ? cross : null,
+    network, marks, before: marks ? againstNow()?.marks ?? null : null, theme: tinted, selected, group, draft, cross: keyed ? cross : null,
     // While lengths come from the map, one unit of it is one metre or one foot, as the flow unit has it.
     // Who said what the coordinates are has said their unit as well.
     unit: project.place ? (project.place.system === 'degrees' ? '°' : 'm') : measured ? (isMetric(model) ? 'm' : 'ft') : units === 'METERS' ? 'm' : units === 'FEET' ? 'ft' : units === 'DEGREES' ? '°' : '',
-    label: `Map of the model: ${count(network.nodes.length, 'node')}, ${count(network.links.length, 'link')} and ${count(network.areas.length, 'subcatchment')}.${marks ? ` ${count(marks.flooded.size, 'node')} flooded and ${count(marks.full.size, 'pipe')} ran full; they are listed under Worst first.` : ''}${painted}`,
+    label: `Map of the model: ${count(network.nodes.length, 'node')}, ${count(network.links.length, 'link')} and ${count(network.areas.length, 'subcatchment')}.${marks ? ` ${count(marks.flooded.size, 'node')} flooded and ${count(marks.full.size, 'pipe')} ran full; they are listed under Worst first.` : ''}${painted}${group.length ? ` ${countsOf(group)} are taken together.` : ''}`,
   }, view, width, height);
   map.fill(now?.wet ?? null);
   showWhen(now);
@@ -2033,12 +2043,42 @@ function reveal(ref: Ref): void {
   whole = false;
 }
 
+/** Takes these parts together. One alone is simply selected, and none is nothing selected. */
+function takeTogether(next: Ref[], show = false): void {
+  [group, selected] = next.length === 1 ? [[], next[0] as Ref] : [next, null];
+  cursor = -1;
+  message = group.length && !wide.matches ? `${countsOf(group)} taken together: what to do with them is under the map.` : '';
+  const ground = show && group.length ? groundOf(networkNow(), group) : null;
+  if (ground && view) {
+    // All of them in view, with some ground around them. A handful on one spot keeps the scale of the map.
+    const [across, up] = [ground.maxX - ground.minX, ground.maxY - ground.minY];
+    const margin = Math.max(across, up) * 0.15;
+    const near = fit({ minX: ground.minX - margin, minY: ground.minY - margin, maxX: ground.maxX + margin, maxY: ground.maxY + margin }, mapSize.width, mapSize.height);
+    view = Math.max(across, up) > 0 ? near : { ...view, x: near.x, y: near.y };
+    whole = false;
+  }
+  refresh();
+  showProfile();
+  showChosen();
+}
+
+function removeGroup(): void {
+  if (!project || group.length < 2) return;
+  const gone = group;
+  const { doc, also, left } = removeMany(project.doc, gone);
+  group = [];
+  const dry = left.length ? ` ${list(left.slice(0, 4))}${left.length > 4 ? ' and others' : ''} now ${left.length === 1 ? 'has' : 'have'} no rain or ${left.length === 1 ? 'drains' : 'drain'} to nothing.` : '';
+  apply(doc, `${countsOf(gone)} are gone${also.length ? `, and ${count(also.length, 'link')} that ended at their nodes` : ''}.${dry} Undo brings them back.`);
+  byId('map').focus({ preventScroll: true });
+}
+
 /** As many decimals as a pixel of the map is worth. */
 const decimals = (): number => Math.min(Math.max(Math.ceil(-Math.log10(map?.perPixel ?? 1)), 0), 8);
 const rounded = ({ x, y }: Point): Point => ({ x: Number(x.toFixed(decimals())), y: Number(y.toFixed(decimals())) });
 
 function select(ref: Ref | null, show = false): void {
   selected = ref;
+  group = [];
   cursor = -1;
   // On a narrow screen the form is out of sight when a part is picked on the map.
   message = ref && !show && !wide.matches ? `${NAMES[ref.kind]} ${ref.id}: its numbers are under the map.` : '';
@@ -2053,6 +2093,8 @@ const HELP: Record<Tool, () => string> = {
     const lost = project ? networkNow().unplaced : 0;
     return `${lost ? `${count(lost, 'part')} of this model ${lost === 1 ? 'has' : 'have'} no place on the map: pick ${lost === 1 ? 'it' : 'them'} from the Show menu. ` : ''}${tap()} a part to see and change its numbers.${touch.matches ? ' Drag the one you picked to move it.' : ' Drag a node to move it.'}`;
   },
+  several: () => (group.length ? `${countsOf(group)} taken together. ${tap()} another part to add it, or one of them to let it go.`
+    : `${tap()} the parts to take together, one after the other, or drag a box around them. A pipe belongs to a box that has both its ends.`),
   junction: () => `${tap()} the map where the junction goes: a manhole, or any place where pipes meet.`,
   outfall: () => `${tap()} the map where the water leaves the model.`,
   storage: () => `${tap()} the map where the pond or tank goes.`,
@@ -2098,10 +2140,16 @@ function closeArea(): void {
 }
 
 /** What a tap on the map does, with the tool that is in hand. */
-function tapAt(clientX: number, clientY: number): void {
+function tapAt(clientX: number, clientY: number, more = false): void {
   if (!project || !map) return;
   const at = rounded(map.at(clientX, clientY));
   const { doc } = project;
+  if (tool === 'several' || (tool === 'select' && more)) {
+    // One more for the handful, or one less. Empty ground changes nothing: a slip of the hand must not let go of forty pipes.
+    const hit = map.pick(clientX, clientY);
+    if (hit) takeTogether(toggled(group.length ? group : selected ? [selected] : [], hit));
+    return;
+  }
   if (tool === 'select') {
     select(map.pick(clientX, clientY));
     return;
@@ -2174,7 +2222,14 @@ function tapAt(clientX: number, clientY: number): void {
 function watchMap(): void {
   const box = byId('map');
   const down = new Map<number, { x: number; y: number }>();
-  type Gesture = { type: 'pan'; view: View } | { type: 'node'; ref: Ref } | { type: 'corner'; area: string; corner: number } | { type: 'pinch'; apart: number; scale: number };
+  type Gesture = { type: 'pan'; view: View } | { type: 'node'; ref: Ref } | { type: 'corner'; area: string; corner: number } | { type: 'pinch'; apart: number; scale: number } | { type: 'box' };
+  /** The box that is being dragged around several parts. */
+  const band = h('div', { class: 'band', 'aria-hidden': 'true' });
+  const showBand = (fromX: number, fromY: number, toX: number, toY: number): void => {
+    const frame = box.getBoundingClientRect();
+    Object.assign(band.style, { left: `${Math.min(fromX, toX) - frame.left}px`, top: `${Math.min(fromY, toY) - frame.top}px`, width: `${Math.abs(toX - fromX)}px`, height: `${Math.abs(toY - fromY)}px` });
+    if (!band.isConnected) box.append(band);
+  };
   let gesture: (Gesture & { x: number; y: number; moved: boolean }) | null = null;
   const apartOf = (): number => {
     const [a, b] = [...down.values()];
@@ -2191,6 +2246,11 @@ function watchMap(): void {
       return;
     }
     gesture = { ...start, type: 'pan', view };
+    // A box around several parts: with the tool for it, or with Shift held down.
+    if (tool === 'several' || (tool === 'select' && event.shiftKey && event.pointerType === 'mouse')) {
+      gesture = { ...start, type: 'box' };
+      return;
+    }
     if (tool !== 'select') return;
     const corner = map.corner(event.clientX, event.clientY);
     if (corner !== null && selected) {
@@ -2221,6 +2281,10 @@ function watchMap(): void {
     const [dx, dy] = [event.clientX - gesture.x, event.clientY - gesture.y];
     if (!gesture.moved && Math.hypot(dx, dy) < (event.pointerType === 'mouse' ? 4 : 9)) return;
     gesture.moved = true;
+    if (gesture.type === 'box') {
+      showBand(gesture.x, gesture.y, event.clientX, event.clientY);
+      return;
+    }
     if (gesture.type === 'pan') {
       box.classList.add('is-moving');
       view = { ...gesture.view, x: gesture.view.x - dx / view.scale, y: gesture.view.y + dy / view.scale };
@@ -2237,12 +2301,19 @@ function watchMap(): void {
     gesture = null;
     moving = null;
     box.classList.remove('is-moving');
+    band.remove();
     if (!ended || !project || event.type === 'pointercancel') {
       drawSoon();
       return;
     }
-    if (!ended.moved) tapAt(event.clientX, event.clientY);
-    else if (moved && 'ref' in moved) {
+    if (!ended.moved) tapAt(event.clientX, event.clientY, event.shiftKey || event.ctrlKey || event.metaKey);
+    else if (ended.type === 'box') {
+      if (!map) return;
+      const [from, to] = [map.at(ended.x, ended.y), map.at(event.clientX, event.clientY)];
+      const found = partsIn(networkNow(), { minX: Math.min(from.x, to.x), minY: Math.min(from.y, to.y), maxX: Math.max(from.x, to.x), maxY: Math.max(from.y, to.y) });
+      if (found.length) takeTogether(joined(group.length ? group : selected ? [selected] : [], found));
+      else say('No part lies in that box. A pipe needs both its ends in it, and a subcatchment every corner.');
+    } else if (moved && 'ref' in moved) {
       const placed = place(project.doc, moved.ref, moved.at, decimals());
       selected = moved.ref;
       apply(measured && moved.ref.kind !== 'gage' ? measure(placed, moved.ref.id) : placed, `${NAMES[moved.ref.kind]} ${moved.ref.id} moved.${measured && moved.ref.kind !== 'gage' ? ' Its pipes were measured again.' : ''}`);
@@ -2287,14 +2358,16 @@ function watchMap(): void {
       keyed = true;
       cross ??= rounded({ x: view.x, y: view.y });
       const { clientX, clientY } = map.screen(cross);
-      tapAt(clientX, clientY);
+      tapAt(clientX, clientY, event.shiftKey);
     } else if (event.key === 'Escape') {
       event.preventDefault();
-      if (tool === 'select' && selected) select(null);
+      if (group.length) takeTogether([]);
+      else if (tool === 'select' && selected) select(null);
       else endDrawing();
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
-      removeSelected();
+      if (group.length) removeGroup();
+      else removeSelected();
     } else if (event.key === '+' || event.key === '=') zoom(ZOOM);
     else if (event.key === '-') zoom(1 / ZOOM);
     else if (event.key === '0') fitAll();
@@ -2347,15 +2420,15 @@ function removeSelected(): void {
 /** The table of all parts, once the page is listening. */
 let sheet: Sheet | null = null;
 
-let paneled: { doc: Doc; ref: Ref | null; measured: boolean } | null = null;
+let paneled: { doc: Doc; ref: Ref | null; group: Ref[]; measured: boolean } | null = null;
 function showPanel(): void {
   if (!project) return;
   const box = byId('props');
   const model = modelNow();
   const { doc } = project;
   // Made again only when it would say something else: a run that ends must not wipe what is being typed.
-  if (paneled && paneled.doc === doc && paneled.measured === measured && sameRef(paneled.ref, selected)) return;
-  paneled = { doc, ref: selected, measured };
+  if (paneled && paneled.doc === doc && paneled.measured === measured && sameRef(paneled.ref, selected) && paneled.group === group) return;
+  paneled = { doc, ref: selected, group, measured };
   // Whoever is typing in the panel keeps their place when it is made again.
   const active = document.activeElement instanceof HTMLElement && box.contains(document.activeElement) ? document.activeElement : null;
   const held = active && active.id ? { id: active.id, range: active instanceof HTMLInputElement && active.type === 'text' ? [active.selectionStart, active.selectionEnd] as const : null } : null;
@@ -2378,7 +2451,32 @@ function showPanel(): void {
   const top: Child[] = [h('label', { class: 'control is-inline find' }, h('span', null, 'Show'), menu)];
   const bottom: Child[] = [];
 
-  if (selected) {
+  if (group.length) {
+    // Several parts: no form of one part, but what can be done with all of them.
+    const toTable = byKind(group).map(([kind, names]) => {
+      const button = h('button', { class: 'button is-quiet', type: 'button', 'data-table': kind }, `${countOfKind(kind, names.length)} in the table`);
+      button.addEventListener('click', () => {
+        sheet?.take(kind, names);
+        openPane('table');
+        byId('sheet-kind').focus();
+      });
+      return h('li', null, button);
+    });
+    const drop = h('button', { id: 'delete-group', class: 'button is-quiet', type: 'button' }, 'Delete them');
+    drop.addEventListener('click', removeGroup);
+    const free = h('button', { id: 'let-go', class: 'button is-quiet', type: 'button' }, 'Let go of them');
+    free.addEventListener('click', () => {
+      takeTogether([]);
+      byId('map').focus({ preventScroll: true });
+    });
+    bottom.push(
+      h('p', { id: 'group-counts', class: 'group-counts' }, `${countsOf(group)}.`),
+      h('p', { class: 'field-hint' }, 'One number for all of them is a job for the table: it opens with these rows ticked, and no others in sight.'),
+      h('ul', { class: 'group-kinds' }, ...toTable),
+      h('p', { class: 'buttons' }, drop, free),
+    );
+    fillPanel(box, { title: `${numeral(group.length, 0)} parts together`, top, groups: [], facts: [], bottom }, () => (project as Project).doc, (next) => apply(next));
+  } else if (selected) {
     const ref = selected;
     top.push(fieldRow('f-name', 'Name', 'text', ref.id, (typed) => {
       if (!project) return null;
@@ -2918,6 +3016,12 @@ watchPlace();
 sheet = watchSheet({
   doc: () => project?.doc ?? null,
   selected: () => selected,
+  several: (refs) => {
+    takeTogether(refs, true);
+    showMapAgain();
+    byId('map').focus({ preventScroll: true });
+    byId('map').scrollIntoView({ block: 'nearest' });
+  },
   apply: (next, note) => apply(next, note),
   select: (ref) => {
     // "Show it on the map" needs the map.

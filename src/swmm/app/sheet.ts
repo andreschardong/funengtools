@@ -19,11 +19,15 @@ export interface Host {
   apply: (next: Doc, note: string) => void;
   /** Selects a part and brings it into view on the map. */
   select: (ref: Ref) => void;
+  /** Takes these parts together on the map. */
+  several: (refs: Ref[]) => void;
 }
 export interface Sheet {
   show: () => void;
   /** Opens the table, as its button does: for a page that has a tab in place of the button. */
   open: () => void;
+  /** Shows the table of one kind with these rows ticked, and no others. */
+  take: (kind: Kind, ids: readonly string[]) => void;
 }
 
 /** Rows at a time: a page of inputs that a phone can still carry. */
@@ -51,15 +55,19 @@ export function watchSheet(host: Host): Sheet {
   const setter = byId<HTMLButtonElement>('sheet-set');
   const note = byId('sheet-note');
   const problem = byId('sheet-problem');
+  const onlyBox = byId<HTMLInputElement>('sheet-only');
+  const onMap = byId<HTMLButtonElement>('sheet-on-map');
 
   let open = false;
   let kind: Kind | null = null;
   let search = '';
   let sort: Sort = null;
   let page = 0;
+  /** Whether the table leaves out the rows that are not ticked. A row that loses its tick stays until the table is made again. */
+  let only = false;
   const ticked = new Set<string>();
   /** What the table was made for: it is made again only when one of these is another. */
-  let drawn: { doc: Doc; kind: Kind; search: string; sort: Sort; page: number } | null = null;
+  let drawn: { doc: Doc; kind: Kind; search: string; sort: Sort; page: number; only: boolean } | null = null;
   /** Every part of the kind, and those that the search leaves, in the order of the table. */
   let all: Ref[] = [];
   let rows: Ref[] = [];
@@ -73,6 +81,7 @@ export function watchSheet(host: Host): Sheet {
     const here = rows.filter(({ id }) => ticked.has(key(id))).length;
     byId('sheet-ticked').textContent = ticked.size === 0 ? 'No row is ticked.' : `${numeral(ticked.size, 0)} of ${noun(kind, all.length)} ticked.`;
     setter.disabled = ticked.size === 0 || columns.length === 0;
+    onMap.disabled = ticked.size === 0;
     const box = table.querySelector<HTMLInputElement>('#sheet-all');
     if (box) {
       box.checked = rows.length > 0 && here === rows.length;
@@ -126,6 +135,7 @@ export function watchSheet(host: Host): Sheet {
     for (const name of ticked) if (!names.has(name)) ticked.delete(name);
     const needle = key(search.trim());
     rows = needle ? all.filter(({ id }) => key(id).includes(needle)) : [...all];
+    if (only) rows = rows.filter(({ id }) => ticked.has(key(id)));
     if (sort?.id === 'name') rows.sort((a, b) => natural.compare(a.id, b.id) * (sort?.down ? -1 : 1));
     else if (sort?.at) {
       const words = wordsOf(model, own, sort.at);
@@ -149,7 +159,7 @@ export function watchSheet(host: Host): Sheet {
       shown = sight.map((ref) => ({ ref, fields: cellsOf(doc, ref) }));
       columns = columnsOf(shown.map(({ fields }) => fields));
     }
-    drawn = { doc, kind: own, search, sort, page };
+    drawn = { doc, kind: own, search, sort, page, only };
 
     // Whoever stands in the table stays there while it is made again.
     const held = table.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset['at'] ?? null : null;
@@ -177,7 +187,7 @@ export function watchSheet(host: Host): Sheet {
 
     const [from, to] = [page * PAGE + 1, Math.min((page + 1) * PAGE, rows.length)];
     const searched = needle ? ` with “${search.trim()}” in the name` : '';
-    byId('sheet-range').textContent = rows.length === 0 ? `No ${many(own).replace(/s$/, '')} has “${search.trim()}” in its name.` : rows.length <= PAGE && !needle ? '' : `Rows ${numeral(from, 0)} to ${numeral(to, 0)} of ${numeral(rows.length, 0)}${searched}`;
+    byId('sheet-range').textContent = rows.length === 0 && only && !needle ? 'No row is ticked, so there is none to show.' : rows.length === 0 ? `No ${only ? 'ticked ' : ''}${many(own).replace(/s$/, '')} has “${search.trim()}” in its name.` : rows.length <= PAGE && !needle ? '' : `Rows ${numeral(from, 0)} to ${numeral(to, 0)} of ${numeral(rows.length, 0)}${searched}`;
     byId<HTMLButtonElement>('sheet-before').disabled = page === 0;
     byId<HTMLButtonElement>('sheet-after').disabled = page >= pages - 1;
     byId('sheet-turn').hidden = pages === 1;
@@ -196,8 +206,9 @@ export function watchSheet(host: Host): Sheet {
     if (kind === null || !present.includes(kind)) {
       // Pipes are what gets changed by the dozen.
       kind = present.includes('conduit') ? 'conduit' : present[0] as Kind;
-      [search, sort, page] = ['', null, 0];
+      [search, sort, page, only] = ['', null, 0, false];
       finder.value = '';
+      onlyBox.checked = false;
       ticked.clear();
     }
     opener.setAttribute('aria-expanded', String(open));
@@ -211,7 +222,7 @@ export function watchSheet(host: Host): Sheet {
       kinds.replaceChildren(...present.map((own) => h('option', { value: own }, `${PLURALS[own]} (${numeral(countOf(model, own), 0)})`)));
       kinds.value = kind;
     }
-    if (drawn && drawn.doc === doc && drawn.kind === kind && drawn.search === search && drawn.sort === sort && drawn.page === page) {
+    if (drawn && drawn.doc === doc && drawn.kind === kind && drawn.search === search && drawn.sort === sort && drawn.page === page && drawn.only === only) {
       // Only what is selected may be another: the rows stay, and whatever is being typed in them.
       const chosen = host.selected();
       for (const row of table.querySelectorAll<HTMLElement>('tbody tr')) row.classList.toggle('is-chosen', sameRef(chosen, { kind, id: row.dataset['id'] ?? '' }));
@@ -249,8 +260,9 @@ export function watchSheet(host: Host): Sheet {
   });
   kinds.addEventListener('change', () => {
     kind = kinds.value as Kind;
-    [search, sort, page] = ['', null, 0];
+    [search, sort, page, only] = ['', null, 0, false];
     finder.value = '';
+    onlyBox.checked = false;
     ticked.clear();
     note.textContent = problem.textContent = '';
     show();
@@ -267,6 +279,11 @@ export function watchSheet(host: Host): Sheet {
     page += 1;
     show();
   });
+  onlyBox.addEventListener('change', () => {
+    [only, page] = [onlyBox.checked, 0];
+    show();
+  });
+  onMap.addEventListener('click', () => host.several(all.filter(({ id }) => ticked.has(key(id)))));
   what.addEventListener('change', showValue);
   how.addEventListener('change', showValue);
 
@@ -352,6 +369,15 @@ export function watchSheet(host: Host): Sheet {
     show,
     open: () => {
       if (!open) opener.click();
+    },
+    take: (own, ids) => {
+      [kind, search, sort, page, only, open, drawn] = [own, '', null, 0, true, true, null];
+      finder.value = '';
+      onlyBox.checked = true;
+      ticked.clear();
+      for (const id of ids) ticked.add(key(id));
+      note.textContent = problem.textContent = '';
+      show();
     },
   };
 }
