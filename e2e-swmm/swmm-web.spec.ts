@@ -82,7 +82,7 @@ async function drawSmall(page: Page): Promise<void> {
   await expect(note(page)).toContainText('Subcatchment S1 is drawn and drains to J1');
 }
 
-type Pane = 'chart' | 'profile' | 'table' | 'data' | 'versions' | 'report';
+type Pane = 'chart' | 'profile' | 'table' | 'data' | 'audit' | 'versions' | 'report';
 /**
  * On a wide screen the chart, the pipes from the side, the table, the data, the versions and the report take turns in a drawer
  * under the map, and this opens one of them. A narrow screen has them all on the page, with nothing to open.
@@ -1481,7 +1481,7 @@ test('stops a long run when asked', { tag: '@engines' }, async ({ page }) => {
   await expect(verdict(page)).toHaveText('3 nodes flood');
 });
 
-test('shares the room under the map between six tabs on a wide screen', { tag: '@engines' }, async ({ page }) => {
+test('shares the room under the map between seven tabs on a wide screen', { tag: '@engines' }, async ({ page }) => {
   await open(page);
   const dock = page.locator('#dock');
   const split = page.locator('#split');
@@ -3189,4 +3189,71 @@ test('splits a pipe at a distance, makes the two one again, and takes lengths fr
   await expect(note(page)).toContainText('from the map now');
   await page.locator('#group-lengths').click();
   await expect(note(page)).toHaveText('Their lengths are those of the map already.');
+});
+
+test('audits the model: what SWMM will warn of before it runs, the part on the map, what stops it and what a run adds', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  await tab(page, 'audit');
+  const lead = page.locator('#audit-lead');
+  const heads = page.locator('#audit .audit-kind h3');
+  const lines = (kind: string): Locator => page.locator(`#audit .audit-kind[data-kind="${kind}"] li > span`);
+  const wide = await page.locator('#tabs').isVisible();
+  // The example gives no reason to say anything.
+  await expect(lead).toHaveText('Nothing to remark. This is a list that came up empty, not a certificate.');
+  await expect(heads).toHaveCount(0);
+  if (wide) await expect(page.locator('#tab-audit')).toHaveText('Audit');
+
+  // One mistake, two findings: P3 turned around runs uphill, and MH3 has pipes that end at it and none that leaves.
+  await page.selectOption('#find', { label: 'P3' });
+  await page.getByRole('button', { name: 'Turn it around' }).click();
+  await expect(heads).toHaveText(['Pipes that run uphill 1', 'Nodes with no way out 1']);
+  await expect(lines('uphill')).toHaveText(['P3 starts at 101.4 and ends at 102, 0.6 m higher.']);
+  await expect(lines('deadend')).toHaveText(['2 links end at MH3 and none starts there. Water that gets there can go back up a pipe or out at the top, and nowhere else.']);
+  await expect(page.locator('#audit .audit-kind[data-kind="uphill"] .hint')).toContainText('has a minus in the results');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(lead).toHaveText('2 remarks. SWMM runs the model with all of them.');
+  if (wide) await expect(page.locator('#tab-audit')).toHaveText('Audit (2)');
+  expect((await new AxeBuilder({ page }).include('#audit-part').analyze()).violations.map(({ id }) => id)).toEqual([]);
+
+  // A line shows its part on the map, with its form.
+  await page.getByRole('button', { name: 'MH3, show it on the map' }).click();
+  await expect(page.locator('#props-title')).toHaveText('Junction MH3');
+  await expect(page.locator('#map .chosen')).toHaveCount(1);
+
+  // A flat pipe is said before SWMM has run, and not a second time when its report says the same.
+  await page.selectOption('#find', { label: 'P1' });
+  await type(page, 'Above the node at the end', '0.5');
+  await expect(lines('flat')).toHaveText(['P1 is flat: both ends at 103.']);
+  await expect(page.locator('#audit .audit-kind[data-kind="flat"] .hint')).toContainText('warning 04');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await openReport(page);
+  await expect(page.locator('#report')).toContainText('WARNING 04: minimum elevation drop used for Conduit P1');
+  await tab(page, 'audit');
+  await expect(heads).toHaveText(['Pipes that run uphill 1', 'Pipes with no fall 1', 'Nodes with no way out 1']);
+
+  // What the file does not give away comes from the run: a rain gauge that asks for shorter steps than its series has.
+  await page.setInputFiles('#files', { name: 'steps.inp', mimeType: 'text/plain', buffer: Buffer.from(EXAMPLE.replace(/^(Gauge\s+INTENSITY\s+)0:10/m, '$10:05')) });
+  await expect(page.locator('#loaded')).toContainText('steps.inp');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await tab(page, 'audit');
+  await expect(heads).toHaveText(['From the last run 1']);
+  await expect(lines('run')).toHaveText(['The series of the rain gauge Gauge has longer intervals than the gauge says.']);
+  await page.getByRole('button', { name: 'Gauge, show it on the map' }).click();
+  await expect(page.locator('#props-title')).toHaveText('Rain gauge Gauge');
+
+  // What SWMM would stop at comes first: a pipe that runs uphill under a wave that only runs downhill.
+  const slow = EXAMPLE.replace(/^(FLOW_ROUTING\s+)DYNWAVE/m, '$1KINWAVE').replace(/^(P1\s+MH1\s+MH2\s+100\s+0\.013\s+0\s+)0/m, '$11');
+  expect(slow).not.toBe(EXAMPLE);
+  await page.setInputFiles('#files', { name: 'slow.inp', mimeType: 'text/plain', buffer: Buffer.from(slow) });
+  await expect(page.locator('#loaded')).toContainText('slow.inp');
+  await tab(page, 'audit');
+  await expect(heads.first()).toHaveText('SWMM would stop here 1');
+  await expect(lines('stops')).toHaveText(['P1 runs uphill, from 103 to 103.5. SWMM runs that only with its dynamic wave.']);
+  await expect(lead).toContainText('1 thing that SWMM would stop at');
+
+  // A model with nothing in it has nothing to audit.
+  await page.click('#new');
+  await expect(verdict(page)).toHaveText('An empty map');
+  await expect(page.locator('#audit-part')).toBeHidden();
+  if (wide) await expect(page.locator('#pane-audit .pane-empty')).toBeVisible();
 });

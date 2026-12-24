@@ -55,6 +55,8 @@ import { watchSnow } from './snow';
 import type { SnowForm } from './snow';
 import { watchQuality } from './quality';
 import type { QualityForm } from './quality';
+import { watchAudit } from './audit';
+import type { AuditPane } from './audit';
 import { watchRules } from './rules';
 import type { RulesForm } from './rules';
 import { watchSheet } from './sheet';
@@ -2748,6 +2750,7 @@ let lidForm: LidForm | null = null;
 let qualityForm: QualityForm | null = null;
 let aquiferForm: AquiferForm | null = null;
 let snowForm: SnowForm | null = null;
+let auditPane: AuditPane | null = null;
 
 let paneled: { doc: Doc; ref: Ref | null; group: Ref[]; measured: boolean } | null = null;
 function showPanel(): void {
@@ -2942,6 +2945,7 @@ function refresh(): void {
     aquiferForm?.show();
     snowForm?.show();
     rulesForm?.show();
+    auditPane?.show();
   });
 }
 
@@ -3224,14 +3228,14 @@ const saveModel = (): void => {
 
 // ---------------------------------------------------------------- the drawer under the map
 
-const PANES = ['chart', 'profile', 'table', 'data', 'versions', 'report'] as const;
+const PANES = ['chart', 'profile', 'table', 'data', 'audit', 'versions', 'report'] as const;
 type Pane = typeof PANES[number];
 const ROOMS = ['shut', 'half', 'full'] as const;
 type Room = typeof ROOMS[number];
 /** Where the tab of the drawer and its height are kept between visits. */
 const DOCK = 'swmm-web.dock';
 /** A picture shares the height with the map. A table and a report are read without it, until somebody says otherwise. */
-const ROOMY: Record<Pane, Room> = { chart: 'half', profile: 'half', table: 'full', data: 'half', versions: 'half', report: 'full' };
+const ROOMY: Record<Pane, Room> = { chart: 'half', profile: 'half', table: 'full', data: 'half', audit: 'half', versions: 'half', report: 'full' };
 /** The tab that is open, how much room each tab gets, and the share of the height of one that has the map over it. */
 let drawer: { pane: Pane; rooms: Record<Pane, Room>; share: number } = { pane: 'chart', rooms: { ...ROOMY }, share: 42 };
 
@@ -3415,6 +3419,14 @@ lidForm = watchLids({ doc: () => project?.doc ?? null, apply: (next, note) => ap
 qualityForm = watchQuality({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 aquiferForm = watchAquifers({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 snowForm = watchSnow({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
+auditPane = watchAudit({
+  doc: () => project?.doc ?? null,
+  report: () => (fresh() && outcome ? outcome.result.report : null),
+  select: (ref) => {
+    showMapAgain();
+    select(ref, true);
+  },
+});
 sheet = watchSheet({
   doc: () => project?.doc ?? null,
   selected: () => selected,

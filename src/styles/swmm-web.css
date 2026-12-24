@@ -674,6 +674,17 @@ span.clause-join { padding-left: 2px; line-height: 38px; }
 }
 
 .side > .hint { margin-top: 4px; }
+/* The audit: a list for each kind of finding, the ones that stop SWMM first. */
+.audit-kind { margin-top: 18px; max-width: 62em; }
+.audit-kind h3 { font-size: 1.0625rem; }
+.audit-count { margin-left: 4px; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.audit-kind > .hint { margin-top: 4px; }
+.audit-list { margin: 6px 0 0; padding: 0; list-style: none; }
+.audit-list li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; padding: 7px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.audit-list li > span { flex: 1 1 22em; }
+.audit-list .text-button { flex: none; min-height: 32px; }
+.audit-kind[data-kind='stops'] .audit-list li { padding-left: 12px; border-left: 5px solid var(--bad); }
+
 .worst { margin-top: 18px; }
 .worst h3 { font-size: 1.0625rem; }
 .worst .hint { margin-top: 6px; }
@@ -835,7 +846,7 @@ pre { margin: 12px 0 0; max-height: 70vh; overflow: auto; padding: 14px; border:
   .pane > * { flex: none; }
   .pane > :not(.pane-empty) + * { margin-top: 18px; }
   .pane-empty { color: var(--muted); max-width: 44em; }
-  .desk:not(.has-run) :is(#pane-chart, #pane-profile) > .pane-empty, #pane-profile:has(> #profile-part[hidden]) > .pane-empty, #pane-table:has(> #sheet-part[hidden]) > .pane-empty, #pane-data:has(> #data-part[hidden]) > .pane-empty { display: block; }
+  .desk:not(.has-run) :is(#pane-chart, #pane-profile) > .pane-empty, #pane-profile:has(> #profile-part[hidden]) > .pane-empty, #pane-table:has(> #sheet-part[hidden]) > .pane-empty, #pane-data:has(> #data-part[hidden]) > .pane-empty, #pane-audit:has(> #audit-part[hidden]) > .pane-empty { display: block; }
   .part-head { gap: 6px 16px; }
 
   /* The graph: its numbers on the left, and the picture as high as the drawer. */
