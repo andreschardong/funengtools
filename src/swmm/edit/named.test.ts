@@ -32,7 +32,7 @@ const build = (parts: readonly (readonly [string, string])[], swaps: readonly (r
   return parseDoc(text);
 };
 const ONES = (n: number): string => Array.from({ length: n }, () => '1.0').join(' ');
-const HOME: Record<TableKind, 'TIMESERIES' | 'CURVES' | 'PATTERNS'> = { series: 'TIMESERIES', curve: 'CURVES', pattern: 'PATTERNS' };
+const HOME: Record<TableKind, 'TIMESERIES' | 'CURVES' | 'PATTERNS' | 'TRANSECTS'> = { series: 'TIMESERIES', curve: 'CURVES', pattern: 'PATTERNS', transect: 'TRANSECTS' };
 
 interface Case { kind: TableKind; name: string; use: string; doc: Doc }
 const RULE = (setting: string): readonly [string, string] => ['CONTROLS', `RULE R1\nIF NODE Pond DEPTH > 1\nTHEN ORIFICE O1 SETTING = ${setting}`];

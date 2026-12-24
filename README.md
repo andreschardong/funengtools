@@ -92,13 +92,25 @@ error, with the run read at the times of the measurements on a straight line bet
 stay until the page is closed and are not written into the .inp file.
 
 The Data tab (`src/swmm/app/data.ts`) has what a model keeps under a name of its own, and a menu says which it shows:
-time series, curves, patterns or the control rules. A table is its name, its kind, its numbers as lines of text and a
+time series, curves, patterns, transects or the control rules. A table is its name, its kind, its numbers as lines of text and a
 picture of them (`src/swmm/edit/named.ts`). The places where a line of the file names a table are the places where
 SWMM 5.2 looks one up (every `project_findObject` for a series, a curve or a pattern in its source), and the tests ask
 the engine about each of the twenty-six: with another name in its own section alone the run stops, and with another
 name through the page it runs as before, because the name goes to every line that uses it, the rules among them. A
 table that is still used is not removed, and the page says what uses it. The times of a series and the first numbers of
 a curve go up (`table_validate` in `table.c`), which the forms of a rain gauge and of a pond now refuse as well.
+
+A transect is the fourth kind of table (`src/swmm/edit/transects.ts`): the cross-section of a channel in the HEC-2
+lines of [TRANSECTS], with its ground as text and as a picture, the roughness of the channel and of the two banks, and
+where the banks are. A pipe takes one as its shape, and the shape "Irregular" makes a first ditch where the model has
+none. The lines are read as SWMM 5.2 reads them (`transect.c`, `input.c`), and the tests ask the engine about three
+places where that is not what one would think. The three factors of an X1 line are its eighth, ninth and tenth word,
+one before where the manual's format has them. A transect is worked out when the next NC line comes, and the roughness
+of a channel that is longer than its banks stays multiplied by the root of that factor, so an NC line with 0 for the
+channel after it does not mean the number of the file. And the last transect is worked out when the next section
+begins, so a file that ends with [TRANSECTS] stops with errors 113 and 119: the page says so, and its first change
+moves the section up. When a transect changes, the section is written in the layout of EPA's own program, with an NC
+line before every transect, and the run keeps every number it had.
 
 The form of a junction, a pond or a divider has the water that comes in by itself (`comingIn` in
 `src/swmm/edit/fields.ts`): the steady inflow of [DWF] with a menu for each kind of pattern that the model has, and an
@@ -340,7 +352,7 @@ real ones.
 | `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
 | `what-changed-in-that-swmm-model/`, `src/compare/` | The SWMM comparison: reading a model (`model.ts`), what its sections mean (`parts.ts`), the differences (`diff.ts`) and the checks (`checks.ts`) |
 | `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the desk and its drawer of tabs (`main.ts`), the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the colours of a number (`theme.ts`), the street map (`place.ts`), the drawings behind the map and the map as a file (`layers.ts`, `mapfile.ts`), several parts at once (`group.ts`), their lines in one chart (`together.ts`), measured values and how a run fits them (`measured.ts`), the Data tab with the tables of a model (`data.ts`), the form of the control rules (`rules.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
-| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), every table and where it is used (`named.ts`), control rules (`rules.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
+| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), every table and where it is used (`named.ts`), the cross-sections of channels (`transects.ts`), control rules (`rules.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
 | `engine/`, `src/swmm/engine/` | EPA SWMM 5.2.4 as WebAssembly: how it is built (`engine/build.mjs`, `shim.c`), the compiled engine, and the worker that runs a model (`run.ts`) |
 | `src/swmm/results/` | Reading SWMM's results file (`read.ts`) and report (`report.ts`), peaks and volumes (`summary.ts`), and two runs side by side (`compare.ts`) |
 | `epanet-web/`, `src/epanet/app/` | The page at epanet-web.funengtools.com: its own build (`vite.epanet.config.ts`), Worker and headers, the desk (`main.ts`), its drawer (`drawer.ts`), the verdict (`verdict.ts`), the lowest and highest of every part (`extremes.ts`), the map (`network.ts`, `map.ts`) and its classes (`theme.ts`), the chart (`chart.ts`), the table (`table.ts`), what the file says of a part (`facts.ts`) and the example model |

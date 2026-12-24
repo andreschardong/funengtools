@@ -46,3 +46,28 @@ export function byId<T extends Element = HTMLElement>(id: string): T {
   if (!element) throw new Error(`Missing #${id} in the page`);
   return element as unknown as T;
 }
+
+/** What the keyboard was doing in a field: what it holds, whether that was typed and is not taken yet, and where the cursor is. */
+export interface Typing { value: string; typed: boolean; from: number | null; to: number | null }
+
+/** The typing in a field, to put back after the form around it is drawn again. */
+export function typingOf(element: Element | null): Typing | null {
+  if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) return null;
+  return { value: element.value, typed: element.value !== element.defaultValue, from: element.selectionStart, to: element.selectionEnd };
+}
+
+/**
+ * Puts the typing back into the field that stands where the old one stood. A form that is drawn again a moment after
+ * a change meets a keyboard that has moved on: the field it came to keeps its selection, so that the next key takes
+ * the place of what is there, and keeps what was typed into it meanwhile.
+ */
+export function retype(element: Element | null | undefined, typing: Typing | null): void {
+  if (!typing || !(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) return;
+  if (typing.typed) element.value = typing.value;
+  if (typing.from === null || typing.to === null || element.value !== typing.value) return;
+  try {
+    element.setSelectionRange(typing.from, typing.to);
+  } catch {
+    // A field for a date or a number has no cursor to place.
+  }
+}

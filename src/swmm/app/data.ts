@@ -1,10 +1,10 @@
 // The Data tab: a menu says what it shows, and one thing is shown at a time. The tables of a model are here, time
-// series, curves and patterns, each with its name, its kind, its numbers as lines of text and a picture of them. The
-// control rules have a form of their own (rules.ts), which this menu shows and hides.
+// series, curves, patterns and the transects of channels, each with its name, its kind, its numbers as lines of text
+// and a picture of them. The control rules have a form of their own (rules.ts), which this menu shows and hides.
 import { key, rowsOf } from '../../compare/model';
 import type { Model } from '../../compare/model';
 import { count, list } from '../../compare/words';
-import { byId, h, s } from '../../shared/dom';
+import { byId, h, retype, s, typingOf } from '../../shared/dom';
 import { digits } from '../../shared/numbers';
 import { modelOf, once } from '../edit/doc';
 import type { Doc } from '../edit/doc';
@@ -15,6 +15,8 @@ import type { PatternType, Table, TableKind } from '../edit/named';
 import { rulesOf } from '../edit/rules';
 import { curveOf, seriesOf } from '../edit/tables';
 import type { Outcome } from '../edit/tables';
+import { setBank, setRoughness, stationsText, transectNamed } from '../edit/transects';
+import type { Transect } from '../edit/transects';
 
 export type Showing = TableKind | 'rules';
 export interface Host {
@@ -27,18 +29,20 @@ export interface DataForm {
   show(): void;
 }
 
-const MANY: Record<Showing, string> = { series: 'Time series', curve: 'Curves', pattern: 'Patterns', rules: 'Control rules' };
-const ONE: Record<TableKind, string> = { series: 'Time series', curve: 'Curve', pattern: 'Pattern' };
+const MANY: Record<Showing, string> = { series: 'Time series', curve: 'Curves', pattern: 'Patterns', transect: 'Transects', rules: 'Control rules' };
+const ONE: Record<TableKind, string> = { series: 'Time series', curve: 'Curve', pattern: 'Pattern', transect: 'Transect' };
 const LEAD: Record<TableKind, string> = {
   series: 'A time series is what changes while the model runs: the rain of a gauge, the inflow at a node, the water level at an outfall.',
   curve: 'A curve gives one number by another: the area of a pond by its depth, the flow of a pump by the head against it.',
   pattern: 'A pattern is the multipliers of a dry-weather flow, by the hour, the day of the week or the month. 1 leaves the flow as it is.',
+  transect: 'A transect is the cross-section of a ditch, a creek or any channel that is no pipe: the ground from one side to the other, and how rough it is. A pipe takes it as its shape.',
 };
-const NUMBERS: Record<TableKind, string> = { series: 'Readings', curve: 'Points', pattern: 'Multipliers' };
+const NUMBERS: Record<TableKind, string> = { series: 'Readings', curve: 'Points', pattern: 'Multipliers', transect: 'Ground' };
 const ADDED: Record<TableKind, string> = {
   series: 'two readings of nothing, an hour apart',
   curve: 'a straight line from 0 to 1',
   pattern: 'twenty-four hours of 1, which change nothing',
+  transect: 'a ditch with a flat bottom',
 };
 const CURVE_WORDS: Record<string, string> = {
   STORAGE: 'Storage: area by depth', SHAPE: 'Shape of a pipe: width by depth', DIVERSION: 'Divider: diverted flow by inflow', TIDAL: 'Tide: water level by hour of the day',
@@ -101,6 +105,7 @@ function seriesColumns(model: Model, name: string, units: Units): Columns {
 
 const columnsOf = (model: Model, table: Table, units: Units): Columns => (table.kind === 'curve' ? curveColumns(table.type, units)
   : table.kind === 'series' ? seriesColumns(model, table.name, units)
+  : table.kind === 'transect' ? { first: 'station', firstUnit: units.length, second: 'elevation', secondUnit: units.length, steps: null }
     : { first: table.type === 'MONTHLY' ? 'month' : table.type === 'DAILY' ? 'day of the week' : 'hour of the day', firstUnit: '', second: 'multiplier', secondUnit: '', steps: null });
 
 const withUnit = (word: string, unit: string): string => (unit === '' ? word : `${word} in ${unit}`);
@@ -108,6 +113,7 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 
 function hintOf(table: Table, columns: Columns): string {
   if (table.kind === 'pattern') return PATTERN_HINT[table.type as PatternType] ?? 'One multiplier a line.';
+  if (table.kind === 'transect') return `One point of the ground a line: the station, which is how far across it is, then the elevation, both in ${columns.firstUnit}. From left to right for somebody who looks downstream.`;
   if (table.kind === 'series') return `One reading a line: the time, as 0:10 or in hours, then the ${withUnit(columns.second, columns.secondUnit)}. A date before the time, as month/day/year, where the series runs past a day.`;
   return `One point a line: the ${withUnit(columns.first, columns.firstUnit)}, then the ${withUnit(columns.second, columns.secondUnit)}. The first number goes up from line to line.`;
 }
@@ -127,6 +133,7 @@ function usesText(uses: readonly string[]): string {
 const numbersOf = (model: Model, table: Table): { text: string; file: string | null } => once(model, `numbers:${table.kind}:${key(table.name)}`, () => {
   if (table.kind === 'curve') return { text: curveOf(model, table.name).text, file: null };
   if (table.kind === 'pattern') return { text: patternOf(model, table.name).text, file: null };
+  if (table.kind === 'transect') return { text: stationsText(transectNamed(model, table.name) as Transect), file: null };
   const series = seriesOf(model, table.name);
   return 'file' in series ? { text: '', file: series.file } : { text: series.text, file: null };
 });
@@ -164,8 +171,8 @@ function thinned(points: readonly { x: number; y: number }[]): readonly { x: num
   return kept;
 }
 
-/** A picture of a table: bars for a pattern, a line for a curve or a series, steps where a value holds until the next. */
-function picture(table: Table, points: readonly { x: number; y: number }[], columns: Columns): HTMLElement | null {
+/** A picture of a table: bars for a pattern, a line for a curve, a series or the ground of a transect, steps where a value holds until the next. */
+function picture(table: Table, points: readonly { x: number; y: number }[], columns: Columns, banks: readonly (readonly [station: number, words: string])[] = []): HTMLElement | null {
   if (points.length === 0) return null;
   const bars = table.kind === 'pattern';
   const ys = points.map(({ y }) => y);
@@ -206,12 +213,14 @@ function picture(table: Table, points: readonly { x: number; y: number }[], colu
   } else {
     const shown = thinned(points);
     const path = shown.map(({ x, y }, i) => (i === 0 ? `M${px(x).toFixed(1)} ${py(y).toFixed(1)}` : columns.steps === 'after' ? `H${px(x).toFixed(1)}V${py(y).toFixed(1)}` : columns.steps === 'before' ? `V${py(y).toFixed(1)}H${px(x).toFixed(1)}` : `L${px(x).toFixed(1)} ${py(y).toFixed(1)}`)).join('');
+    // Where the banks of a channel begin, when that is not at its ends.
+    for (const [station, words] of banks) if (station > left && station < right) marks.push(s('line', { class: 'tc-bank', x1: px(station), x2: px(station), y1: EDGE.top, y2: HEIGHT - EDGE.bottom }, s('title', null, words)));
     marks.push(s('path', { class: 'tc-line', d: path }));
     if (points.length <= DOTS) points.forEach((point, i) => marks.push(s('circle', { class: 'tc-dot', cx: px(point.x), cy: py(point.y), r: 4 }, s('title', null, said(i, point)))));
     for (const [x, anchor] of [[left, 'start'], [(left + right) / 2, 'middle'], [right, 'end']] as const) ticks.push(s('text', { class: 'tc-tick', x: px(x), y: under, 'text-anchor': anchor }, place(x)));
   }
   const title = `${capital(withUnit(columns.second, columns.secondUnit))} by ${withUnit(columns.first.split(',')[0] as string, columns.firstUnit)}`;
-  const spoken = `${title}: ${count(points.length, bars ? 'multiplier' : 'point')}, from ${digits(bottom, 4)} to ${digits(top, 4)}.`;
+  const spoken = `${title}: ${count(points.length, bars ? 'multiplier' : 'point')}, from ${digits(bottom, 4)} to ${digits(top, 4)}.${banks.map(([, words]) => ` ${words}.`).join('')}`;
   return h('figure', { class: 'table-figure' },
     h('figcaption', null, title),
     s('svg', { class: 'table-chart', viewBox: `0 0 ${WIDTH} ${HEIGHT}`, role: 'img', 'aria-label': spoken }, ...grid, ...marks, ...ticks));
@@ -220,7 +229,7 @@ function picture(table: Table, points: readonly { x: number; y: number }[], colu
 function stored(): Showing {
   try {
     const kept = localStorage.getItem(STORE);
-    return kept === 'curve' || kept === 'pattern' || kept === 'rules' ? kept : 'series';
+    return kept === 'curve' || kept === 'pattern' || kept === 'transect' || kept === 'rules' ? kept : 'series';
   } catch {
     return 'series';
   }
@@ -239,7 +248,7 @@ export function watchData(host: Host): DataForm {
   const box = byId('tables');
   let showing = stored();
   /** The table of each kind that the form shows, by its name. */
-  const picked: Record<TableKind, string> = { series: '', curve: '', pattern: '' };
+  const picked: Record<TableKind, string> = { series: '', curve: '', pattern: '', transect: '' };
   let drawn = '';
   /** Where the keyboard goes after the next drawing: to a field that has just come. */
   let next: (() => HTMLElement | null | undefined) | null = null;
@@ -251,8 +260,32 @@ export function watchData(host: Host): DataForm {
     return own.find((table) => key(table.name) === key(picked[kind])) ?? own[0];
   };
 
+  /** What a transect has besides its ground: how rough it is, and where its banks are. */
+  function channel(transect: Transect, units: Units): HTMLElement {
+    const box = (label: string, field: string, value: string): HTMLElement => h('label', { class: 'control is-inline' }, h('span', null, label),
+      h('input', { type: 'text', inputmode: 'decimal', value, 'data-field': field, 'data-key': field, autocomplete: 'off', spellcheck: 'false' }));
+    const [meander, wider, higher] = transect.factors.map((word) => Number(word) || 0) as [number, number, number];
+    const more = [
+      meander !== 0 && meander !== 1 ? `a channel ${digits(meander, 4)} times as long as its banks` : '',
+      wider !== 0 && wider !== 1 ? `every station multiplied by ${digits(wider, 4)}` : '',
+      higher !== 0 ? `${digits(higher, 4)} ${units.length} added to every elevation` : '',
+    ].filter((words) => words !== '');
+    return h('div', { class: 'table-extra' },
+      h('div', { class: 'table-boxes', role: 'group', 'aria-labelledby': 'table-rough' },
+        h('span', { id: 'table-rough', class: 'table-lead' }, 'Roughness, as Manning’s n'),
+        box('Channel', 'rough-2', transect.rough[2]),
+        box('Left bank', 'rough-0', transect.rough[0]),
+        box('Right bank', 'rough-1', transect.rough[1])),
+      h('div', { class: 'table-boxes' },
+        box('The left bank ends at station', 'bank-0', transect.banks[0]),
+        box('The right bank begins at station', 'bank-1', transect.banks[1])),
+      h('p', { class: 'hint' }, `The roughness of a transect takes the place of the roughness of a pipe that has this shape. A channel without banks has its first and its last station as the two above.${more.length === 0 ? '' : ` The file also gives it ${list(more)}: that stays as it is, and the picture has the ground as it is typed.`}`));
+  }
+
   function card(doc: Doc, model: Model, table: Table, units: Units): HTMLElement {
     const kind = table.kind;
+    const transect = kind === 'transect' ? transectNamed(model, table.name) : undefined;
+    const banks = transect ? ([[Number(transect.banks[0]), `The left bank ends at ${transect.banks[0]} ${units.length}`], [Number(transect.banks[1]), `The right bank begins at ${transect.banks[1]} ${units.length}`]] as const) : [];
     const columns = columnsOf(model, table, units);
     const { text, file } = numbersOf(model, table);
     const uses = usesOf(doc, kind, table.name);
@@ -267,8 +300,9 @@ export function watchData(host: Host): DataForm {
             known ? null : h('option', { value: table.type, selected: true }, table.type === '' ? 'Not said' : table.type),
             ...types.map(([type, words]) => h('option', { value: type, selected: type === table.type }, words)))),
         h('button', { class: 'edit', type: 'button', 'data-do': 'drop', 'data-key': 'drop', 'aria-label': `Remove the ${KIND_NAME[kind]} ${table.name}` }, 'Remove')),
-      h('p', { class: 'table-uses' }, uses.length === 0 ? `Nothing in the model uses it yet${kind === 'series' ? ': a rain gauge or an inflow takes it by its name' : kind === 'curve' ? ': a pond, a pump or an outlet takes it by its name' : ': a dry-weather flow takes it by its name'}.` : usesText(uses)),
+      h('p', { class: 'table-uses' }, uses.length === 0 ? `Nothing in the model uses it yet${kind === 'series' ? ': a rain gauge or an inflow takes it by its name' : kind === 'curve' ? ': a pond, a pump or an outlet takes it by its name' : kind === 'transect' ? ': a pipe takes it as its shape, where that is “Irregular”' : ': a dry-weather flow takes it by its name'}.` : usesText(uses)),
       h('p', { class: 'field-problem table-problem', role: 'alert' }, problemOf(model, table) ?? ''),
+      transect ? channel(transect, units) : null,
       file !== null
         ? h('p', { class: 'hint table-file' }, `Its readings are in the file ${file}, which SWMM reads when it runs. The page needs that file beside the model: drop it on the page.`)
         : h('div', { class: 'table-body' },
@@ -276,7 +310,7 @@ export function watchData(host: Host): DataForm {
             h('label', { for: 'table-numbers' }, NUMBERS[kind]),
             h('textarea', { id: 'table-numbers', rows: String(Math.min(Math.max(lines + 1, 6), 14)), 'data-field': 'numbers', 'data-key': 'numbers', 'aria-describedby': 'table-hint', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off' }, text),
             h('p', { id: 'table-hint', class: 'hint' }, hintOf(table, columns))),
-          picture(table, pointsOf(model, table), columns)));
+          picture(table, pointsOf(model, table), columns, banks)));
   }
 
   function draw(doc: Doc, kind: TableKind): void {
@@ -290,6 +324,7 @@ export function watchData(host: Host): DataForm {
       : wrong.length === 0 ? '' : `SWMM would stop at ${list(wrong.slice(0, 4).map((one) => one.name))}${wrong.length > 4 ? ` and ${wrong.length - 4} more` : ''}, and not run.`;
     note.classList.toggle('is-wrong', wrong.length > 0);
     const held = document.activeElement instanceof HTMLElement && box.contains(document.activeElement) ? document.activeElement.dataset['key'] : undefined;
+    const typing = held === undefined ? null : typingOf(document.activeElement);
     box.replaceChildren(...(table === undefined ? [] : [
       h('label', { class: 'control is-inline table-pick' }, h('span', null, ONE[kind]),
         h('select', { id: 'table-pick', 'data-key': 'pick' }, ...own.map((one) => h('option', { value: one.name, selected: one === table }, `${one.name}${wrong.includes(one) ? ' (SWMM would stop)' : ''}`))),
@@ -297,8 +332,9 @@ export function watchData(host: Host): DataForm {
       card(doc, model, table, unitsOf(model)),
     ]));
     const wanted = next ? next() : held === undefined ? null : box.querySelector<HTMLElement>(`[data-key="${held}"]`);
-    next = null;
     wanted?.focus();
+    if (!next) retype(wanted, typing);
+    next = null;
   }
 
   function show(force = false): void {
@@ -309,7 +345,7 @@ export function watchData(host: Host): DataForm {
       return;
     }
     const model = modelOf(doc);
-    const counts: Record<Showing, number> = { series: ownOf(model, 'series').length, curve: ownOf(model, 'curve').length, pattern: ownOf(model, 'pattern').length, rules: rulesOf(doc).rules.length };
+    const counts: Record<Showing, number> = { series: ownOf(model, 'series').length, curve: ownOf(model, 'curve').length, pattern: ownOf(model, 'pattern').length, transect: ownOf(model, 'transect').length, rules: rulesOf(doc).rules.length };
     for (const option of menu.options) {
       const words = `${MANY[option.value as Showing]} (${counts[option.value as Showing]})`;
       if (option.textContent !== words) option.textContent = words;
@@ -325,7 +361,7 @@ export function watchData(host: Host): DataForm {
     // What the form says depends on the tables of this kind, on the one that is shown and what uses it, and on the units.
     const table = pickedOf(model, showing);
     const own = ownOf(model, showing);
-    const sign = JSON.stringify([showing, own, table && [numbersOf(model, table), usesOf(doc, table.kind, table.name), columnsOf(model, table, unitsOf(model))], own.map((one) => problemOf(model, one))]);
+    const sign = JSON.stringify([showing, own, table && [numbersOf(model, table), usesOf(doc, table.kind, table.name), columnsOf(model, table, unitsOf(model)), table.kind === 'transect' ? transectNamed(model, table.name) : null], own.map((one) => problemOf(model, one))]);
     if (!force && sign === drawn) return;
     drawn = sign;
     draw(doc, showing);
@@ -380,6 +416,10 @@ export function watchData(host: Host): DataForm {
       take(outcome, control, `${table.name} is now ${wanted}${uses === 0 ? '' : `, and what uses it has the new name`}.`);
     } else if (field === 'type') {
       take(kind === 'curve' ? setCurveType(doc, table.name, control.value) : setPatternType(doc, table.name, control.value), control);
+    } else if (field.startsWith('rough-')) {
+      take(setRoughness(doc, table.name, Number(field.slice(6)) as 0 | 1 | 2, control.value), control);
+    } else if (field.startsWith('bank-')) {
+      take(setBank(doc, table.name, Number(field.slice(5)) as 0 | 1, control.value), control);
     } else if (field === 'numbers') {
       const columns = columnsOf(model, table, unitsOf(model));
       take(setNumbers(doc, table, control.value, [columns.first.split(',')[0] as string, columns.second.split(',')[0] as string]), control);

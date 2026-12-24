@@ -1,17 +1,18 @@
-// The tables that a model keeps under a name of their own: time series, curves and time patterns. Where each is used,
+// The tables that a model keeps under a name of their own: time series, curves, time patterns and transects. Where each is used,
 // a new one, another name for one (which every line that uses it follows) and taking one out. The places where SWMM 5.2
 // looks a table up by its name are from its source: every call of project_findObject for a series, a curve or a pattern.
-import { key, numberOf, rowsOf } from '../../compare/model';
+import { isMetric, key, numberOf, rowsOf } from '../../compare/model';
 import type { Model, Row, Section } from '../../compare/model';
 import { addLines, changeLines, changeRows, modelOf, once, replaceRows } from './doc';
 import type { Doc } from './doc';
 import { rulesOf } from './rules';
 import { CURVE_TYPES, curvePoints, curvesOf, orderProblem, plain, seriesNames, seriesPoints, setCurve, setSeries } from './tables';
 import type { Outcome, Point } from './tables';
+import { addTransect, removeTransect, setStations, transectNamed, transectsOf } from './transects';
 
-export type TableKind = 'series' | 'curve' | 'pattern';
-const HOME: Record<TableKind, 'TIMESERIES' | 'CURVES' | 'PATTERNS'> = { series: 'TIMESERIES', curve: 'CURVES', pattern: 'PATTERNS' };
-export const KIND_NAME: Record<TableKind, string> = { series: 'time series', curve: 'curve', pattern: 'pattern' };
+export type TableKind = 'series' | 'curve' | 'pattern' | 'transect';
+const HOME: Record<TableKind, 'TIMESERIES' | 'CURVES' | 'PATTERNS' | 'TRANSECTS'> = { series: 'TIMESERIES', curve: 'CURVES', pattern: 'PATTERNS', transect: 'TRANSECTS' };
+export const KIND_NAME: Record<TableKind, string> = { series: 'time series', curve: 'curve', pattern: 'pattern', transect: 'transect' };
 const begins = (word: string | undefined, keyword: string): boolean => word !== undefined && key(word).startsWith(keyword);
 const named = (name: string) => (row: Row): boolean => key(row[0] ?? '') === key(name);
 
@@ -49,9 +50,12 @@ const PLACES: Record<TableKind, readonly Place[]> = {
     { section: 'ADJUSTMENTS', at: (row) => (['N-PERV', 'DSTORE', 'INFIL'].some((word) => begins(row[0], word)) ? [2] : []), say: (row) => `the ${key(row[0] ?? '')} of ${row[1]} by month` },
     { section: 'AQUIFERS', at: () => [13], say: (row) => `the aquifer ${row[0]}` },
   ],
+  transect: [
+    { section: 'XSECTIONS', at: (row) => (begins(row[1], 'IRREGULAR') ? [2] : []), say: (row) => `the shape of ${row[0]}` },
+  ],
 };
 /** The word that a control rule puts before the name of a table. */
-const RULE_WORD: Record<TableKind, string | null> = { series: 'TIMESERIES', curve: 'CURVE', pattern: null };
+const RULE_WORD: Record<TableKind, string | null> = { series: 'TIMESERIES', curve: 'CURVE', pattern: null, transect: null };
 
 export interface Table { kind: TableKind; name: string; /** The kind of a curve or of a pattern, as the file writes it. */ type: string }
 
@@ -62,11 +66,12 @@ export const patternsOf = (model: Model): readonly { name: string; type: string 
   return [...found.values()];
 });
 
-/** Every table of the model: the time series, then the curves, then the patterns, each in the order of the file. */
+/** Every table of the model: the time series, then the curves, the patterns and the transects, each in the order of the file. */
 export const tablesOf = (model: Model): readonly Table[] => once(model, 'tables', () => [
   ...seriesNames(model).map((name) => ({ kind: 'series' as const, name, type: '' })),
   ...curvesOf(model).map(({ name, type }) => ({ kind: 'curve' as const, name, type })),
   ...patternsOf(model).map(({ name, type }) => ({ kind: 'pattern' as const, name, type })),
+  ...transectsOf(model).map(({ name }) => ({ kind: 'transect' as const, name, type: '' })),
 ]);
 export const tableNamed = (model: Model, kind: TableKind, name: string): Table | undefined => tablesOf(model).find((table) => table.kind === kind && key(table.name) === key(name));
 
@@ -151,7 +156,9 @@ export function renameTable(doc: Doc, kind: TableKind, name: string, typed: stri
     for (const i of hit) next[i] = wanted;
     return next;
   };
-  let next = changeRows(doc, HOME[kind], swap(() => [0]));
+  // A transect has its name on its X1 line, after that word. The other tables begin every line with theirs.
+  let next = kind === 'transect' ? changeRows(doc, 'TRANSECTS', (row) => (begins(row[0], 'X1') && key(row[1] ?? '') === key(name) ? [row[0] as string, wanted, ...row.slice(2)] : undefined))
+    : changeRows(doc, HOME[kind], swap(() => [0]));
   for (const { section, at } of PLACES[kind]) next = changeRows(next, section, swap(at));
   const word = RULE_WORD[kind];
   if (word !== null) {
@@ -174,13 +181,14 @@ export function removeTable(doc: Doc, kind: TableKind, name: string): Outcome {
     const shown = uses.slice(0, 3);
     return { problem: `${table.name} is ${shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown.at(-1) as string}`}${uses.length > 3 ? `, and ${uses.length - 3} more` : ''}. Give ${uses.length === 1 ? 'that' : 'those'} another ${KIND_NAME[kind]} first.` };
   }
-  return changeRows(doc, HOME[kind], (row) => (named(name)(row) ? null : undefined));
+  return kind === 'transect' ? removeTransect(doc, table.name) : changeRows(doc, HOME[kind], (row) => (named(name)(row) ? null : undefined));
 }
 
-const STARTS: Record<TableKind, string> = { series: 'Series', curve: 'Curve', pattern: 'Pattern' };
-/** A new table at the end of its section, that SWMM takes as it stands: two readings, two points, or twenty-four ones. */
+const STARTS: Record<TableKind, string> = { series: 'Series', curve: 'Curve', pattern: 'Pattern', transect: 'Transect' };
+/** A new table at the end of its section, that SWMM takes as it stands: two readings, two points, twenty-four ones, or a ditch. */
 export function addTable(doc: Doc, kind: TableKind): { doc: Doc; name: string } {
   const model = modelOf(doc);
+  if (kind === 'transect') return addTransect(doc, isMetric(model));
   const taken = new Set(tablesOf(model).filter((table) => table.kind === kind).map((table) => key(table.name)));
   let number = taken.size + 1;
   while (taken.has(key(`${STARTS[kind]}${number}`))) number += 1;
@@ -194,6 +202,7 @@ export function addTable(doc: Doc, kind: TableKind): { doc: Doc; name: string } 
 /** The numbers of a table, for a picture of it: times in hours for a series, the two numbers of a curve, the place in the day, week or year for a pattern. */
 export function pointsOf(model: Model, { kind, name }: Table): Point[] {
   if (kind === 'pattern') return patternOf(model, name).text.split('\n').flatMap((word, i) => (numberOf(word) === null ? [] : [{ x: i, y: Number(word) }]));
+  if (kind === 'transect') return (transectNamed(model, name)?.points ?? []).flatMap(([station, elevation]) => (numberOf(station) === null || numberOf(elevation) === null ? [] : [{ x: Number(station), y: Number(elevation) }]));
   return kind === 'curve' ? curvePoints(model, name) : seriesPoints(model, name);
 }
 
@@ -218,10 +227,13 @@ export function setPatternType(doc: Doc, name: string, type: string): Outcome {
 }
 
 /** What SWMM stops at in the numbers of a table as the file has it. */
-export const orderOf = (model: Model, table: Table): string | null => (table.kind === 'pattern' ? null : orderProblem(pointsOf(model, table), table.kind));
+export const orderOf = (model: Model, table: Table): string | null => (table.kind === 'pattern' ? null
+  : table.kind === 'transect' ? transectNamed(model, table.name)?.problem ?? null
+    : orderProblem(pointsOf(model, table), table.kind));
 
 /** The numbers of a table as they were typed or pasted, one reading, one point or one multiplier a line. */
 export function setNumbers(doc: Doc, table: Table, text: string, columns?: readonly [string, string]): Outcome {
+  if (table.kind === 'transect') return setStations(doc, table.name, text);
   return table.kind === 'series' ? setSeries(doc, table.name, text)
     : table.kind === 'curve' ? setCurve(doc, table.name, table.type || 'STORAGE', text, columns)
       : setPattern(doc, table.name, table.type, text);

@@ -350,6 +350,13 @@ span.clause-join { padding-left: 2px; line-height: 38px; }
 .table-uses { margin-top: 8px; color: var(--muted); max-width: 48em; overflow-wrap: anywhere; }
 .table-problem { font-size: 0.9375rem; line-height: 1.35; }
 .table-file { margin-top: 8px; max-width: 48em; }
+/* A transect: how rough it is and where its banks are, over its ground. */
+.table-extra { margin-top: 10px; }
+.table-extra > .hint { max-width: 48em; margin-top: 6px; }
+.table-boxes { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+.table-boxes + .table-boxes { margin-top: 8px; }
+.table-boxes input { width: 6em; }
+.table-lead { flex: 0 0 100%; font-weight: 600; }
 .table-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 24px; margin-top: 10px; align-items: start; }
 .table-numbers > label { font-weight: 600; }
 .table-numbers textarea { margin: 4px 0 6px; white-space: pre; overflow-x: auto; }
@@ -362,6 +369,7 @@ span.clause-join { padding-left: 2px; line-height: 38px; }
 .tc-line { fill: none; stroke: var(--s1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .tc-dot { fill: var(--s1); stroke: var(--paper); stroke-width: 2; }
 .tc-bar { fill: var(--s1); }
+.tc-bank { stroke: var(--muted); stroke-dasharray: 4 4; }
 @media (min-width: 700px) {
   .table-body { grid-template-columns: minmax(13em, 19em) minmax(0, 1fr); }
 }

@@ -6,7 +6,8 @@ import { addRows, changeRows, modelOf, once, replaceRows, setTitle, titleOf } fr
 import type { Doc } from './doc';
 import { HOME, addStorm, cell, familyOf, find, lastRowOf, methodOf, named, namesOf, optionText, place, rowOf, setCell, setOption, template, write } from './objects';
 import type { Kind, Ref } from './objects';
-import { patternsOf, seriesFor } from './named';
+import { patternsOf, seriesFor, tablesOf } from './named';
+import { addTransect, transectsOf } from './transects';
 import { curveOf, curvesOf, freeName, plain, seriesNames, seriesOf, setCurve, setSeries } from './tables';
 import type { Outcome } from './tables';
 
@@ -157,7 +158,19 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
     const sizes = labels(now);
     return [
       choice('Shape', 'XSECTIONS', 1, choices, {
-        then: (next, value) => {
+        then: (start, value) => {
+          let next = start;
+          const first = cell(modelOf(next), 'XSECTIONS', id, 2);
+          if (value === 'IRREGULAR') {
+            // The shape is a transect by its name: the first that the model has, or a ditch that is made for it.
+            const have = transectsOf(modelOf(next));
+            if (have.some((one) => key(one.name) === key(first))) return next;
+            if (have[0]) return setCell(next, 'XSECTIONS', id, 2, have[0].name);
+            const made = addTransect(next, unit.metric);
+            return setCell(made.doc, 'XSECTIONS', id, 2, made.name);
+          }
+          // The name of a transect is no height.
+          if (!(value in NAMED_SHAPES) && numberOf(first) === null) next = setCell(next, 'XSECTIONS', id, 2, '1');
           // A box of no width stops SWMM, so a size that the new shape needs starts as the height, and a slope as 1.
           const height = cell(modelOf(next), 'XSECTIONS', id, 2);
           return labels(value).reduce((made, label, i) => (i > 0 && (numberOf(cell(modelOf(made), 'XSECTIONS', id, i + 2)) ?? 0) <= 0 && !(value in NAMED_SHAPES)
@@ -169,7 +182,21 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
         const isName = now in NAMED_SHAPES && !/Height/.test(label);
         const ratio = /slope|Exponent/i.test(label);
         if (!isName) return number(label, 'XSECTIONS', i + 2, { ...(ratio || /Roughness/.test(label) ? {} : { unit: unit.length }), check: i === 0 ? over(0) : notBelow(0) });
-        return { id: `XSECTIONS-${i + 2}`, label, type: 'text', value: cell(model, 'XSECTIONS', id, i + 2), set: (next, typed) => (typed.trim() === '' ? { problem: 'It needs a name.' } : setCell(next, 'XSECTIONS', id, i + 2, typed.trim())) };
+        const value = cell(model, 'XSECTIONS', id, i + 2);
+        // A transect or the curve of a shape is picked from the ones that the model has, where it has any.
+        const names = now === 'IRREGULAR' ? transectsOf(model).map((one) => one.name)
+          : now === 'CUSTOM' ? tablesOf(model).filter((table) => table.kind === 'curve' && key(table.type) === 'SHAPE').map((table) => table.name) : [];
+        const hint = now === 'IRREGULAR' ? 'The ground and the roughness of a transect are in the Data tab. Its roughness takes the place of the one above.'
+          : now === 'CUSTOM' ? 'A curve of the kind “Shape of a pipe”, from the Data tab.' : undefined;
+        if (names.length > 0) {
+          const known = names.find((name) => key(name) === key(value));
+          return {
+            id: `XSECTIONS-${i + 2}`, label, type: 'choice', value: known ?? value, ...(hint === undefined ? {} : { hint }),
+            choices: [...(known === undefined ? [[value, `${value}, which the model has not`] as const] : []), ...names.map((name) => [name, name] as const)],
+            set: (next, typed) => setCell(next, 'XSECTIONS', id, i + 2, typed),
+          };
+        }
+        return { id: `XSECTIONS-${i + 2}`, label, type: 'text', value, ...(hint === undefined ? {} : { hint }), set: (next, typed) => (typed.trim() === '' ? { problem: 'It needs a name.' } : setCell(next, 'XSECTIONS', id, i + 2, typed.trim())) };
       }),
     ];
   };

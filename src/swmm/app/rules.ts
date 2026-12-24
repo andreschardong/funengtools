@@ -4,7 +4,7 @@
 import { key, numberOf } from '../../compare/model';
 import type { Model } from '../../compare/model';
 import { count } from '../../compare/words';
-import { byId, h } from '../../shared/dom';
+import { byId, h, retype, typingOf } from '../../shared/dom';
 import type { Child } from '../../shared/dom';
 import { modelOf } from '../edit/doc';
 import type { Doc } from '../edit/doc';
@@ -177,6 +177,7 @@ export function watchRules(host: Host): RulesForm {
       h('ul', null, ...lines.map((line) => h('li', { class: line.problem ? 'is-wrong' : null }, h('code', null, line.text), line.problem ? h('p', { class: 'field-problem' }, line.problem) : null))),
       h('p', { class: 'hint' }, hint)));
     const held = document.activeElement instanceof HTMLElement && box.contains(document.activeElement) ? document.activeElement.dataset['key'] : undefined;
+    const typing = held === undefined ? null : typingOf(document.activeElement);
     box.replaceChildren(...[
       aside('Named values and formulas', named.map((one) => ({ text: `${one.kind} ${one.text}`, problem: one.problem })), 'A condition can look at them by their names. They are written in the text of the rules, below.'),
       aside('Lines that belong to no rule', stray, 'They are put right in the text of the rules, below.'),
@@ -188,8 +189,9 @@ export function watchRules(host: Host): RulesForm {
       : `${count(rules.length, 'rule')}. ${problems === 0 ? `SWMM takes ${rules.length === 1 ? 'it as it stands' : 'them as they stand'}.` : `SWMM would stop at ${count(problems, 'place')}, marked below, and not run.`}`;
     note.classList.toggle('is-wrong', problems > 0);
     const wanted = next ? next() : held === undefined ? null : box.querySelector<HTMLElement>(`[data-key="${held}"]`);
-    next = null;
     wanted?.focus();
+    if (!next) retype(wanted, typing);
+    next = null;
     if (document.activeElement !== text || text.value === written) {
       written = rulesText(doc);
       text.value = written;

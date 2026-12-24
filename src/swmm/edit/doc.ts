@@ -44,6 +44,10 @@ export function once<T>(model: Model, name: string, make: () => T): T {
   return made.get(name) as T;
 }
 
+/** The section that the file of a model ends with, where the model comes from a file as lines. */
+const lasts = new WeakMap<Model, Section | null>();
+export const lastSectionOf = (model: Model): Section | null => lasts.get(model) ?? null;
+
 export function modelOf(doc: Doc): Model {
   let model = models.get(doc);
   if (!model) {
@@ -60,6 +64,7 @@ export function modelOf(doc: Doc): Model {
       for (const row of rowsIn(part)) if (row) rows.push(row);
     });
     model = { sections, unknown };
+    lasts.set(model, doc.parts.length > 1 ? (doc.parts.at(-1) as Part).name : null);
     models.set(doc, model);
   }
   return model;
@@ -158,6 +163,36 @@ export function addLines(doc: Doc, section: Section, added: readonly string[]): 
   else if (where === 1 && before.lines.length === 1 && before.lines[0] === '') parts[0] = { ...before, lines: [] };
   const head = HEADS[section];
   parts.splice(where, 0, { name: section, head: `[${section}]`, lines: [...(head ? [`;;${head.map((word, i) => word.padEnd(i ? 16 : 14)).join(' ').trimEnd()}`] : []), ...added, ''] });
+  return { ...doc, parts };
+}
+
+/** Puts lines in place of everything that a section has. A model without the section gets it. */
+export function setLines(doc: Doc, section: Section, lines: readonly string[]): Doc {
+  if (!doc.parts.some((part) => part.name === section)) return addLines(doc, section, lines);
+  let first = true;
+  return {
+    ...doc,
+    parts: doc.parts.map((part) => {
+      if (part.name !== section) return part;
+      // The lines go into the first section of that name, and a second one is emptied.
+      const next = first ? [...lines, ''] : [];
+      first = false;
+      return { ...part, lines: next };
+    }),
+  };
+}
+
+/**
+ * Moves a section one up where the file ends with it. SWMM works the last transect out when the next section begins
+ * (input.c), so a file that ends with its transects stops with an error.
+ */
+export function notLast(doc: Doc, section: Section): Doc {
+  const at = doc.parts.length - 1;
+  if (at < 2 || (doc.parts[at] as Part).name !== section) return doc;
+  const parts = [...doc.parts];
+  const [moved] = parts.splice(at, 1) as [Part];
+  // A section ends with the empty line that the next one comes after.
+  parts.splice(at - 1, 0, (moved.lines.at(-1) ?? '').trim() === '' ? moved : { ...moved, lines: [...moved.lines, ''] });
   return { ...doc, parts };
 }
 

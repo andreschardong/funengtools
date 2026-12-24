@@ -2389,7 +2389,7 @@ test('edits the time series, the curves and the patterns of a model in one place
 
   // The storm first: the one series of the example, what it is of and what uses it.
   await expect(menu).toHaveValue('series');
-  await expect(menu.locator('option')).toHaveText(['Time series (1)', 'Curves (1)', 'Patterns (0)', 'Control rules (0)']);
+  await expect(menu.locator('option')).toHaveText(['Time series (1)', 'Curves (1)', 'Patterns (0)', 'Transects (0)', 'Control rules (0)']);
   await expect(pick).toHaveValue('Storm');
   await expect(page.locator('.table-uses')).toHaveText('It is the rain of Gauge.');
   await expect(caption).toHaveText('Rain in mm/h by time');
@@ -2539,4 +2539,102 @@ test('brings water in at a node: a flow that follows a time series, and a steady
   await page.selectOption('#data-show', 'series');
   await page.selectOption('#table-pick', 'Sewage');
   await expect(uses).toContainText('Nothing in the model uses it yet');
+});
+
+test('makes a pipe an open channel by a transect, and edits its ground and its roughness', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  const menu = page.locator('#data-show');
+  const name = page.locator('#tables [data-field="name"]');
+  const ground = page.locator('#table-numbers');
+  const wrong = page.locator('#tables .table-problem');
+  const chart = page.locator('.table-chart');
+  const uses = page.locator('.table-uses');
+  const box = (label: string) => page.locator('#tables').getByLabel(label, { exact: true });
+  // How fast the water of the pipe gets, which its shape and its roughness change.
+  const out = fact(page, 'Fastest');
+
+  // The pipe from the pond's manhole to the creek becomes a ditch: the shape makes a transect where the model has none.
+  await page.selectOption('#find', { label: 'P11' });
+  await expect(page.locator('#chart-title')).toHaveText('Pipe P11');
+  const pipe = await out.textContent();
+  expect(pipe).toMatch(/m\/s$/);
+  await field(page, 'Shape').selectOption('IRREGULAR');
+  await expect(field(page, 'Transect')).toHaveValue('Transect1');
+  await expect(field(page, 'Transect').locator('option')).toHaveText(['Transect1']);
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(verdict(page)).toContainText('flood');
+  await expect(out).not.toHaveText(pipe ?? '');
+  const ditch = await out.textContent();
+
+  // The transect is in the Data tab, with a picture of its ground.
+  await tab(page, 'data');
+  await menu.selectOption('transect');
+  await expect(menu.locator('option:checked')).toHaveText('Transects (1)');
+  await expect(page.locator('#table-pick')).toHaveValue('Transect1');
+  await expect(uses).toHaveText('It is the shape of P11.');
+  await expect(page.locator('.table-figure figcaption')).toHaveText('Elevation in m by station in m');
+  await expect(chart).toHaveAttribute('aria-label', /^Elevation in m by station in m: 4 points, from 0 to 1\.5\./);
+  await expect(ground).toHaveValue('0  1.5\n3  0\n5  0\n8  1.5');
+  await expect(page.getByRole('group', { name: 'Roughness, as Manning’s n' }).getByRole('textbox')).toHaveCount(3);
+  await expect(box('Channel')).toHaveValue('0.03');
+  await expect(page.locator('.tc-bank')).toHaveCount(0);
+
+  // A wider and deeper ditch, pasted as a spreadsheet gives it, with decimal commas: SWMM runs with it.
+  await ground.fill('0\t2,5\n4\t0,5\n4,5\t0\n7,5\t0\n8\t0,5\n12\t2,5');
+  await name.focus();
+  await expect(chart).toHaveAttribute('aria-label', /6 points, from 0 to 2\.5\./);
+  await expect(out).not.toHaveText(ditch ?? '');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  // Ground that goes back is what SWMM stops at: it is said, and the file keeps what it had.
+  await ground.fill('0 2\n4 0\n3 0\n8 2');
+  await name.focus();
+  await expect(wrong).toContainText('Station 3 is at 3, before the 4 of the one at its left.');
+  await expect(ground).toHaveAttribute('aria-invalid', 'true');
+  await ground.fill('0\t2,5\n4\t0,5\n4,5\t0\n7,5\t0\n8\t0,5\n12\t2,5');
+  await name.focus();
+  await expect(wrong).toBeEmpty();
+
+  // Its banks and how rough it is. The banks are drawn where they are not the ends of the ground.
+  await box('The left bank ends at station').fill('4');
+  await box('The left bank ends at station').press('Enter');
+  await box('The right bank begins at station').fill('8');
+  await box('The right bank begins at station').press('Enter');
+  await expect(page.locator('.tc-bank')).toHaveCount(2);
+  await expect(chart).toHaveAttribute('aria-label', /The left bank ends at 4 m\. The right bank begins at 8 m\.$/);
+  const smooth = await out.textContent();
+  await box('Channel').fill('0');
+  await box('Channel').press('Enter');
+  await expect(wrong).toHaveText('Manning\'s n is more than 0.');
+  await box('Channel').fill('0,08');
+  await box('Channel').press('Enter');
+  await expect(box('Channel')).toHaveValue('0.08');
+  await expect(wrong).toBeEmpty();
+  await expect(out).not.toHaveText(smooth ?? '');
+  await box('The left bank ends at station').fill('9');
+  await box('The left bank ends at station').press('Enter');
+  await expect(wrong).toHaveText('The left bank ends at 9, after the right bank begins at 8.');
+  expect((await new AxeBuilder({ page }).include('#data-part').analyze()).violations.map(({ id }) => id)).toEqual([]);
+
+  // Its name is the pipe's too, and it stays while the pipe has it.
+  await name.fill('Outlet_ditch');
+  await name.press('Enter');
+  await expect(field(page, 'Transect')).toHaveValue('Outlet_ditch');
+  await expect(uses).toHaveText('It is the shape of P11.');
+  await page.getByRole('button', { name: 'Remove the transect Outlet_ditch' }).click();
+  await expect(wrong).toHaveText('Outlet_ditch is the shape of P11. Give that another transect first.');
+  // A second one is a ditch of its own, and the pipe can take it.
+  await page.click('#table-add');
+  await expect(name).toHaveValue('Transect2');
+  await expect(uses).toContainText('Nothing in the model uses it yet');
+  await expect(field(page, 'Transect').locator('option')).toHaveText(['Outlet_ditch', 'Transect2']);
+  await field(page, 'Transect').selectOption('Transect2');
+  await expect(uses).toHaveText('It is the shape of P11.');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(verdict(page)).toContainText('flood');
+  // Round again, and the ditches are free to go.
+  await field(page, 'Shape').selectOption('CIRCULAR');
+  await expect(field(page, 'Diameter')).toHaveValue('1');
+  await expect(uses).toContainText('Nothing in the model uses it yet');
+  await page.getByRole('button', { name: 'Remove the transect Transect2' }).click();
+  await expect(menu.locator('option:checked')).toHaveText('Transects (1)');
 });
