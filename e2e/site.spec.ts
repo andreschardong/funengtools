@@ -114,6 +114,7 @@ test('links the home page to every tool', { tag: '@engines' }, async ({ page }) 
   await expect(page.getByRole('link', { name: 'ECCC Rainfall IDF Explorer' })).toHaveAttribute('href', 'https://eccc-idf-explorer.andreschardong.com/');
   await expect(page.getByRole('link', { name: 'SMAP: from rain to river' })).toHaveAttribute('href', 'https://smap.funengtools.com/en/');
   await expect(page.getByRole('link', { name: 'Where does that SWMM model flood?' })).toHaveAttribute('href', 'https://swmm-web.funengtools.com/');
+  await expect(page.getByRole('link', { name: 'Where does that EPANET model run out of pressure?' })).toHaveAttribute('href', 'https://epanet-web.funengtools.com/');
   await page.getByRole('link', { name: 'How rare was that storm?' }).click();
   // The page soon adds the storm it shows to its address.
   await expect(page).toHaveURL(new RegExp(`${STORM}(\\?|$)`));
