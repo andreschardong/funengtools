@@ -334,6 +334,10 @@ async function load(chosenFiles: Iterable<File>): Promise<void> {
 function open(name: string, text: string, files: Map<string, Uint8Array>, example: boolean, byHand: boolean, touched = false, where: Place | null = null): void {
   runner?.abort(new DOMException('Replaced', 'AbortError'));
   runner = null;
+  // A run that the page was watching went with its model: the page is the new model's to fill, also where the new
+  // model is an empty map and nothing runs.
+  watched = false;
+  show('running', false);
   clearTimeout(pending);
   // The versions that were kept belong to the model they were kept from.
   for (const version of versions) version.runner?.abort(new DOMException('Replaced', 'AbortError'));

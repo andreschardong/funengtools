@@ -1481,6 +1481,26 @@ test('stops a long run when asked', { tag: '@engines' }, async ({ page }) => {
   await expect(verdict(page)).toHaveText('3 nodes flood');
 });
 
+test('forgets a run that was under way when another model takes its place, an empty one too', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  // Years of one-second steps: a run that is still going when the next model comes.
+  const long = EXAMPLE.replace(/END_DATE\s+\S+/, 'END_DATE 12/31/2029').replace(/ROUTING_STEP\s+\S+/, 'ROUTING_STEP 1').replace(/REPORT_STEP\s+\S+/, 'REPORT_STEP 01:00:00');
+  await page.setInputFiles('#files', { name: 'long.inp', mimeType: 'text/plain', buffer: Buffer.from(long) });
+  await expect(page.locator('#running')).toBeVisible();
+  await expect(verdict(page)).toHaveText('Running long.inp');
+  // An empty map has nothing to run, and the page says so instead of going on about the run that is gone.
+  await page.click('#new');
+  await expect(verdict(page)).toHaveText('An empty map');
+  await expect(page.locator('#running')).toBeHidden();
+  await expect(page.locator('#loaded')).not.toContainText('long.inp');
+  // And the same with a model that does run.
+  await page.setInputFiles('#files', { name: 'long.inp', mimeType: 'text/plain', buffer: Buffer.from(long) });
+  await expect(verdict(page)).toHaveText('Running long.inp');
+  await page.click('#example');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await expect(page.locator('#running')).toBeHidden();
+});
+
 test('leaves the keyboard in a field when a run ends, and takes whoever waited to the result', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
   await open(page);
   // Two days of one-second steps: a run long enough to start typing in.
