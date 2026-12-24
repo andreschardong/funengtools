@@ -4,11 +4,18 @@
 :root {
   --bad: #b3261e; --second: #c2327a; --wet: #0a7fb8; --full: #c77700;
   --area: rgb(19 33 43 / 0.045); --area-line: #b9c6cc; --pipe: #5a6c76; --on-paper: #00629b; --active: #f3f7f9;
+  /* A number on the map: five steps of one hue for each kind of part, from little to much. On paper much is dark. */
+  --link-1: #84b9f3; --link-2: #519ced; --link-3: #257de0; --link-4: #1b64be; --link-5: #0e3d7e;
+  --node-1: var(--rarity-1); --node-2: var(--rarity-2); --node-3: var(--rarity-3); --node-4: var(--rarity-4); --node-5: var(--rarity-5);
+  --area-1: #89d298; --area-2: #5cb572; --area-3: #2e944e; --area-4: #197037; --area-5: #114c24;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bad: #ff9d92; --second: #e06aa5; --wet: #1c9fd9; --full: #cf8420;
     --area: rgb(255 255 255 / 0.05); --area-line: #3c505c; --pipe: #93a6b0; --on-paper: #ffcf2e; --active: #16242e;
+    /* In the dark much is light: the steps are others of the same hues, and not the same ones turned round. */
+    --link-1: #1757ac; --link-2: #257de0; --link-3: #519ced; --link-4: #84b9f3; --link-5: #cce3fd;
+    --area-1: #266739; --area-2: #318c4c; --area-3: #4eb068; --area-4: #79d28d; --area-5: #b4efbf;
   }
 }
 
@@ -340,6 +347,29 @@
 .place-note { margin-top: 8px; }
 .place-note:empty { display: none; }
 .map-key .legend { margin-top: 8px; }
+/* The number that the map is coloured by, and what each colour stands for: one box, on the map where there is room. */
+.colour-box { margin-top: 10px; border: 2px solid var(--line); border-radius: 8px; background: var(--paper); }
+.colour-box > summary { padding: 10px 12px; font-weight: 600; cursor: pointer; }
+.colour-in { display: grid; gap: 10px; padding: 2px 12px 12px; }
+.colour-of { display: grid; grid-template-columns: 7.2em minmax(0, 1fr); align-items: center; gap: 4px 8px; }
+.colour-of > label { font-weight: 600; }
+.colour-of > select { height: 42px; width: 100%; min-width: 0; padding: 0 8px; border: 2px solid var(--muted); border-radius: 6px; background: var(--field); color: var(--field-ink); font-size: 1.0625rem; font-weight: 500; }
+.scale-part { grid-column: 1 / -1; }
+.scale-part:empty { display: none; }
+.scale-part p { margin: 0; color: var(--muted); font-size: 0.9375rem; line-height: 1.35; }
+.scale { margin: 3px 0 0; padding: 0; list-style: none; display: grid; gap: 1px; font-size: 0.9375rem; }
+.scale li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 8px; --tone: var(--pipe); }
+.scale li::before { content: ''; justify-self: center; }
+.scale-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.scale.is-link li::before { width: 24px; height: 5px; border-radius: 2px; background: var(--tone); }
+.scale.is-link .is-tone-0::before { height: 2px; }
+.scale.is-node li::before { width: 12px; height: 12px; border-radius: 50%; background: var(--tone); border: 1.25px solid var(--ink); }
+.scale.is-node .is-tone-0::before { background: var(--paper); }
+.scale.is-area li::before { width: 20px; height: 13px; background: color-mix(in srgb, var(--tone) 62%, var(--paper)); border: 1px solid var(--area-line); }
+.scale.is-area .is-tone-0::before { background: var(--area); }
+.scale.is-link .is-tone-1 { --tone: var(--link-1); } .scale.is-link .is-tone-2 { --tone: var(--link-2); } .scale.is-link .is-tone-3 { --tone: var(--link-3); } .scale.is-link .is-tone-4 { --tone: var(--link-4); } .scale.is-link .is-tone-5 { --tone: var(--link-5); }
+.scale.is-node .is-tone-1 { --tone: var(--node-1); } .scale.is-node .is-tone-2 { --tone: var(--node-2); } .scale.is-node .is-tone-3 { --tone: var(--node-3); } .scale.is-node .is-tone-4 { --tone: var(--node-4); } .scale.is-node .is-tone-5 { --tone: var(--node-5); }
+.scale.is-area .is-tone-1 { --tone: var(--area-1); } .scale.is-area .is-tone-2 { --tone: var(--area-2); } .scale.is-area .is-tone-3 { --tone: var(--area-3); } .scale.is-area .is-tone-4 { --tone: var(--area-4); } .scale.is-area .is-tone-5 { --tone: var(--area-5); }
 .map-key > .field-problem { margin-top: 8px; }
 .map { position: relative; min-height: 300px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; touch-action: none; }
 /* A map that shows everything, with nothing picked, lets a finger scroll the page past it. */
@@ -375,6 +405,14 @@
 .map .nodes.is-many { fill: var(--pipe); stroke: none; }
 .map .nodes.is-storage { fill: var(--paper); stroke: var(--ink); stroke-width: 2; }
 .map .nodes.is-outfall { fill: var(--ink); stroke: var(--paper); stroke-width: 1.5; }
+/* A number as a colour, and for a pipe as a width too: who cannot tell the colours apart still sees which carry more. */
+.map .areas.is-tone { fill-opacity: 0.62; }
+.map .areas.is-tone-1 { fill: var(--area-1); } .map .areas.is-tone-2 { fill: var(--area-2); } .map .areas.is-tone-3 { fill: var(--area-3); } .map .areas.is-tone-4 { fill: var(--area-4); } .map .areas.is-tone-5 { fill: var(--area-5); }
+.map .links.is-tone-1 { stroke: var(--link-1); stroke-width: 2.5; } .map .links.is-tone-2 { stroke: var(--link-2); stroke-width: 3; } .map .links.is-tone-3 { stroke: var(--link-3); stroke-width: 3.75; }
+.map .links.is-tone-4 { stroke: var(--link-4); stroke-width: 4.5; } .map .links.is-tone-5 { stroke: var(--link-5); stroke-width: 5.5; }
+.map .nodes.is-many.is-under { fill-opacity: 0.16; }
+.map .nodes.is-tone { stroke-width: 1.25; }
+.map .nodes.is-tone-1 { fill: var(--node-1); } .map .nodes.is-tone-2 { fill: var(--node-2); } .map .nodes.is-tone-3 { fill: var(--node-3); } .map .nodes.is-tone-4 { fill: var(--node-4); } .map .nodes.is-tone-5 { fill: var(--node-5); }
 .map .puddle, .map .spill { fill: var(--wet); fill-opacity: 0.82; stroke: var(--paper); stroke-width: 2; }
 .map .puddle.is-fresh { stroke: var(--ink); stroke-width: 3; }
 .map .puddle.is-gone { fill: none; stroke: var(--wet); stroke-width: 2.5; stroke-dasharray: 4 4; }
@@ -532,6 +570,13 @@ pre { margin: 12px 0 0; max-height: 70vh; overflow: auto; padding: 14px; border:
   .map { position: absolute; inset: 0; min-height: 0; border: 0; border-radius: 0; }
   .map > svg { position: absolute; left: 0; top: 0; }
   .map-tools { border-width: 1.5px; }
+  .colour-box { position: absolute; top: 46px; right: 8px; z-index: 1; max-width: calc(100% - 16px); max-height: calc(100% - 54px); margin: 0; overflow: auto; border-width: 1.5px; border-color: var(--ink); background: color-mix(in srgb, var(--paper) 95%, transparent); font-size: 0.875rem; }
+  .colour-box[open] { width: 266px; }
+  .colour-box > summary { padding: 4px 10px; }
+  .colour-in { gap: 8px; padding: 2px 10px 10px; }
+  .colour-of { grid-template-columns: 6.7em minmax(0, 1fr); gap: 3px 6px; }
+  .colour-of > select { height: 30px; padding: 0 4px; border-width: 1.5px; font-size: 0.875rem; }
+  .scale-part p, .scale { font-size: 0.8125rem; }
   .tool-button { min-width: 36px; min-height: 32px; border-left-width: 1.5px; }
   /* The row under the map keeps its height with or without results and whatever it says, or the map would jump under the pointer. */
   .map-time { flex: none; display: grid; grid-template-rows: 34px 22px; align-content: center; height: 66px; padding: 0 10px; border-top: 1px solid var(--line); overflow: hidden; }
@@ -631,5 +676,7 @@ pre { margin: 12px 0 0; max-height: 70vh; overflow: auto; padding: 14px; border:
 @media (scripting: none) { .strip, .desk, .about { display: none; } }
 @media print {
   .strip, .buttons, .map-tools, .map-bar, .compare, .ends, .when, .reading, .foot, .running, #versions .text-button, .sheet-part, .streets-row, .split, .dock-bar, .about { display: none; }
+  .colour-box { position: static; width: auto; max-height: none; border: 0; }
+  .colour-box:not(:has(.scale)), .colour-box > summary { display: none; }
   .scroll { overflow: visible; }
 }

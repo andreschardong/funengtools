@@ -2,7 +2,7 @@
 // through time.
 import { differencesOf, movedOnMap } from '../../compare/diff';
 import type { Difference } from '../../compare/diff';
-import { isMetric, key, looksLikeModel, numberOf, parseModel, rowsOf } from '../../compare/model';
+import { flowUnits, isMetric, key, looksLikeModel, numberOf, parseModel, rowsOf } from '../../compare/model';
 import type { Model } from '../../compare/model';
 import { count, list } from '../../compare/words';
 import { byId, h } from '../../shared/dom';
@@ -31,7 +31,7 @@ import { draw } from './chart';
 import type { Drawn, Line, Strip } from './chart';
 import { EXAMPLE, EXAMPLE_NAME } from './example';
 import { drawMap, fit } from './map';
-import type { Draft, DrawnMap, Marks, View } from './map';
+import type { Draft, DrawnMap, Marks, Tint, View } from './map';
 import { filesOf, networkOf } from './network';
 import type { Box, LinkKind, Network, Point } from './network';
 import { fieldRow, fillPanel } from './panel';
@@ -43,6 +43,8 @@ import { drawSide } from './profile';
 import type { DrawnSide } from './profile';
 import { below, fullest, routeOf, through, wayDown, webOf } from './route';
 import type { Edge, Route, Web } from './route';
+import { MEASURES, THEMED, TONES, atTime, classesOf, measureOf, ofModel, ofRun, tonesOf } from './theme';
+import type { Classes, Measure, Themed, UnitOf } from './theme';
 import { framesOf } from './wet';
 import type { Frame, Frames } from './wet';
 import { alignerOf, differenceText, familyOfPart, headlineOf, moveOf, partName, signed, span, valueOf } from './versus';
@@ -291,6 +293,7 @@ function open(name: string, text: string, files: Map<string, Uint8Array>, exampl
   measured = units === 'METERS' || units === 'FEET';
   byId('problem').textContent = '';
   byId('desk').classList.remove('has-run');
+  showName();
   keepSoon();
   refresh();
   showVersus();
@@ -845,6 +848,11 @@ function flat(model: Model): boolean {
   return levels.length > 1 && levels.every((level) => level === levels[0]);
 }
 
+/** The line that names the model. It is there from the moment the model is opened: a long run is of this model, and not of the one before it. */
+function showName(): void {
+  if (project) byId('loaded').textContent = `Model: ${[project.name, ...project.files.keys()].join(', ')}${project.touched ? '. It is kept in this browser, so a reload does not lose it.' : ''}`;
+}
+
 /** What stands over everything: how the model did, or why there is nothing to say about it yet. */
 function showState(): void {
   if (!project) return;
@@ -852,7 +860,7 @@ function showState(): void {
   const trouble = troubleOf(model);
   const current = fresh();
   const needs = missingOf(project);
-  byId('loaded').textContent = `Model: ${[project.name, ...project.files.keys()].join(', ')}${project.touched ? '. It is kept in this browser, so a reload does not lose it.' : ''}`;
+  showName();
   byId('needs').textContent = needs.length ? `This model reads ${list(needs)}, which ${needs.length === 1 ? 'is' : 'are'} not here. Drop ${needs.length === 1 ? 'it' : 'them'} in as well.` : '';
   byId('desk').classList.toggle('has-run', outcome?.done != null && (current || trouble.length === 0));
   byId('desk').classList.toggle('is-stale', !current);
@@ -1531,6 +1539,157 @@ function watchProfile(): void {
   });
 }
 
+// ---------------------------------------------------------------- the map in the colours of a number
+
+const COLOURS = 'swmm-web.colours';
+/** What each kind of part is coloured by: a number of theirs, or nothing. */
+const themes: Record<Themed, string> = { link: '', node: '', area: '' };
+const PARTS: Record<Themed, { many: string; one: string; plain: string }> = {
+  link: { many: 'Links', one: 'link', plain: 'Whether they ran full' },
+  node: { many: 'Nodes', one: 'node', plain: 'Whether they flooded' },
+  area: { many: 'Subcatchments', one: 'subcatchment', plain: 'Nothing' },
+};
+/** A number of the parts that are drawn, and the classes that it falls into. */
+interface Coloured {
+  measure: Measure;
+  /** What the numbers are of: the model, or a run of it. */
+  from: object;
+  network: Network;
+  unit: string;
+  values: Float64Array;
+  /** Null when no part has the number. */
+  classes: Classes | null;
+  tones: Uint8Array;
+  /** The same at one time of the run, where the results have it, in arrays that the next time is put into. */
+  timed: { read: (record: Float32Array, into: Float32Array) => void; values: Float32Array; tones: Uint8Array } | null;
+}
+const coloured: { [K in Themed]: Coloured | null } = { link: null, node: null, area: null };
+/** The colours that are on the map. */
+let tinted: { [K in Themed]: Tint | null } = { link: null, node: null, area: null };
+let record = new Float32Array(0);
+
+const unitOf = (unit: UnitOf, model: Model): string => {
+  const metric = isMetric(model);
+  return { length: metric ? 'm' : 'ft', flow: FLOW[flowUnits(model) as FlowUnit] ?? '', speed: metric ? 'm/s' : 'ft/s', rain: metric ? 'mm' : 'in', area: metric ? 'ha' : 'ac', percent: '%', none: '' }[unit];
+};
+/** The report time that the map shows, or null for the whole run. */
+const periodNow = (): number | null => (mapTimed && ran(outcome) && fresh() ? Math.min(shownTime, outcome.done.output.periods - 1) : null);
+
+/** The number that a kind of part is coloured by. Null when none is chosen, and for a result while the model is ahead of its run. */
+function colourOf(of: Themed): Coloured | null {
+  const measure = measureOf(of, themes[of]);
+  if (!measure || !project) return null;
+  const run = measure.from === 'run' && ran(outcome) && fresh() ? outcome : null;
+  if (measure.from === 'run' && !run) return null;
+  const [network, model] = [networkNow(), modelNow()];
+  const from = run ? run.done : model;
+  const kept = coloured[of];
+  if (kept && kept.measure === measure && kept.from === from && kept.network === network) return kept;
+  const parts: readonly { id: string }[] = of === 'link' ? network.links : of === 'node' ? network.nodes : network.areas;
+  const found = run ? ofRun(measure, { output: run.done.output, summary: run.done.summary, report: run.report }) : ofModel(model, measure);
+  const values = Float64Array.from(parts, ({ id }) => found.get(key(id)) ?? NaN);
+  const classes = classesOf(values, fixed, measure);
+  const read = run && classes ? atTime(measure, run.done.output, parts.map(({ id }) => id)) : null;
+  const made: Coloured = {
+    measure, from, network, unit: unitOf(measure.unit, model), values, classes,
+    tones: classes ? tonesOf(values, classes) : new Uint8Array(parts.length),
+    timed: read ? { read, values: new Float32Array(parts.length), tones: new Uint8Array(parts.length) } : null,
+  };
+  coloured[of] = made;
+  return made;
+}
+
+/** Every edge of a scale with as many decimals as the others: 1.8, 1.9, 2.0. */
+const fixed = (value: number, places: number): string => value.toLocaleString('en-CA', { minimumFractionDigits: places, maximumFractionDigits: places });
+/** A number beside a name on the map: three digits at least, and the decimals of its scale, so that 103.2 m is not 103. */
+function valueText(value: number, places: number): string {
+  if (!Number.isFinite(value)) return '';
+  const whole = Math.max(Math.floor(Math.log10(Math.abs(value) || 1)) + 1, 1);
+  return numeral(value, Math.min(Math.max(places, 3 - whole), 4));
+}
+/** The colours of one kind of part: of the whole run, or of the time that the map shows where the results have that. */
+function tintOf(of: Themed): Tint | null {
+  const colour = colourOf(of);
+  if (!colour?.classes) return null;
+  const period = periodNow();
+  const { timed, values } = colour;
+  const { places } = colour.classes;
+  if (period === null || !timed || !ran(outcome)) return { tones: colour.tones, text: (index) => valueText(values[index] as number, places) };
+  const { output } = outcome.done;
+  if (record.length !== output.recordLength) record = new Float32Array(output.recordLength);
+  output.record(period, record);
+  timed.read(record, timed.values);
+  tonesOf(timed.values, colour.classes, timed.tones);
+  return { tones: timed.tones, text: (index) => valueText(timed.values[index] as number, places) };
+}
+
+/** The legend of the colours: the classes of each number, and how many parts are in each. */
+function showColours(): void {
+  const timedNow = periodNow() !== null;
+  for (const of of THEMED) {
+    const box = byId(`scale-${of}`);
+    const measure = measureOf(of, themes[of]);
+    const colour = measure ? colourOf(of) : null;
+    const tint = tinted[of];
+    const { one } = PARTS[of];
+    if (!measure) box.replaceChildren();
+    else if (!colour?.classes || !tint) box.replaceChildren(h('p', null, measure.from === 'run' && !(ran(outcome) && fresh()) ? 'Comes with the next run of the model.' : `No ${one} of this model has it.`));
+    else {
+      const { classes, unit } = colour;
+      const counts = new Array<number>(TONES + 1).fill(0);
+      for (let i = 0; i < tint.tones.length; i += 1) counts[tint.tones[i] as number] = (counts[tint.tones[i] as number] ?? 0) + 1;
+      const row = (tone: number, name: string): HTMLLIElement => h(
+        'li', { class: `is-tone-${tone}` }, h('span', { class: 'scale-name' }, name),
+        h('span', { class: 'scale-count' }, numeral(counts[tone] ?? 0, 0), h('span', { class: 'visually-hidden' }, ` ${counts[tone] === 1 ? one : `${one}s`}`)),
+      );
+      // The menu names the number of the whole run. At one time of it the map shows another: what it is then.
+      const then = timedNow && colour.timed && measure.timed ? `${measure.timed.name} at the time shown` : '';
+      box.replaceChildren(
+        h('p', null, then ? `${then}${unit && `, in ${unit}`}, and how many ${one}s` : `${unit ? `In ${unit}, and` : 'And'} how many ${one}s`),
+        h('ol', { class: `scale is-${of}` }, ...classes.names.map((text, i) => row(classes.tones[i] as number, text)), ...(counts[0] ? [row(0, 'Without it')] : [])),
+      );
+    }
+  }
+}
+
+function watchColours(): void {
+  const box = byId<HTMLDetailsElement>('colour-box');
+  const keep = (): void => {
+    try {
+      localStorage.setItem(COLOURS, JSON.stringify({ ...themes, open: box.open }));
+    } catch {
+      // The colours stay until the page is closed.
+    }
+  };
+  try {
+    const kept = JSON.parse(localStorage.getItem(COLOURS) ?? '{}') as Partial<Record<Themed | 'open', unknown>>;
+    for (const of of THEMED) {
+      const id = kept[of];
+      if (typeof id === 'string' && measureOf(of, id)) themes[of] = id;
+    }
+    // A map in colours that nothing explains is a riddle: the box comes back open with them.
+    box.open = kept.open === true || THEMED.some((of) => themes[of] !== '');
+  } catch {
+    // A browser that keeps nothing starts with the map as it always was.
+  }
+  box.addEventListener('toggle', () => {
+    keep();
+    // On the desk the open box lies on the map, and the model keeps out from under it.
+    if (whole) showMap();
+  });
+  for (const of of THEMED) {
+    const menu = byId<HTMLSelectElement>(`colour-${of}`);
+    const group = (label: string, from: Measure['from']): HTMLOptGroupElement => h('optgroup', { label }, ...MEASURES.filter((one) => one.of === of && one.from === from).map(({ id, name }) => h('option', { value: id }, name)));
+    menu.replaceChildren(h('option', { value: '' }, PARTS[of].plain), group('From the run', 'run'), group('From the model', 'model'));
+    menu.value = themes[of];
+    menu.addEventListener('change', () => {
+      themes[of] = menu.value;
+      keep();
+      showMap();
+    });
+  }
+}
+
 // ---------------------------------------------------------------- the map
 
 /** The ground to show: around everything that has a place, or the sheet that the file gives its map. */
@@ -1570,9 +1729,11 @@ function shownNetwork(): Network {
  * model keeps out from under them. An empty map has nothing to keep out, and its middle is the place it was started at.
  */
 function fitted(width: number, height: number): View {
-  const over = wide.matches && networkNow().box ? Math.min(44, height / 4) : 0;
-  const one = fit(extent(), width, height - over);
-  return { ...one, y: one.y + over / 2 / one.scale };
+  const drawn = wide.matches && networkNow().box !== null;
+  const over = drawn ? Math.min(44, height / 4) : 0;
+  const aside = drawn && byId<HTMLDetailsElement>('colour-box').open ? Math.min(276, width / 3) : 0;
+  const one = fit(extent(), width - aside, height - over);
+  return { ...one, x: one.x + aside / 2 / one.scale, y: one.y + over / 2 / one.scale };
 }
 
 let mapSize = { width: 0, height: 0 };
@@ -1591,17 +1752,19 @@ function showMap(): void {
   const now = frameNow();
   // What the whole run did, or the water of one time: not the two on each other.
   const marks = !now && fresh() ? outcome?.done?.marks ?? null : null;
+  tinted = { link: tintOf('link'), node: tintOf('node'), area: tintOf('area') };
+  const painted = THEMED.flatMap((of) => (tinted[of] ? [` ${PARTS[of].many} are coloured by ${measureOf(of, themes[of])?.name.toLowerCase() ?? ''}.`] : [])).join('');
   const model = modelNow();
   const units = key(mapWord(model, 'UNITS')[0] ?? '');
   const from = chain === null ? undefined : network.nodes.find(({ id }) => key(id) === key(chain as string))?.at;
   const pointer = hover ?? (keyed ? cross : null);
   const draft: Draft | null = from ? { kind: 'link', from, to: pointer } : corners.length ? { kind: 'area', corners, to: pointer } : null;
   map = drawMap({
-    network, marks, before: marks ? againstNow()?.marks ?? null : null, selected, draft, cross: keyed ? cross : null,
+    network, marks, before: marks ? againstNow()?.marks ?? null : null, theme: tinted, selected, draft, cross: keyed ? cross : null,
     // While lengths come from the map, one unit of it is one metre or one foot, as the flow unit has it.
     // Who said what the coordinates are has said their unit as well.
     unit: project.place ? (project.place.system === 'degrees' ? '°' : 'm') : measured ? (isMetric(model) ? 'm' : 'ft') : units === 'METERS' ? 'm' : units === 'FEET' ? 'ft' : units === 'DEGREES' ? '°' : '',
-    label: `Map of the model: ${count(network.nodes.length, 'node')}, ${count(network.links.length, 'link')} and ${count(network.areas.length, 'subcatchment')}.${marks ? ` ${count(marks.flooded.size, 'node')} flooded and ${count(marks.full.size, 'pipe')} ran full; they are listed under Worst first.` : ''}`,
+    label: `Map of the model: ${count(network.nodes.length, 'node')}, ${count(network.links.length, 'link')} and ${count(network.areas.length, 'subcatchment')}.${marks ? ` ${count(marks.flooded.size, 'node')} flooded and ${count(marks.full.size, 'pipe')} ran full; they are listed under Worst first.` : ''}${painted}`,
   }, view, width, height);
   map.fill(now?.wet ?? null);
   showWhen(now);
@@ -1775,7 +1938,12 @@ function showWhen(now: Frame | null): void {
   byId('map-now').classList.toggle('is-stale', stale);
   for (const id of ['map-play', 'map-time', 'map-whole']) byId<HTMLButtonElement | HTMLInputElement>(id).disabled = stale;
   const versus = !timedNow && againstNow() !== null;
-  for (const item of document.querySelectorAll<HTMLElement>('#map-legend [data-when]')) item.hidden = (item.dataset['when'] === 'now') !== timedNow || ('versus' in item.dataset && !versus);
+  for (const item of document.querySelectorAll<HTMLElement>('#map-legend [data-when]')) {
+    // What is in the colours of a number shows that number, and not what flooded or ran full.
+    const kinds = (item.dataset['of'] ?? '').split(' ').filter(Boolean) as Themed[];
+    item.hidden = (item.dataset['when'] === 'now') !== timedNow || ('versus' in item.dataset && !versus) || (kinds.length > 0 && kinds.every((of) => tinted[of] !== null));
+  }
+  showColours();
   if (!on || stale || !ran(outcome)) return;
   const { output } = outcome.done;
   const slider = byId<HTMLInputElement>('map-time');
@@ -1793,6 +1961,15 @@ function showWhen(now: Frame | null): void {
 function fillMap(): void {
   const now = frameNow();
   map?.fill(now?.wet ?? null);
+  // The colours of the whole run are on the map as it was drawn. Those of one time change with the time.
+  if (map && periodNow() !== null) {
+    for (const of of THEMED) {
+      const tint = tinted[of] && coloured[of]?.timed ? tintOf(of) : null;
+      if (!tint) continue;
+      tinted[of] = tint;
+      map.paint(of, tint);
+    }
+  }
   showWhen(now);
 }
 
@@ -2525,6 +2702,7 @@ watchMap();
 watchChart();
 watchProfile();
 watchWhen();
+watchColours();
 const PICTURES = ['map', 'chart', 'profile'] as const;
 let widths = '';
 let redraw = 0;

@@ -34,6 +34,16 @@ the map" gives the map its half back. The tab and the heights stay in the browse
 800 px starts with the drawer shut. On a narrower screen there is no drawer, and the same parts come one under the
 other. A picture behind a closed tab is not drawn until the tab opens.
 
+"Colour by", a box on the map (under it on a narrow screen), colours the links, the nodes and the subcatchments by a
+number each: a result of the run (peak flow, velocity, how full, depth, water level, room under the rim, runoff) or a
+number of the model (diameter, slope, length, roughness, invert, depth to the rim, area, impervious share). The numbers
+fall into at most five classes: a few different values get a class each, many are split at edges of 1, 2 or 5 times a
+power of ten with about as many parts in each, at zero when they are on both sides of it, and a percentage at fixed
+edges. The classes come from the whole run, so with a time picked the map shows that time in the same colours. One hue
+for each kind of part, light to dark on paper and the other way round in the dark, and a pipe is wider as well as
+darker. The box lists each class with its count, and a part that gets its name on the map has the number beside it. The
+peaks are SWMM's own, from its report. The choice stays in the browser (`swmm-web.colours`).
+
 To see what a change does, a version of the model is kept beside the one on the map: "Keep this version", or "Compare
 with a file" for a model on disk. Both are run, and the page says what is different in the model and in what SWMM made of
 it: the nodes that flood now and the ones that no longer do, the pipes that run full now and the ones that no longer do,
@@ -241,7 +251,7 @@ real ones.
 | `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/`, `will-the-street-flood/`, `how-big-a-pond/`, `how-big-a-rain-garden/`, `can-you-spot-a-100-year-storm/` | The page of each tool |
 | `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
 | `what-changed-in-that-swmm-model/`, `src/compare/` | The SWMM comparison: reading a model (`model.ts`), what its sections mean (`parts.ts`), the differences (`diff.ts`) and the checks (`checks.ts`) |
-| `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the desk and its drawer of tabs (`main.ts`), the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the street map (`place.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
+| `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the desk and its drawer of tabs (`main.ts`), the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the colours of a number (`theme.ts`), the street map (`place.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
 | `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
 | `engine/`, `src/swmm/engine/` | EPA SWMM 5.2.4 as WebAssembly: how it is built (`engine/build.mjs`, `shim.c`), the compiled engine, and the worker that runs a model (`run.ts`) |
 | `src/swmm/results/` | Reading SWMM's results file (`read.ts`) and report (`report.ts`), peaks and volumes (`summary.ts`), and two runs side by side (`compare.ts`) |

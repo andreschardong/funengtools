@@ -4,7 +4,9 @@ import { key } from '../../compare/model';
 import { s } from '../../shared/dom';
 import { familyOf, middleOf } from '../edit/objects';
 import type { Ref } from '../edit/objects';
-import type { Box, Network, Point } from './network';
+import type { Box, MapArea, MapLink, MapNode, Network, Point } from './network';
+import { TONES } from './theme';
+import type { Themed } from './theme';
 import { FULL } from './wet';
 import type { Wet } from './wet';
 
@@ -16,6 +18,14 @@ export interface Marks {
 }
 /** The same of the version that this run is compared with, in the units of this run. */
 export type Before = Marks;
+/** The colour of the parts of one kind, by a number of theirs. */
+export interface Tint {
+  /** The step of the scale of each part, in the order of the network: from 1, or 0 for a part without the number. */
+  tones: ArrayLike<number>;
+  /** That number as it is written beside the name of a part, for the few parts that get their name on the map. */
+  text?: (index: number) => string;
+}
+export type Tints = { readonly [K in Themed]?: Tint | null };
 /** The middle of what is shown, in the units of the model, and the pixels to one of those units. */
 export interface View { x: number; y: number; scale: number }
 /** What is being drawn and is not in the model yet. */
@@ -26,6 +36,8 @@ export interface Scene {
   marks: Marks | null;
   /** Of the version it is compared with, when there is one: what came and what went is marked too. */
   before?: Before | null;
+  /** The links, the nodes or the subcatchments in the colours of a number. What is coloured so shows that number only: no puddle and no full pipe. */
+  theme?: Tints;
   selected: Ref | null;
   draft: Draft | null;
   /** The cross that the arrow keys move. */
@@ -47,6 +59,8 @@ export interface DrawnMap {
   perPixel: number;
   /** Puts in the water of one time, or takes it out again. Nothing else of the map is drawn anew. */
   fill: (now: Wet | null) => void;
+  /** Gives the parts of one kind that have colours the colours of another time. */
+  paint: (of: Themed, tint: Tint) => void;
 }
 
 const PAD = 36;
@@ -115,6 +129,13 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
   const seen = ({ x, y }: Point): boolean => x >= 0 && x <= width && y >= 0 && y <= height;
 
   const svg = s('svg', { viewBox: `0 0 ${width} ${height}`, width, height, role: 'img', 'aria-label': scene.label });
+  const tints: { [K in Themed]: Tint | null } = { link: scene.theme?.link ?? null, node: scene.theme?.node ?? null, area: scene.theme?.area ?? null };
+  // One path for each step of a scale: a part goes into the path of its step, and stays in its own path without one.
+  const steps = (look: string): SVGPathElement[] => Array.from({ length: TONES }, (_, i) => s('path', { class: `${look} is-tone is-tone-${i + 1}`, d: '' }));
+  const toneOf = (of: Themed, index: number): number => {
+    const tone = tints[of]?.tones[index] ?? 0;
+    return tone >= 1 && tone <= TONES ? tone : 0;
+  };
 
   // A grid of round lengths, and what one of its squares measures.
   const step = roundLength(96 / scale);
@@ -124,7 +145,17 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
   for (let y = Math.ceil(bottom / step) * step; (y - bottom) * scale <= height; y += step) grid += `M0 ${fix(height - (y - bottom) * scale)}H${width}`;
   svg.append(s('path', { class: 'grid', d: grid }));
 
-  svg.append(s('path', { class: 'areas', d: network.areas.map(({ outline }) => `${lineOf(outline)}z`).join('') }));
+  const fields = network.areas.map(({ outline }) => `${lineOf(outline)}z`);
+  const ground = s('path', { class: 'areas', d: '' });
+  const grounds = steps('areas');
+  svg.append(ground, ...grounds);
+  const paintAreas = (): void => {
+    const parts = Array.from({ length: TONES + 1 }, () => '');
+    fields.forEach((field, i) => { parts[toneOf('area', i)] += field; });
+    ground.setAttribute('d', parts[0] as string);
+    grounds.forEach((path, i) => path.setAttribute('d', parts[i + 1] as string));
+  };
+  paintAreas();
   // Where each subcatchment sends its water.
   const places = new Map<string, Point>(network.nodes.map(({ id, at }) => [key(id), at]));
   const middles = new Map<string, Point>(network.areas.map(({ id, outline }) => [key(id), middleOf(outline)]));
@@ -136,17 +167,20 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
   svg.append(s('path', { class: 'drains', d: drains }));
 
   const before = scene.marks ? scene.before ?? null : null;
-  const lines = { plain: '', control: '', full: '', fresh: '', eased: '' };
+  const lines = { full: '', fresh: '', eased: '' };
   let arrows = '';
   const pointed = network.links.length <= ARROWS;
   const drawn: string[] = [];
-  for (const { id, kind, path } of network.links) {
-    const full = marks.full.has(key(id));
+  /** The path of a link that has no colour: 0 a pipe, 1 a pump or a regulator, 2 a pipe that ran full. */
+  const looks = new Uint8Array(network.links.length);
+  network.links.forEach(({ id, kind, path }, at) => {
+    const full = !tints.link && marks.full.has(key(id));
     const line = lineOf(path);
     drawn.push(line);
-    lines[full ? 'full' : kind === 'conduit' ? 'plain' : 'control'] += line;
-    if (before && full !== before.full.has(key(id))) lines[full ? 'fresh' : 'eased'] += line;
-    if (!pointed) continue;
+    looks[at] = full ? 2 : kind === 'conduit' ? 0 : 1;
+    if (full) lines.full += line;
+    if (before && !tints.link && full !== before.full.has(key(id))) lines[full ? 'fresh' : 'eased'] += line;
+    if (!pointed) return;
     // An arrow in the middle of the longest stretch says which way the link goes.
     let longest = 0;
     let [a, b] = [on(path[0] as Point), on(path[1] as Point)];
@@ -155,13 +189,26 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
       const long = Math.hypot(to.x - from.x, to.y - from.y);
       if (long > longest) [longest, a, b] = [long, from, to];
     }
-    if (longest < 34) continue;
+    if (longest < 34) return;
     const [ux, uy] = [(b.x - a.x) / longest, (b.y - a.y) / longest];
     const [mx, my] = [(a.x + b.x) / 2 + ux * 4, (a.y + b.y) / 2 + uy * 4];
     arrows += `M${fix(mx - ux * 8 - uy * 4.5)} ${fix(my - uy * 8 + ux * 4.5)}L${fix(mx)} ${fix(my)}L${fix(mx - ux * 8 + uy * 4.5)} ${fix(my - uy * 8 - ux * 4.5)}`;
-  }
+  });
+  const plain = [s('path', { class: 'links', d: '' }), s('path', { class: 'links is-control', d: '' })];
+  const pipes = steps('links');
+  const paintLinks = (): void => {
+    const parts = Array.from({ length: TONES + 2 }, () => '');
+    drawn.forEach((line, i) => {
+      const look = looks[i] as number;
+      if (look < 2) parts[toneOf('link', i) || (look === 1 ? TONES + 1 : 0)] += line;
+    });
+    (plain[0] as SVGPathElement).setAttribute('d', parts[0] as string);
+    (plain[1] as SVGPathElement).setAttribute('d', parts[TONES + 1] as string);
+    pipes.forEach((path, i) => path.setAttribute('d', parts[i + 1] as string));
+  };
+  paintLinks();
   svg.append(
-    s('path', { class: 'links', d: lines.plain }), s('path', { class: 'links is-control', d: lines.control }),
+    ...plain, ...pipes,
     // A pipe that runs full now and did not gets a dark edge. One that no longer does keeps a dashed trace of it.
     s('path', { class: 'links is-fresh', d: lines.fresh }), s('path', { class: 'links is-full', d: lines.full }), s('path', { class: 'links is-eased', d: lines.eased }),
   );
@@ -175,26 +222,41 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
   const dot = Number(Math.max(4 * share, 1.5).toFixed(1));
   const many = dot < 2.5;
   const large = Math.max(share, 0.6);
-  const shapes = { junction: '', outfall: '', storage: '', gauge: '' };
+  let drops = '';
   const spots: Point[] = [];
-  for (const { kind, at } of network.nodes) {
+  const shapes: string[] = [];
+  /** The path of a node that has no colour: 0 a junction or a divider, 1 a storage, 2 an outfall. */
+  const sorts = new Uint8Array(network.nodes.length);
+  network.nodes.forEach(({ kind, at }, i) => {
     const { x, y } = on(at);
     spots.push({ x, y });
-    if (kind === 'outfall') shapes.outfall += `M${fix(x - 7 * large)} ${fix(y - 6 * large)}h${fix(14 * large)}l${fix(-7 * large)} ${fix(12 * large)}z`;
-    else if (kind === 'storage') shapes.storage += boxOf({ x, y }, Number((6 * large).toFixed(1)));
-    else shapes.junction += ringOf({ x, y }, dot);
-  }
+    sorts[i] = kind === 'outfall' ? 2 : kind === 'storage' ? 1 : 0;
+    shapes.push(kind === 'outfall' ? `M${fix(x - 7 * large)} ${fix(y - 6 * large)}h${fix(14 * large)}l${fix(-7 * large)} ${fix(12 * large)}z` : kind === 'storage' ? boxOf({ x, y }, Number((6 * large).toFixed(1))) : ringOf({ x, y }, dot));
+  });
   for (const { at } of network.gauges) {
     const { x, y } = on(at);
     // A drop.
-    shapes.gauge += `M${fix(x)} ${fix(y - 10)}c5 6 7 9 7 12a7 7 0 0 1 -14 0c0 -3 2 -6 7 -12z`;
+    drops += `M${fix(x)} ${fix(y - 10)}c5 6 7 9 7 12a7 7 0 0 1 -14 0c0 -3 2 -6 7 -12z`;
   }
-  svg.append(s('path', { class: many ? 'nodes is-many' : 'nodes', d: shapes.junction }), s('path', { class: 'nodes is-storage', d: shapes.storage }), s('path', { class: 'nodes is-outfall', d: shapes.outfall }), s('path', { class: 'gauges', d: shapes.gauge }));
+  // Thousands of grey dots would lie over pipes that are in colours, and say nothing there.
+  const dots = [s('path', { class: many ? (tints.link && !tints.node ? 'nodes is-many is-under' : 'nodes is-many') : 'nodes', d: '' }), s('path', { class: 'nodes is-storage', d: '' }), s('path', { class: 'nodes is-outfall', d: '' })];
+  const marked = steps(many ? 'nodes is-many' : 'nodes');
+  const paintNodes = (): void => {
+    const parts = Array.from({ length: TONES + 3 }, () => '');
+    shapes.forEach((shape, i) => {
+      const tone = toneOf('node', i);
+      parts[tone ? tone + 2 : sorts[i] as number] += shape;
+    });
+    dots.forEach((path, i) => path.setAttribute('d', parts[i] as string));
+    marked.forEach((path, i) => path.setAttribute('d', parts[i + 3] as string));
+  };
+  paintNodes();
+  svg.append(...dots, ...marked, s('path', { class: 'gauges', d: drops }));
 
   // Puddles: the more water came out, the larger. The largest are drawn last, and named.
-  const wet = network.nodes.filter(({ id }) => (marks.flooded.get(key(id)) ?? 0) > 0).sort((a, b) => (marks.flooded.get(key(a.id)) as number) - (marks.flooded.get(key(b.id)) as number));
+  const wet = tints.node ? [] : network.nodes.filter(({ id }) => (marks.flooded.get(key(id)) ?? 0) > 0).sort((a, b) => (marks.flooded.get(key(a.id)) as number) - (marks.flooded.get(key(b.id)) as number));
   // Where the water no longer comes out: a ring as large as the puddle was.
-  const dried = before ? network.nodes.filter(({ id }) => (before.flooded.get(key(id)) ?? 0) > 0 && !((marks.flooded.get(key(id)) ?? 0) > 0)) : [];
+  const dried = before && !tints.node ? network.nodes.filter(({ id }) => (before.flooded.get(key(id)) ?? 0) > 0 && !((marks.flooded.get(key(id)) ?? 0) > 0)) : [];
   const most = Math.max(wet.length ? marks.flooded.get(key((wet.at(-1) as { id: string }).id)) as number : 0, ...dried.map(({ id }) => before?.flooded.get(key(id)) ?? 0)) || 1;
   // The largest puddle, smaller on a small map and on a crowded one.
   const puddle = Math.min(Math.max(width / 30, 12), 18) * Math.max(share, 0.45);
@@ -238,23 +300,36 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
   // Names: the selected part, the worst floods and where the water leaves. With room, every part. A name that would sit
   // on another is left out.
   const taken: { x: number; y: number; wide: number }[] = [];
-  const name = (text: string, at: Point, lift: number, look = 'map-name'): void => {
+  // A part that is coloured by a number has that number after its name.
+  const order = { link: new Map<MapLink, number>(), node: new Map<MapNode, number>(), area: new Map<MapArea, number>() };
+  if (tints.link?.text) network.links.forEach((one, i) => order.link.set(one, i));
+  if (tints.node?.text) network.nodes.forEach((one, i) => order.node.set(one, i));
+  if (tints.area?.text) network.areas.forEach((one, i) => order.area.set(one, i));
+  const valued: { [K in Themed]: Map<number, { text: SVGTextElement; id: string }> } = { link: new Map(), node: new Map(), area: new Map() };
+  const worded = (id: string, of: Themed, index: number): string => {
+    const value = tints[of]?.text?.(index) ?? '';
+    return value ? `${id}: ${value}` : id;
+  };
+  const name = (id: string, at: Point, lift: number, look = 'map-name', of?: Themed, index?: number): void => {
     const { x, y } = on(at);
+    const text = of !== undefined && index !== undefined ? worded(id, of, index) : id;
     const wide = text.length * 8.5 + 8;
     const place = { x: Math.min(Math.max(x, wide / 2 + 2), width - wide / 2 - 2), y: Math.max(y - lift, 14), wide };
     if (place.y > height - 2 || x < 0 || x > width || y < -lift || taken.some((other) => Math.abs(other.y - place.y) < 17 && Math.abs(other.x - place.x) < (other.wide + wide) / 2)) return;
     taken.push(place);
-    svg.append(s('text', { class: look, x: fix(place.x), y: fix(place.y), 'text-anchor': 'middle' }, text));
+    const label = s('text', { class: look, x: fix(place.x), y: fix(place.y), 'text-anchor': 'middle' }, text);
+    svg.append(label);
+    if (of !== undefined && index !== undefined) valued[of].set(index, { text: label, id });
   };
   const middle = (path: readonly Point[]): Point => {
     const at = Math.floor((path.length - 1) / 2);
     const [a, b] = [path[at] as Point, path[at + 1] ?? path[at] as Point];
     return path.length % 2 ? a : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   };
-  if (node) name(node.id, node.at, 20);
+  if (node) name(node.id, node.at, 20, 'map-name', 'node', order.node.get(node));
   if (gauge) name(gauge.id, gauge.at, 22);
-  if (link) name(link.id, middle(link.path), 9);
-  if (area) name(area.id, middleOf(area.outline), -5);
+  if (link) name(link.id, middle(link.path), 9, 'map-name', 'link', order.link.get(link));
+  if (area) name(area.id, middleOf(area.outline), -5, 'map-name', 'area', order.area.get(area));
   for (const { id, at } of wet.slice(-NAMED).reverse()) if (!(node && is(id))) name(id, at, puddle + 6);
   const inView = network.nodes.filter(({ at }) => seen(on(at)));
   const room = inView.length <= NAMES;
@@ -262,14 +337,14 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
     const small = kind === 'junction' || kind === 'divider';
     if (small && !room) continue;
     const own = inView.filter((one) => one.kind === kind);
-    for (const { id, at } of room ? own : own.slice(0, NAMED)) if (!(node && is(id))) name(id, at, small ? 11 : 14);
+    for (const one of room ? own : own.slice(0, NAMED)) if (!(node && is(one.id))) name(one.id, one.at, small ? 11 : 14, 'map-name', 'node', order.node.get(one));
   }
   if (room) {
     for (const { id, at } of network.gauges) if (!(gauge && is(id))) name(id, at, 16, 'map-name is-light');
     const shown = network.links.filter(({ path }) => seen(on(middle(path))));
-    if (shown.length <= NAMES) for (const { id, path } of shown) if (!(link && is(id))) name(id, middle(path), 7, 'map-name is-light');
-    const fields = network.areas.filter(({ outline }) => seen(on(middleOf(outline))));
-    if (fields.length <= NAMES) for (const { id, outline } of fields) if (!(area && is(id))) name(id, middleOf(outline), -5, 'map-name is-light');
+    if (shown.length <= NAMES) for (const one of shown) if (!(link && is(one.id))) name(one.id, middle(one.path), 7, 'map-name is-light', 'link', order.link.get(one));
+    const inSight = network.areas.filter(({ outline }) => seen(on(middleOf(outline))));
+    if (inSight.length <= NAMES) for (const one of inSight) if (!(area && is(one.id))) name(one.id, middleOf(one.outline), -5, 'map-name is-light', 'area', order.area.get(one));
   }
 
   // How long a square of the grid is.
@@ -295,12 +370,14 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
     fill: (now) => {
       const wet = ['', '', '', '', ''];
       let rings = '';
-      if (now) {
+      if (now && !tints.link) {
         drawn.forEach((line, i) => {
           const share = now.fullness[i] as number;
           // What is not a number is not more than anything: a pump keeps its own look.
           if (share > DAMP) wet[share >= FULL ? 4 : Math.min(Math.floor(share * 4), 3)] += line;
         });
+      }
+      if (now && !tints.node) {
         spots.forEach((spot, i) => {
           const rate = now.flooding[i] as number;
           if (rate > 0) rings += ringOf(spot, Number((puddle * (0.4 + 0.6 * Math.sqrt(Math.min(rate / (now.most || rate), 1)))).toFixed(1)));
@@ -309,6 +386,15 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
       flowing.forEach((path, i) => path.setAttribute('d', wet[i] as string));
       brimming.setAttribute('d', wet[4] as string);
       spilling.setAttribute('d', rings);
+    },
+    paint: (of, tint) => {
+      // Only what has colours gets others: what has none shows the water of the run in its own way.
+      if (!tints[of]) return;
+      tints[of] = tint;
+      if (of === 'link') paintLinks();
+      else if (of === 'node') paintNodes();
+      else paintAreas();
+      for (const [index, { text, id }] of valued[of]) text.textContent = worded(id, of, index);
     },
     at: (clientX, clientY) => {
       const [px, py] = local(clientX, clientY);

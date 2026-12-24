@@ -1001,6 +1001,106 @@ test('shows the water on the map at any time of the run', { tag: '@engines' }, a
   await expect(now).toBeHidden();
 });
 
+test('colours the map by a number of the run or of the model', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  const links = page.getByLabel('Colour the links by');
+  const nodes = page.getByLabel('Colour the nodes by');
+  const areas = page.getByLabel('Colour the subcatchments by');
+  const words = (of: string) => page.locator(`#scale-${of} p`);
+  const names = (of: string) => page.locator(`#scale-${of} .scale-name`);
+  const counts = (of: string) => page.locator(`#scale-${of} .scale-count`);
+  const total = async (of: string): Promise<number> => (await counts(of).allTextContents()).reduce((sum, text) => sum + parseInt(text, 10), 0);
+  const drawn = (look: string) => page.locator(`#map ${look}`).getAttribute('d');
+  const legend = page.locator('#map-legend li:visible');
+  const flows = ['under 150', '150 to 300', '300 to 450', '450 to 1,000', '1,000 and over'];
+  const inverts = ['2 nodes', '3 nodes', '3 nodes', '3 nodes', '2 nodes'];
+
+  // The box is shut until somebody opens it, and the map is as it always was.
+  await expect(links).toBeHidden();
+  await page.click('#colour-box summary');
+  await expect(links).toHaveValue('');
+  await expect(links.locator('option')).toHaveText(['Whether they ran full', 'Peak flow', 'Peak velocity', 'Fullest in the run', 'Peak flow, of its full flow', 'Diameter or height', 'Slope', 'Length', 'Roughness']);
+  await expect(page.locator('#colour-box .scale')).toHaveCount(0);
+
+  // The peak flow of every link, in five classes with round edges and the number of links in each.
+  await links.selectOption({ label: 'Peak flow' });
+  await expect(words('link')).toHaveText('In L/s, and how many links');
+  await expect(names('link')).toHaveText(flows);
+  await expect(counts('link')).toHaveText(['1 link', '5 links', '3 links', '1 link', '3 links']);
+  for (const step of [1, 2, 3, 4, 5]) expect(await drawn(`.links.is-tone-${step}`)).toMatch(/^M/);
+  // A pipe in the colour of its flow is not also in the colour of a full pipe. The nodes still say where it flooded.
+  expect(await drawn('.links.is-full')).toBe('');
+  await expect(legend).toHaveText(['Flooded, larger for more water', 'Storage', 'Outfall', 'Rain gauge']);
+  await expect(page.locator('#map .puddle')).toHaveCount(3);
+  // The number is beside the name of a part that gets its name on the map, and the selected part always does.
+  await page.selectOption('#find', { label: 'P4' });
+  await expect(page.locator('#map svg text').filter({ hasText: /^P4: 845$/ })).toBeVisible();
+  await expect(page.locator('#map svg')).toHaveAttribute('aria-label', /Links are coloured by peak flow\.$/);
+
+  // A number of the model needs no run: how high the nodes lie, and how much of each subcatchment is paved.
+  await nodes.selectOption({ label: 'Invert elevation' });
+  await expect(words('node')).toHaveText('In m, and how many nodes');
+  await expect(names('node')).toHaveText(['under 98.6', '98.6 to 100.8', '100.8 to 101.6', '101.6 to 102.6', '102.6 and over']);
+  await expect(counts('node')).toHaveText(inverts);
+  await expect(page.locator('#map .puddle')).toHaveCount(0);
+  await expect(legend).toHaveText(['Storage', 'Outfall', 'Rain gauge']);
+  await areas.selectOption({ label: 'Impervious share' });
+  await expect(words('area')).toHaveText('In %, and how many subcatchments');
+  await expect(names('area')).toHaveText(['under 20', '20 to 40', '40 to 60', '60 to 80', '80 and over']);
+  await expect(counts('area')).toHaveText(['1 subcatchment', '0 subcatchments', '7 subcatchments', '1 subcatchment', '1 subcatchment']);
+  expect(await drawn('.areas.is-tone-2')).toBe('');
+  expect(await drawn('.areas.is-tone-3')).toMatch(/^M/);
+  expect(await drawn('.nodes.is-tone-5')).toMatch(/^M/);
+
+  // At one time of the run the links have the flow of then, in the same classes, and no water is drawn over the colours.
+  await page.locator('#map-time').fill('19');
+  await expect(words('link')).toHaveText('Flow at the time shown, in L/s, and how many links');
+  await expect(names('link')).toHaveText(flows);
+  await expect(counts('link')).toHaveText(['5 links', '2 links', '2 links', '1 link', '3 links']);
+  await expect(words('node')).toHaveText('In m, and how many nodes');
+  expect(await drawn('.links.is-brim')).toBe('');
+  expect(await drawn('.links.is-wet-1')).toBe('');
+  expect(await drawn('.spill')).toBe('');
+  // Before the storm nothing flows: every link is in the lowest class.
+  await page.locator('#map-time').fill('0');
+  await expect(counts('link')).toHaveText(['13 links', '0 links', '0 links', '0 links', '0 links']);
+  await page.click('#map-whole');
+  await expect(words('link')).toHaveText('In L/s, and how many links');
+  await expect(counts('link')).toHaveText(['1 link', '5 links', '3 links', '1 link', '3 links']);
+
+  // A result waits for a run of the model as it is now. A number of the model does not.
+  await page.uncheck('#auto');
+  await page.selectOption('#find', { label: 'P1' });
+  await type(page, 'Diameter', '0.6');
+  await expect(words('link')).toHaveText('Comes with the next run of the model.');
+  await expect(names('link')).toHaveCount(0);
+  expect(await drawn('.links.is-tone-5')).toBe('');
+  await expect(counts('node')).toHaveText(inverts);
+  await page.click('#run');
+  await expect(words('link')).toHaveText('In L/s, and how many links');
+  expect(await total('link')).toBe(13);
+  // The size of a link is the model's, and a pipe that was made larger is in another class at once.
+  await links.selectOption({ label: 'Diameter or height' });
+  await expect(words('link')).toHaveText('In m, and how many links');
+  const sizes = await counts('link').allTextContents();
+  await type(page, 'Diameter', '0.9');
+  await expect(counts('link')).not.toHaveText(sizes);
+  expect(await total('link')).toBe(13);
+
+  // The colours are there at the next visit, with their box open. Nothing again, and the map is as it was.
+  await page.reload();
+  await expect(links).toHaveValue('size');
+  await expect(nodes).toHaveValue('invert');
+  await expect(counts('node')).toHaveText(inverts);
+  for (const menu of [links, nodes, areas]) await menu.selectOption('');
+  await expect(page.locator('#colour-box .scale')).toHaveCount(0);
+  await expect(page.locator('#desk')).toHaveClass(/has-run/);
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  expect(await drawn('.links.is-full')).toMatch(/^M/);
+  await page.click('#colour-box summary');
+  await expect(links).toBeHidden();
+});
+
 test('compares with a model from a file', { tag: '@engines' }, async ({ page }) => {
   await open(page);
   const state = page.locator('#compare-state');
@@ -1372,6 +1472,8 @@ test('stops a long run when asked', { tag: '@engines' }, async ({ page }) => {
   await page.setInputFiles('#files', { name: 'long.inp', mimeType: 'text/plain', buffer: Buffer.from(long) });
   await expect(page.locator('#running')).toBeVisible();
   await expect(verdict(page)).toHaveText('Running long.inp');
+  // The page names the model that is running, and not the one before it.
+  await expect(page.locator('#loaded')).toHaveText('Model: long.inp');
   await page.click('#stop');
   await expect(verdict(page)).toHaveText('Stopped');
   await expect(page.locator('#running')).toBeHidden();
@@ -1519,6 +1621,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await tab(page, 'chart');
     await expect(page.locator('#chart svg')).toBeVisible();
     expect(await problems(), 'the chart of one part').toEqual([]);
+    // The map in the colours of three numbers, with the box that explains them.
+    await page.click('#colour-box summary');
+    await page.getByLabel('Colour the links by').selectOption({ label: 'Peak velocity' });
+    await page.getByLabel('Colour the nodes by').selectOption({ label: 'Deepest water' });
+    await page.getByLabel('Colour the subcatchments by').selectOption({ label: 'Runoff' });
+    await expect(page.locator('#colour-box .scale')).toHaveCount(3);
+    expect(await problems(), 'the map in colours').toEqual([]);
+    for (const of of ['link', 'node', 'area']) await page.selectOption(`#colour-${of}`, '');
+    await page.click('#colour-box summary');
     // The form of every kind of part, and a field with something wrong in it.
     for (const name of ['MH1', 'Creek', 'Pond', 'P1', 'W1', 'O1', 'School', 'Gauge']) {
       await page.selectOption('#find', { label: name });

@@ -97,16 +97,16 @@
           <section class="map-key panel" aria-labelledby="key-title">
             <h2 id="key-title">On the map</h2>
             <ul id="map-legend" class="legend">
-              <li class="is-puddle" data-when="run">Flooded, larger for more water</li>
-              <li class="is-full" data-when="run">Pipe that ran full</li>
-              <li class="is-puddle" data-when="now" hidden>Water coming out, larger for more</li>
-              <li class="is-wet" data-when="now" hidden>Water in a pipe, thicker for fuller</li>
-              <li class="is-full" data-when="now" hidden>Full pipe</li>
+              <li class="is-puddle" data-when="run" data-of="node">Flooded, larger for more water</li>
+              <li class="is-full" data-when="run" data-of="link">Pipe that ran full</li>
+              <li class="is-puddle" data-when="now" data-of="node" hidden>Water coming out, larger for more</li>
+              <li class="is-wet" data-when="now" data-of="link" hidden>Water in a pipe, thicker for fuller</li>
+              <li class="is-full" data-when="now" data-of="link" hidden>Full pipe</li>
               <li class="is-storage">Storage</li>
               <li class="is-outfall">Outfall</li>
               <li class="is-gauge">Rain gauge</li>
-              <li class="is-fresh" data-when="run" data-versus hidden>Floods or runs full now, and did not</li>
-              <li class="is-gone" data-when="run" data-versus hidden>Flooded or ran full before, not now</li>
+              <li class="is-fresh" data-when="run" data-of="node link" data-versus hidden>Floods or runs full now, and did not</li>
+              <li class="is-gone" data-when="run" data-of="node link" data-versus hidden>Flooded or ran full before, not now</li>
             </ul>
             <div class="streets-row">
               <label class="control is-inline"><span>Streets behind it</span><select id="place-system">
@@ -157,6 +157,14 @@
                 <p id="map-credit" class="map-credit" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</p>
               </div>
               <p id="map-note" class="hint map-note" role="status"></p>
+              <details id="colour-box" class="colour-box">
+                <summary>Colour by</summary>
+                <div class="colour-in">
+                  <div class="colour-of"><label for="colour-link">Links</label><select id="colour-link" aria-label="Colour the links by"></select><div id="scale-link" class="scale-part"></div></div>
+                  <div class="colour-of"><label for="colour-node">Nodes</label><select id="colour-node" aria-label="Colour the nodes by"></select><div id="scale-node" class="scale-part"></div></div>
+                  <div class="colour-of"><label for="colour-area">Subcatchments</label><select id="colour-area" aria-label="Colour the subcatchments by"></select><div id="scale-area" class="scale-part"></div></div>
+                </div>
+              </details>
             </div>
             <div class="map-time">
             <div id="map-when" class="when" hidden><button id="map-play" class="edit" type="button">Play</button><label class="when-time" for="map-time">Time</label><input id="map-time" type="range" min="0" max="0" step="1" value="0"><button id="map-whole" class="edit" type="button" hidden>Show the whole run</button></div>
@@ -289,6 +297,7 @@
         <p>“The pipes from the side”, under Profile on the desk, is what drawings call a profile: one run of pipes, the ground over it and the water in it at any time of the run, with the highest the water got as a line. It starts with the run through the worst flood. Pick another start or end, or select a part on the map and draw it through that. Heights are stretched, or a kilometre of sewer would be a line.</p>
         <p>The map first shows what the whole run did. Move the time under it, or press Play, and it shows one time of the run: how full every pipe is and where water is coming out just then. The picture from the side follows the same time, and so does a dotted line in the chart. A click in the chart picks the time too. “Show the whole run” puts the map back.</p>
         <p>To see what a change does, press “Keep this version” first, or “Compare with a file” for a model you have on disk. Both are under Versions on the desk. The page runs both and lists what is different: in the model, and in what SWMM made of it. A difference under 1% is left out, because SWMM’s own tolerances move a number that far.</p>
+        <p>“Colour by”, on the map, gives every link, node or subcatchment the colour of one of its numbers: the peak flow or the velocity of a pipe, the depth of the water in a node, the runoff of a subcatchment, or something the model says itself, such as a diameter, a slope or an invert. The numbers fall into at most five classes with round edges, light for little and dark for much, and the box lists each class with the number of parts in it. Where the map has room for names, the number is written beside them. With a time picked, the map shows that time in the same classes, so a colour means the same from the first minute to the last. A part in the colour of a number no longer shows whether it flooded or ran full: pick “Whether they ran full” or “Whether they flooded” to have that back.</p>
         <p>“Streets behind it” puts a street map under the model, once you say what its coordinates are: longitude and latitude, UTM or Canada’s MTM. An empty map can start at any place you give it by latitude and longitude, and what you draw there gets real coordinates, and its lengths from them.</p>
         <p>The table of all parts lists all the junctions, all the pipes or all the subcatchments, with the same numbers as the form beside the map. Tick rows to give them one value, to add to what they have or to multiply it: every invert down by 0.3 m, every roughness to 0.013. A change to a thousand rows is one step for Undo.</p>
         <p>Up to six versions can be kept, each under a name of your own: the street as it is, the larger pipe, the pond. A table puts them side by side with the model on the map. The dot in it picks the one that everything else on the page compares with, and “Open” puts a version back on the map.</p>
