@@ -81,6 +81,16 @@ and green, in light and dark, and a colour stays with its part while the part is
 number of the whole run, or of the time under the pointer; a name makes its line stand out. The page names the parts
 that have no line and says why.
 
+Measured values go beside the computed ones (`measured.ts`). "Add measured values" in the chart reads the calibration
+files of EPA SWMM (user's manual, section 11.5: a part's name on a line of its own, then the date or the whole days
+since the start of the run, the time and the value on each line; a semicolon starts a comment), and plain tables of
+date, time and value, which go to the part that the chart shows. A file is of one thing, as in SWMM: flow, depth or
+velocity in a link, depth, lateral inflow or flooding at a node, runoff of a subcatchment; the page guesses which from
+the kind of part that the names are, and a menu corrects it. The values are drawn as dots in the strip of what they
+are of, and a table under the chart gives the peaks, their times, the volumes, Nash–Sutcliffe and the root mean square
+error, with the run read at the times of the measurements on a straight line between two report times (`fitOf`). They
+stay until the page is closed and are not written into the .inp file.
+
 "Streets behind it" lays a street map under the model. A SWMM file has no word for where on Earth it is, so the visitor
 says what the coordinates are: longitude and latitude, UTM, or the MTM zones of Canada. An empty map can start at a
 latitude and longitude, and what is drawn there gets the UTM coordinates of the place. The pictures are OpenStreetMap's
@@ -304,7 +314,7 @@ real ones.
 | `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/`, `will-the-street-flood/`, `how-big-a-pond/`, `how-big-a-rain-garden/`, `can-you-spot-a-100-year-storm/` | The page of each tool |
 | `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
 | `what-changed-in-that-swmm-model/`, `src/compare/` | The SWMM comparison: reading a model (`model.ts`), what its sections mean (`parts.ts`), the differences (`diff.ts`) and the checks (`checks.ts`) |
-| `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the desk and its drawer of tabs (`main.ts`), the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the colours of a number (`theme.ts`), the street map (`place.ts`), the drawings behind the map and the map as a file (`layers.ts`, `mapfile.ts`), several parts at once (`group.ts`), their lines in one chart (`together.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
+| `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the desk and its drawer of tabs (`main.ts`), the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the colours of a number (`theme.ts`), the street map (`place.ts`), the drawings behind the map and the map as a file (`layers.ts`, `mapfile.ts`), several parts at once (`group.ts`), their lines in one chart (`together.ts`), measured values and how a run fits them (`measured.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
 | `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
 | `engine/`, `src/swmm/engine/` | EPA SWMM 5.2.4 as WebAssembly: how it is built (`engine/build.mjs`, `shim.c`), the compiled engine, and the worker that runs a model (`run.ts`) |
 | `src/swmm/results/` | Reading SWMM's results file (`read.ts`) and report (`report.ts`), peaks and volumes (`summary.ts`), and two runs side by side (`compare.ts`) |

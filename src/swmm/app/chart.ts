@@ -14,10 +14,18 @@ export interface Line {
   /** What `raise` knows the line by. */
   mark?: string;
 }
+/** Values that were measured, at their own times: dots beside the lines. */
+export interface Points {
+  name: string;
+  /** On the clock of `Plot.time`, rising. */
+  times: ArrayLike<number>;
+  values: ArrayLike<number>;
+}
 export interface Strip {
   /** With its units: "Flow (L/s)". */
   title: string;
   lines: Line[];
+  points?: Points[];
   /** Rain hangs from the top. */
   hanging?: boolean;
   /** A height to mark across the strip, such as the rim of a manhole. */
@@ -83,6 +91,10 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
   const last = Math.max(periods - 1, 1);
   const xOf = (period: number): number => left + (period / last) * inner;
   const fix = (value: number): string => value.toFixed(1);
+  const [start, end] = [time(0), time(periods - 1)];
+  /** A time of the run on the paper. The report times are a step apart, so this is where `xOf` puts them. */
+  const xAt = (at: number): number => left + ((at - start) / Math.max(end - start, 1)) * inner;
+  const within = ({ times, values }: Points, i: number): boolean => (times[i] as number) >= start && (times[i] as number) <= end && !Number.isNaN(values[i] as number);
   const svg = s('svg', { viewBox: `0 0 ${width} ${height}`, width, height, role: 'img', 'aria-label': label, tabindex: 0 });
 
   // The rain takes a thin strip; the others share what is left.
@@ -130,6 +142,7 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
     bottom = boxTop + boxHeight;
     let peak = strip.level?.value ?? 0;
     for (const { values } of strip.lines) for (let i = 0; i < periods; i += 1) if ((values[i] as number) > peak) peak = values[i] as number;
+    for (const points of strip.points ?? []) for (let i = 0; i < points.times.length; i += 1) if (within(points, i) && (points.values[i] as number) > peak) peak = points.values[i] as number;
     if (!(peak > 0)) peak = 1;
     const step = stepOf(peak, strip.hanging || compact ? 2 : 4);
     const ceiling = Math.ceil(peak / step - 1e-9) * step;
@@ -172,10 +185,24 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
       dots.push({ circle, values, y });
       if (mark !== undefined) marked.push({ mark, path, circle });
     }
+    for (const points of strip.points ?? []) {
+      const seen: number[] = [];
+      for (let i = 0; i < points.times.length; i += 1) if (within(points, i)) seen.push(i);
+      // Measurements of another time than the run leave nothing on the paper.
+      if (seen.length === 0) continue;
+      // Dots that would run into each other are a thin line.
+      const many = seen.length > inner / 4;
+      const d = seen.map((i, n) => {
+        const place = `${fix(xAt(points.times[i] as number))} ${fix(y(points.values[i] as number))}`;
+        return many ? `${n ? 'L' : 'M'}${place}` : `M${place}h0.01`;
+      }).join('');
+      // A ring of paper around each dot keeps it apart from the line that it lies on.
+      if (!many) svg.append(s('path', { class: 'measured is-ring', d }));
+      svg.append(s('path', { class: many ? 'measured is-many' : 'measured', d }));
+    }
     top = bottom + GAP;
   }
 
-  const [start, end] = [time(0), time(periods - 1)];
   for (const tick of ticksOf(start, end, Math.max(Math.floor(inner / 86), 2))) {
     const x = left + ((tick.time - start) / Math.max(end - start, 1)) * inner;
     // The last label would run off the paper.

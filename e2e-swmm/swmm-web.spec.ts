@@ -2130,6 +2130,116 @@ test('draws several parts in one chart: a line and a colour for each, and its nu
   await expect(page.locator('#facts')).toBeVisible();
 });
 
+test('puts measured values beside the computed ones, and says how the run fits them', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  const file = (name: string, text: string): { name: string; mimeType: string; buffer: Buffer } => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+  const rows = page.locator('#measured-files li');
+  const dots = page.locator('#chart svg path.measured');
+  const strips = page.locator('#chart svg .axis-title');
+  const fit = page.locator('#fit tbody tr');
+  await expect(page.locator('#measured-part')).toBeHidden();
+  await expect(page.locator('#fit-part')).toBeHidden();
+
+  // A calibration file as EPA SWMM reads them: flows of two pipes and of one that this model does not have, at times
+  // counted from the start of the run.
+  const flows = [';Flows for selected conduits', ';Conduit Days Time Flow', 'P1', '   0  0:10  20', '   0  0:20  90', '   0  0:30  140', '   0  0:40  60', '   0  1:00  10', 'Nowhere', '   0  0:10  1', 'P3', '   0  0:30  400'].join('\r\n');
+  await page.setInputFiles('#measured-file', file('flows.dat', flows));
+  await expect(rows).toHaveCount(1);
+  await expect(rows.locator('.layer-name')).toHaveText('flows.dat');
+  await expect(rows.locator('select')).toHaveValue('link-flow');
+  await expect(rows.locator('.layer-note')).toHaveText('7 values for P1, P3. Not a link of this model: Nowhere. Its times count from the start of the run.');
+  await expect(page.locator('#measured-problem')).toBeHidden();
+  // The chart shows the whole model, and that has no measurements.
+  await expect(dots).toHaveCount(0);
+  await expect(page.locator('#fit-part')).toBeHidden();
+
+  // A name in the row shows its part: dots on the line of the flow, and under the chart how the two agree.
+  await rows.getByRole('button', { name: 'P1', exact: true }).click();
+  await expect(page.locator('#chart-title')).toHaveText('Pipe P1');
+  await expect(strips).toHaveText(['Flow (L/s)', 'How full (%)']);
+  await expect(dots).toHaveCount(2);
+  await expect(page.locator('#chart-legend li')).toHaveText(['Flow', 'How full', 'Measured flow: flows.dat']);
+  await expect(page.locator('#fit-title')).toHaveText('P1: the run against the measurements');
+  await expect(fit.locator('th')).toHaveText(['Peak flow', 'Time of the peak', 'Volume']);
+  await expect(fit.nth(0).locator('td')).toHaveText(['140 L/s', /^\d+ L\/s$/, /^(\d+(\.\d)?% (more|less)|the same)$/]);
+  await expect(fit.nth(1).locator('td')).toHaveText(['Jul 1, 00:30', /^Jul 1, 00:\d\d$/, /^(\d+ min (later|sooner)|the same)$/]);
+  // Trapezoids under the five measurements: 55, 115 and 100 L/s over ten minutes each, and 35 L/s over twenty. That is 204 m³.
+  await expect(fit.nth(2).locator('td')).toHaveText(['204 m³', /^[\d,.]+ m³$/, /^(\d+(\.\d)?% (more|less)|the same)$/]);
+  await expect(page.locator('#fit-note')).toHaveText(/^5 values compared\. Nash–Sutcliffe −?[\d.]+, where 1 is a perfect fit and 0 is no better than the mean of the measurements\. The root mean square error is [\d.]+ L\/s\.$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect((await new AxeBuilder({ page }).include('#chart-part').analyze()).violations.map(({ id }) => id)).toEqual([]);
+
+  // Under the pointer: the run at that report time, and the measurement of it where there is one. The mouse is put
+  // aside first: where the page moved under it, a browser can say that it moved over the chart.
+  await page.mouse.move(0, 0);
+  await page.locator('#chart svg').focus();
+  await page.keyboard.press('Home');
+  await expect(page.locator('#reading')).toContainText('Jul 1, 00:02');
+  await expect(page.locator('#reading')).not.toContainText('measured');
+  for (let step = 0; step < 4; step += 1) await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#reading')).toContainText('Jul 1, 00:10');
+  await expect(page.locator('#reading')).toContainText('measured flow 20 L/s');
+  await page.keyboard.press('Escape');
+
+  // The file is of something else after all: the velocity. The chart gets a strip for it, and a speed adds up to no volume.
+  await rows.locator('select').focus();
+  await rows.locator('select').selectOption('link-velocity');
+  await expect(rows.locator('select')).toBeFocused();
+  await expect(strips).toHaveText(['Flow (L/s)', 'How full (%)', 'Velocity (m/s)']);
+  await expect(page.locator('#chart-part')).toHaveClass(/is-tall/);
+  await expect(fit.locator('th')).toHaveText(['Peak velocity', 'Time of the peak']);
+  await expect(page.locator('#chart-legend li').last()).toHaveText('Measured velocity: flows.dat');
+  await rows.locator('select').selectOption('link-flow');
+  await expect(strips).toHaveText(['Flow (L/s)', 'How full (%)']);
+  await expect(page.locator('#chart-part')).not.toHaveClass(/is-tall/);
+
+  // A plain table that names no part goes to the part in the chart, and is of what that kind of part has first.
+  await page.locator('#find').selectOption({ label: 'MH1' });
+  await expect(page.locator('#chart-title')).toHaveText('Node MH1');
+  await expect(dots).toHaveCount(0);
+  await page.setInputFiles('#measured-file', file('mh1.csv', 'Date,Time,Depth (m)\n2026-07-01,00:10,0.5\n07/01/2026,00:20,1.2\n2026-07-01T00:30:00,2.0\n'));
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1).locator('select')).toHaveValue('node-depth');
+  await expect(rows.nth(1).locator('.layer-note')).toHaveText('3 values for MH1.');
+  await expect(dots).toHaveCount(2);
+  await expect(page.locator('#fit-title')).toHaveText('MH1: the run against the measurements');
+  await expect(fit.locator('th')).toHaveText(['Peak depth', 'Time of the peak']);
+  await expect(fit.nth(0).locator('td').first()).toHaveText('2 m');
+
+  // A logger's worth of values, one a minute for five hours, is too many for dots: a thin line of the same colour.
+  const logged = Array.from({ length: 300 }, (_, i) => `2026-07-01 ${String(Math.floor((i + 5) / 60)).padStart(2, '0')}:${String((i + 5) % 60).padStart(2, '0')} ${(1 + Math.sin(i / 20)).toFixed(3)}`).join('\n');
+  await page.setInputFiles('#measured-file', file('mh1.csv', logged));
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1).locator('.layer-note')).toHaveText('300 values for MH1.');
+  await expect(page.locator('#chart svg path.measured.is-many')).toHaveCount(1);
+  await expect(dots).toHaveCount(1);
+  await expect(page.locator('#fit-note')).toContainText('300 values compared.');
+
+  // Measurements of another year lie outside the run, and the page says where both are.
+  await page.setInputFiles('#measured-file', file('mh1.csv', '2019-07-01,00:10,0.5\n'));
+  await expect(rows).toHaveCount(2);
+  await expect(dots).toHaveCount(0);
+  await expect(page.locator('#fit-scroll')).toBeHidden();
+  await expect(page.locator('#fit-note')).toHaveText('mh1.csv: none of its 1 value for MH1 lies in the run, which goes from 2026-07-01 00:02 to 2026-07-01 06:00. It is of 2019-07-01 00:10.');
+
+  // A file that is no measurements is told so with its line, and a table without a name needs a part in the chart.
+  await page.setInputFiles('#measured-file', file('notes.txt', 'one two\nthree four\nfive six\nseven eight\n'));
+  await expect(page.locator('#measured-problem')).toHaveText('notes.txt: Line 4 is not a time and a value: “seven eight”.');
+  await expect(rows).toHaveCount(2);
+  await page.locator('#find').selectOption('');
+  await expect(page.locator('#chart-title')).toHaveText('The whole model through the run');
+  await page.setInputFiles('#measured-file', file('bare.csv', '0:10 5\n'));
+  await expect(page.locator('#measured-problem')).toHaveText('bare.csv: It names no part. Show the part in the chart first and add the file then: its values go to that part.');
+
+  // Removed, one after the other: the keyboard goes to where a file is added.
+  await rows.first().getByRole('button', { name: 'Remove flows.dat' }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(page.locator('#measured-file')).toBeFocused();
+  await rows.first().getByRole('button', { name: 'Remove mh1.csv' }).click();
+  await expect(rows).toHaveCount(0);
+  await expect(page.locator('#measured-files')).toBeHidden();
+});
+
 test('lets only its scripts run the engine, and has a page for lost visitors', async ({ page, request }) => {
   const home = await request.get('/');
   expect(home.headers()['content-security-policy']).toContain("script-src 'self';");

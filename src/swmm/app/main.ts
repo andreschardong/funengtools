@@ -25,13 +25,15 @@ import { readReport } from '../results/report';
 import type { Report } from '../results/report';
 import { summarize } from '../results/summary';
 import type { Summary } from '../results/summary';
-import { toSI } from '../results/units';
+import { toSI, volumePerSecond } from '../results/units';
 import type { FlowUnit } from '../results/units';
 import { draw } from './chart';
 import type { Drawn, Line, Strip } from './chart';
 import { EXAMPLE, EXAMPLE_NAME } from './example';
 import { LayerError, around, cornersOfPicture, drawingMatrix, drawingOf, laid as carried, layerFileOf, pictureMatrix, readDxf, readGeoJson, readShapefile, readWorld, stemOf, worldOver } from './layers';
 import type { Drawing, Ground, LayerFile, Shapes, World } from './layers';
+import { MEASURED, MeasuredError, fitOf, measuredOf, nearest, readMeasured, startOf } from './measured';
+import type { MeasuredOf, MeasuredSeries } from './measured';
 import { byKind, countOfKind, countsOf, groundOf, joined, partsIn, toggled } from './group';
 import { drawMap, fit } from './map';
 import { mapFile } from './mapfile';
@@ -153,6 +155,12 @@ let group: Ref[] = [];
 /** What the chart of several parts shows of each kind, and the colour that each part has in it. */
 const sharedPicks: Record<Themed, string> = { link: 'flow', node: 'depth', area: 'peak' };
 let sharedSlots: Record<Themed, ReadonlyMap<string, number>> = { link: new Map(), node: new Map(), area: new Map() };
+/** A file of measurements: what it is of, and a series for each part that it names. They stay until the page is closed. */
+interface MeasuredFile { id: number; name: string; what: MeasuredOf; series: MeasuredSeries[]; elapsed: boolean }
+let measuredFiles: MeasuredFile[] = [];
+let measuredSeq = 0;
+/** The measurements of the part in the chart, each with the run's own numbers of the same thing. */
+interface MeasuredShown { file: MeasuredFile; what: MeasuredOf; unit: string; times: Float64Array; values: Float64Array; computed: Float32Array }
 /** Whether the chart shows several parts now: the numbers are beside their names then. */
 let sharing = false;
 /** The line among them that stands out, as the chart knows it. */
@@ -1182,6 +1190,171 @@ function showBeside(chosen: Chosen): void {
   byId('beside-more').textContent = part ? '' : 'That version does not have this part.';
 }
 
+// ---------------------------------------------------------------- measured values beside the computed
+
+/** The measurements of the part in the chart: dots in the strip of what they are of. A strip is added where the chart has none of it. */
+function putMeasured({ done }: Ran, chosen: Exclude<Chosen, { kind: 'system' }>, into: Strip[]): MeasuredShown[] {
+  const { output } = done;
+  const units = unitsOf(output);
+  const id = nameOf(done, chosen);
+  const of: Themed = chosen.kind === 'subcatchment' ? 'area' : chosen.kind;
+  const shown: MeasuredShown[] = [];
+  for (const file of measuredFiles) {
+    const { what } = file;
+    const series = what.of === of ? file.series.find(({ name }) => key(name) === key(id)) : undefined;
+    if (!series) continue;
+    const unit = { flow: units.flow, length: units.depth, speed: units.speed }[what.unit];
+    // Flooding is in the strip of a node's flows already.
+    const title = `${what.id === 'node-flooding' ? 'Flow' : what.short} (${unit})`;
+    const raw = output.series(chosen.kind, chosen.index, what.variable as never) as Float32Array;
+    const computed = what.unsigned ? raw.map(Math.abs) : raw;
+    const values = what.unsigned ? series.values.map(Math.abs) : series.values;
+    let at = into.findIndex((strip) => strip.title === title);
+    if (at < 0) at = into.push({ title, lines: [{ name: what.short, values: computed, look: 'line', tone: 'ink' }] }) - 1;
+    const strip = into[at] as Strip;
+    into[at] = { ...strip, points: [...(strip.points ?? []), { name: `Measured ${what.short.toLowerCase()}`, times: series.times, values }] };
+    shown.push({ file, what, unit, times: series.times, values, computed });
+  }
+  return shown;
+}
+
+/** A day and a time with its year: for measurements that are of another year than the run. */
+const stamp = (at: number): string => new Date(at).toISOString().slice(0, 16).replace('T', ' ');
+/** "8% more", "12% less" or "the same": the computed against the measured. */
+function comparedTo(computed: number, measured: number): string {
+  if (!(Math.abs(measured) > 0)) return computed === measured ? 'the same' : '';
+  const share = ((computed - measured) / Math.abs(measured)) * 100;
+  return Math.abs(share) < 0.5 ? 'the same' : `${numeral(Math.abs(share), Math.abs(share) < 10 ? 1 : 0)}% ${share > 0 ? 'more' : 'less'}`;
+}
+
+/** Under the chart: the files of measurements, and how the run fits those of the part in the chart. */
+function showFit(shown: readonly MeasuredShown[], id: string, { done }: Ran): void {
+  const { output } = done;
+  const run = { periods: output.periods, time: (period: number): number => output.time(period) };
+  const rows: { id: string; cells: string[] }[] = [];
+  const notes: string[] = [];
+  for (const { file, what, unit, times, values, computed } of shown) {
+    const fit = fitOf(times, values, { ...run, values: computed });
+    const own = shown.length > 1 ? `${file.name}, ` : '';
+    const label = (text: string): string => (own ? `${own}${text}` : `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`);
+    if (!fit) {
+      notes.push(`${file.name}: none of its ${count(times.length, 'value')} for ${id} ${times.length === 1 ? 'lies' : 'lie'} in the run, which goes from ${stamp(output.time(0))} to ${stamp(output.time(output.periods - 1))}. ${times.length === 1 ? 'It is of' : 'They go from'} ${stamp(times[0] as number)}${times.length === 1 ? '' : ` to ${stamp(times[times.length - 1] as number)}`}.`);
+      continue;
+    }
+    const later = Math.round((fit.computed.at - fit.measured.at) / 60_000);
+    rows.push(
+      { id: label(`peak ${what.short.toLowerCase()}`), cells: [amount(fit.measured.peak, unit), amount(fit.computed.peak, unit), comparedTo(fit.computed.peak, fit.measured.peak)] },
+      { id: label('time of the peak'), cells: [moment.format(fit.measured.at), moment.format(fit.computed.at), later === 0 ? 'the same' : `${span(Math.abs(later) / 60)} ${later > 0 ? 'later' : 'sooner'}`] },
+    );
+    if (what.volume && fit.measured.sum !== null && fit.computed.sum !== null) {
+      const volume = (sum: number): number => (sum / 1000) * volumePerSecond(output.flowUnits);
+      rows.push({ id: label('volume'), cells: [amount(volume(fit.measured.sum), unitsOf(output).volume), amount(volume(fit.computed.sum), unitsOf(output).volume), comparedTo(fit.computed.sum, fit.measured.sum)] });
+    }
+    notes.push(`${own.replace(/, $/, ': ')}${count(fit.count, 'value')} compared${fit.outside ? `, and ${numeral(fit.outside, 0)} outside the run left out` : ''}. ${fit.nse === null ? '' : `Nash–Sutcliffe ${numeral(fit.nse, 2).replace('-', '−')}, where 1 is a perfect fit and 0 is no better than the mean of the measurements. `}The root mean square error is ${amount(fit.rmse, unit)}.`);
+  }
+  byId('fit-title').textContent = `${id}: the run against the measurements`;
+  table('fit', ['What', 'Measured', 'Computed', 'Computed is'], rows, 0, '');
+  byId('fit-note').textContent = notes.join(' ');
+  show('fit-part', shown.length > 0);
+  show('fit-scroll', rows.length > 0);
+  showMeasuredList();
+}
+
+/** What a file of measurements holds, with names that show their part in the chart. */
+function measuredNote(file: MeasuredFile): (Node | string)[] {
+  const model = modelNow();
+  const family: Family = file.what.of === 'area' ? 'subcatchment' : file.what.of;
+  const [found, lost] = [file.series.filter(({ name }) => find(model, family, name)), file.series.filter(({ name }) => !find(model, family, name))];
+  const total = file.series.reduce((sum, { times }) => sum + times.length, 0);
+  const some = found.slice(0, 8);
+  return [
+    `${count(total, 'value')}${found.length ? ' for ' : '.'}`,
+    ...some.flatMap(({ name }, i) => [i ? ', ' : '', pickOf(family, name, name)]),
+    found.length > some.length ? ` and ${numeral(found.length - some.length, 0)} more.` : found.length ? '.' : '',
+    lost.length ? ` Not a ${{ link: 'link', node: 'node', subcatchment: 'subcatchment' }[family]} of this model: ${list(lost.slice(0, 4).map(({ name }) => name))}${lost.length > 4 ? ` and ${numeral(lost.length - 4, 0)} more` : ''}.` : '',
+    file.elapsed ? ' Its times count from the start of the run.' : '',
+  ];
+}
+
+let measuredListed = '';
+function showMeasuredList(): void {
+  show('measured-part', measuredFiles.length > 0 || byId('measured-problem').textContent !== '');
+  const all = byId('measured-files');
+  all.hidden = measuredFiles.length === 0;
+  // A menu that is changed keeps the keyboard: the rows are written again only when a file comes or goes.
+  const told = measuredFiles.map(({ id }) => id).join(' ');
+  if (told !== measuredListed) {
+    measuredListed = told;
+    all.replaceChildren(...measuredFiles.map((file) => {
+      const menu = h('select', { id: `measured-what-${file.id}`, 'aria-label': `What ${file.name} measures` }, ...MEASURED.map(({ id, name }) => h('option', { value: id }, name)));
+      menu.value = file.what.id;
+      menu.addEventListener('change', () => {
+        file.what = measuredOf(menu.value) ?? file.what;
+        cursor = -1;
+        showChosen();
+      });
+      const remove = h('button', { class: 'edit', type: 'button', 'aria-label': `Remove ${file.name}` }, 'Remove');
+      remove.addEventListener('click', () => {
+        measuredFiles = measuredFiles.filter((kept) => kept !== file);
+        cursor = -1;
+        showChosen();
+        byId('measured-file').focus();
+      });
+      return h('li', { class: 'layer measured-file', 'data-file': String(file.id) }, h('span', { class: 'layer-name' }, file.name), remove, menu, h('span', { class: 'layer-note' }));
+    }));
+  }
+  if (!project) return;
+  for (const file of measuredFiles) {
+    const note = all.querySelector<HTMLElement>(`[data-file="${file.id}"] .layer-note`);
+    const parts = measuredNote(file);
+    const told = parts.map((part) => (typeof part === 'string' ? part : part.textContent)).join('');
+    // A name in it that was pressed keeps the keyboard: the words are written again only when they change.
+    if (!note || note.dataset['told'] === told) continue;
+    note.dataset['told'] = told;
+    note.replaceChildren(...parts);
+  }
+}
+
+/** Files of measurements that were picked. A table that names no part goes to the part in the chart. */
+async function addMeasured(files: readonly File[]): Promise<void> {
+  if (!project || !ran(outcome)) return;
+  const [model, chosen, { done }] = [modelNow(), chosenNow(), outcome];
+  const start = startOf(model);
+  const problems: string[] = [];
+  for (const file of files) {
+    try {
+      if (file.size > 30e6) throw new MeasuredError('It is over 30 MB, which is more than the page takes of measurements.');
+      const read = readMeasured(await file.text(), start);
+      const alone = chosen.kind === 'system' ? null : nameOf(done, chosen);
+      const series = read.series.flatMap((one) => (one.name !== '' ? [one] : alone !== null ? [{ ...one, name: alone }] : []));
+      if (series.length === 0) throw new MeasuredError('It names no part. Show the part in the chart first and add the file then: its values go to that part.');
+      // What it is of: the kind of part that most of its names are, and for a table without a name the kind in the chart.
+      const families = ['link', 'node', 'subcatchment'] as const;
+      const named = (family: Family): number => series.filter(({ name }) => find(model, family, name)).length;
+      const family = read.series.every(({ name }) => name === '') && chosen.kind !== 'system' ? chosen.kind : families.reduce((best, one) => (named(one) > named(best) ? one : best));
+      const what = MEASURED.find(({ of }) => of === (family === 'subcatchment' ? 'area' : family)) as MeasuredOf;
+      // The same file again takes the place of the one before.
+      measuredFiles = [...measuredFiles.filter((kept) => kept.name !== file.name), { id: (measuredSeq += 1), name: file.name, what, series, elapsed: read.elapsed }];
+    } catch (error) {
+      if (!(error instanceof MeasuredError)) throw error;
+      problems.push(`${file.name}: ${error.message}`);
+    }
+  }
+  byId('measured-problem').textContent = problems.join(' ');
+  cursor = -1;
+  showChosen();
+  showMeasuredList();
+}
+
+function watchMeasured(): void {
+  const input = byId<HTMLInputElement>('measured-file');
+  input.addEventListener('change', () => {
+    const files = [...(input.files ?? [])];
+    input.value = '';
+    void addMeasured(files);
+  });
+}
+
 /** The words for the parts of a group that have no line in the chart. */
 function leftNote({ of, measure, left }: TogetherStrip): string[] {
   const some = (names: readonly string[]): string => `${list(names.slice(0, 4))}${names.length > 4 ? ` and ${numeral(names.length - 4, 0)} more` : ''}`;
@@ -1205,6 +1378,9 @@ function showShared(run: Ran): boolean {
   show('shared', sharing);
   sharedRows = [];
   if (!sharing) return false;
+  // Measurements are for the chart of one part.
+  showFit([], '', run);
+  byId('chart-part').classList.remove('is-tall');
   const unit = unitsOf(output);
   const unitOfMeasure = ({ unit: own }: Measure): string => ({ length: unit.depth, flow: unit.flow, speed: unit.speed, rain: unit.rain, percent: '%', area: '', none: '' })[own];
   const markOf = (of: Themed, name: string): string => `${of}:${key(name)}`;
@@ -1271,13 +1447,19 @@ function showChosen(): void {
   const found = againstNow();
   const dashes = found ? dashesOf(found, chosen, own) : [];
   strips = own.map((strip, i) => ({ ...strip, lines: [...strip.lines, ...(dashes[i] ?? [])] }));
+  const measured = chosen.kind === 'system' ? [] : putMeasured(outcome, chosen, strips);
+  // A third strip wants more height than two have.
+  byId('chart-part').style.setProperty('--strips', String(strips.length));
+  byId('chart-part').classList.toggle('is-tall', strips.length > 2);
   byId('chart-title').textContent = title;
   byId('facts').replaceChildren(...facts.map(([name, value]) => h('div', null, h('dt', null, name), h('dd', null, value))));
-  const lines = own.flatMap((strip) => strip.lines);
+  const lines = strips.flatMap((strip) => strip.lines.filter(({ look }) => look !== 'dashes'));
   byId('chart-legend').replaceChildren(
-    ...(lines.length > 2 ? lines.map(({ name, look, tone }) => h('li', { class: look === 'bars' ? 'is-bars' : look === 'area' && tone === 'water' ? 'is-water' : tone === 'second' ? 'is-second' : null }, name)) : []),
+    ...(lines.length > 2 || measured.length ? lines.map(({ name, look, tone }) => h('li', { class: look === 'bars' ? 'is-bars' : look === 'area' && tone === 'water' ? 'is-water' : tone === 'second' ? 'is-second' : null }, name)) : []),
+    ...measured.map(({ file, what }) => h('li', { class: 'is-measured' }, `Measured ${what.short.toLowerCase()}: ${file.name}`)),
     ...(dashes.some((twins) => twins.length) ? [h('li', { class: 'is-before' }, `Dashed: ${(base as Version).name}`)] : []),
   );
+  showFit(measured, chosen.kind === 'system' ? '' : nameOf(done, chosen), outcome);
   showBeside(chosen);
   const value = chosen.kind === 'system' ? 'system' : `${chosen.kind}:${chosen.index}`;
   const pick = byId<HTMLSelectElement>('pick');
@@ -1335,7 +1517,17 @@ function point(period: number): void {
   }
   byId('reading').textContent = period < 0
     ? idle
-    : `${moment.format(done.output.time(period))}: ${strips.flatMap(({ title, lines }) => lines.filter(({ values }) => !Number.isNaN(values[period] as number)).map(({ name, values }) => `${name.toLowerCase()} ${digits(values[period] as number, 3)} ${/\(([^)]+)\)/.exec(title)?.[1] ?? ''}`)).join(', ')}`;
+    : `${moment.format(done.output.time(period))}: ${strips.flatMap(({ title, lines, points }) => {
+      const unit = /\(([^)]+)\)/.exec(title)?.[1] ?? '';
+      return [
+        ...lines.filter(({ values }) => !Number.isNaN(values[period] as number)).map(({ name, values }) => `${name.toLowerCase()} ${digits(values[period] as number, 3)} ${unit}`),
+        // The measurement of this time, where one lies within half a report step of it.
+        ...(points ?? []).flatMap(({ name, times, values }) => {
+          const at = nearest(times, done.output.time(period), done.output.reportStep * 500);
+          return at < 0 ? [] : [`${name.toLowerCase()} ${digits(values[at] as number, 3)} ${unit}`];
+        }),
+      ];
+    }).join(', ')}`;
 }
 
 function watchChart(): void {
@@ -3194,6 +3386,7 @@ byId<HTMLDetailsElement>('report-part').addEventListener('toggle', fillReport);
 watchDrawer();
 watchMap();
 watchChart();
+watchMeasured();
 for (const of of ['link', 'node'] as const) {
   const menu = byId<HTMLSelectElement>(`shared-${of}`);
   menu.replaceChildren(...TIMED[of].map(({ id, timed, name }) => h('option', { value: id }, timed?.name ?? name)));

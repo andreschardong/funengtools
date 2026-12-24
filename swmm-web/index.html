@@ -202,6 +202,7 @@
               <section id="chart-part" class="chart-part panel run-only" aria-labelledby="chart-title">
                 <div class="part-head">
                   <h2 id="chart-title">Through the run</h2>
+                  <label class="edit drop measured-add" title="A calibration file as EPA SWMM reads them, or a table of date, time and value"><span>Add measured values</span><input id="measured-file" type="file" class="visually-hidden" multiple></label>
                   <label class="control is-inline"><span>Show</span><select id="pick"></select></label>
                 </div>
                 <dl id="facts" class="facts"></dl>
@@ -224,6 +225,13 @@
                 <div id="chart" class="chart"></div>
                 <p id="reading" class="reading-line" aria-live="off"></p>
                 <div id="beside-part" class="worst beside" hidden><h3 id="beside-title">Against the version before</h3><div id="beside-scroll" class="scroll" tabindex="0" role="group" aria-labelledby="beside-title"><table id="beside"></table></div><p id="beside-more" class="hint"></p></div>
+                <div id="fit-part" class="worst beside" hidden><h3 id="fit-title">The run against the measurements</h3><div id="fit-scroll" class="scroll" tabindex="0" role="group" aria-labelledby="fit-title"><table id="fit"></table></div><p id="fit-more" class="hint"></p><p id="fit-note" class="hint"></p></div>
+                <div id="measured-part" class="worst beside measured-part" hidden>
+                  <h3 id="measured-title">Measured values</h3>
+                  <ul id="measured-files" class="layer-list" aria-labelledby="measured-title" hidden></ul>
+                  <p id="measured-problem" class="field-problem" role="alert"></p>
+                  <p class="hint">They are taken in the units of the model, stay until the page is closed, and are not written into the .inp file. A table that names no part goes to the part that the chart shows.</p>
+                </div>
               </section>
             </div>
 
@@ -331,6 +339,7 @@
         <p>The table of all parts lists all the junctions, all the pipes or all the subcatchments, with the same numbers as the form beside the map. Tick rows to give them one value, to add to what they have or to multiply it: every invert down by 0.3 m, every roughness to 0.013. A change to a thousand rows is one step for Undo.</p>
         <p>“Several” takes more than one part at a time. Tap them one after the other, or drag a box around them: the box takes the nodes in it, the pipes that have both ends in it and the subcatchments that have every corner in it. With a mouse, Shift does the same without the tool. The panel then counts what is taken, opens the table with exactly those rows ticked, or deletes them in one step. It goes the other way too: “Show them on the map” in the table takes the ticked rows together on the map.</p>
         <p>The chart draws what is taken together: a line for each part, up to eight of a kind, since more colours than that cannot be told apart. Links, nodes and subcatchments each get a strip of their own, so two units never share an axis. Beside each name is its number of the whole run, or of the time under the pointer. A name makes its line stand out from the others.</p>
+        <p>Measured values go beside the computed ones. “Add measured values” in the chart takes a calibration file as EPA SWMM reads them: a part’s name on a line of its own, and under it a date (or the days since the start of the run), a time and a value on each line. A plain table of date, time and value works too, and goes to the part that the chart shows. The page draws them as dots on the run’s line and says how the two agree: the peaks and when they came, the volumes, the Nash–Sutcliffe number and the root mean square error. The run is read at the times of the measurements, on a straight line between two report times. Which of the two is wrong, the page does not say.</p>
         <p>Up to six versions can be kept, each under a name of your own: the street as it is, the larger pipe, the pond. A table puts them side by side with the model on the map. The dot in it picks the one that everything else on the page compares with, and “Open” puts a version back on the map.</p>
         <p>A model that you draw or change is kept in this browser, so a reload does not lose it. It is nowhere else: save the .inp file to keep it. What the page has no form for, such as control rules, pollutants or LID units, stays in the file as it was and runs as it was.</p>
       </section>

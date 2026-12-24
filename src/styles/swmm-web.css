@@ -241,6 +241,18 @@
   :is(#moved, #beside) tbody td:nth-last-child(3) { order: 3; }
   :is(#moved, #beside) tbody td:nth-last-child(3)::after { content: ' →'; content: ' →' / ''; }
   :is(#moved, #beside) tbody td:nth-last-child(2) { order: 4; }
+  /* The table of measurements against the run goes the same way: what and how far apart, then the two numbers with their names. */
+  #fit, #fit tbody { display: block; }
+  #fit thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #fit tbody tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  #fit tbody :is(th, td) { display: block; padding: 0; border: 0; text-align: left; }
+  #fit tbody th { flex: 1 1 45%; min-width: 0; }
+  #fit tbody td:last-child { order: 1; flex: 1 1 45%; text-align: right; font-weight: 600; white-space: normal; }
+  #fit tbody td:last-child:not(:empty)::before { content: 'Computed is '; font-weight: 400; color: var(--muted); }
+  #fit tbody td:nth-last-child(3) { order: 3; }
+  #fit tbody td:nth-last-child(3)::before { content: 'Measured '; color: var(--muted); }
+  #fit tbody td:nth-last-child(2) { order: 4; }
+  #fit tbody td:nth-last-child(2)::before { content: 'Computed '; color: var(--muted); }
 }
 .changes { margin: 6px 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
 .changes li { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -301,6 +313,11 @@
 .facts.is-derived { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 
 .part-head { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; }
+.part-head > h2 { flex: 1 1 auto; }
+.measured-add { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; font-size: 0.9375rem; }
+.measured-file select { grid-column: 1 / -1; justify-self: start; height: 40px; max-width: 100%; margin: 2px 0; padding: 0 10px; border: 2px solid var(--muted); border-radius: 6px; background: var(--field); color: var(--field-ink); font-weight: 500; font-size: 1rem; }
+.measured-part > .hint { margin-top: 8px; }
+#fit-note:empty { display: none; }
 .map-tools { position: absolute; top: 8px; right: 8px; z-index: 1; display: inline-flex; border: 2px solid var(--ink); border-radius: 8px; overflow: hidden; background: var(--paper); }
 .tool-button { min-width: 42px; min-height: 38px; padding: 0 10px; border: 0; border-left: 2px solid var(--ink); background: none; font-size: 1.25rem; font-weight: 700; line-height: 1; }
 .tool-button.is-word { font-size: 1rem; font-weight: 600; }
@@ -342,6 +359,7 @@
 .legend .is-gone::before { width: 16px; height: 16px; border-radius: 50%; background: none; border: 2.5px dashed var(--wet); margin-inline: 3px; }
 .legend .is-before::before { height: 0; border-radius: 0; background: none; border-top: 3px dashed var(--ink); }
 .legend .is-before.is-second::before { border-top-color: var(--second); }
+.legend .is-measured::before { width: 8px; height: 8px; border-radius: 50%; background: var(--s2); margin-inline: 7px; }
 
 .map-frame, .map-box { position: relative; }
 .map-frame { margin-top: 10px; }
@@ -494,6 +512,10 @@
 .chart .dot.is-s1 { fill: var(--s1); } .chart .dot.is-s2 { fill: var(--s2); } .chart .dot.is-s3 { fill: var(--s3); } .chart .dot.is-s4 { fill: var(--s4); }
 .chart .dot.is-s5 { fill: var(--s5); } .chart .dot.is-s6 { fill: var(--s6); } .chart .dot.is-s7 { fill: var(--s7); } .chart .dot.is-s8 { fill: var(--s8); }
 .chart .line.is-before { stroke-width: 1.75; stroke-dasharray: 5 4; }
+/* Measured values: dots of their own colour beside the computed line, or a thin line where there are too many for dots. */
+.chart .measured { fill: none; stroke: var(--s2); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.chart .measured.is-ring { stroke: var(--paper); stroke-width: 9; }
+.chart .measured.is-many { stroke-width: 1.75; }
 .chart .line.is-up { stroke-width: 3.5; }
 .chart .line.is-down { opacity: 0.28; }
 .chart .dot.is-down { opacity: 0.4; }
@@ -686,7 +708,7 @@ pre { margin: 12px 0 0; max-height: 70vh; overflow: auto; padding: 14px; border:
   .part-head { gap: 6px 16px; }
 
   /* The graph: its numbers on the left, and the picture as high as the drawer. */
-  .pane > .chart-part { flex: 1 0 auto; display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); grid-template-rows: auto auto minmax(160px, 1fr) auto auto; grid-template-areas: 'head head' 'facts legend' 'facts chart' 'facts reading' 'beside beside'; column-gap: 20px; }
+  .pane > .chart-part { flex: 1 0 auto; display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); grid-template-rows: auto auto minmax(160px, 1fr) auto auto auto auto; grid-template-areas: 'head head' 'facts legend' 'facts chart' 'facts reading' 'beside beside' 'fit fit' 'measured measured'; column-gap: 20px; }
   .chart-part > .part-head { grid-area: head; }
   .chart-part > .facts { grid-area: facts; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; margin-top: 10px; overflow: hidden auto; }
   .chart-part .facts dt { font-size: 0.875rem; }
@@ -695,6 +717,9 @@ pre { margin: 12px 0 0; max-height: 70vh; overflow: auto; padding: 14px; border:
   .chart-part > .chart { grid-area: chart; min-height: 0; margin-top: 4px; overflow: hidden; }
   .chart-part > .reading-line { grid-area: reading; min-height: 2.7em; font-size: 0.9375rem; line-height: 1.35; }
   .chart-part > .beside { grid-area: beside; }
+  .chart-part > #fit-part { grid-area: fit; }
+  .chart-part > .measured-part { grid-area: measured; }
+  .chart-part.is-tall > .chart { min-height: calc(var(--strips, 1) * 130px + 30px); }
   /* Several parts: their names and numbers have the left, and the picture the whole height beside them. */
   .chart-part > .shared { grid-area: facts; align-content: start; margin-top: 10px; gap: 12px; overflow: hidden auto; }
   .chart-part.is-shared > .chart { min-height: calc(var(--strips, 1) * 130px + 30px); }
@@ -744,7 +769,7 @@ pre { margin: 12px 0 0; max-height: 70vh; overflow: auto; padding: 14px; border:
 
 @media (scripting: none) { .strip, .desk, .about { display: none; } }
 @media print {
-  .strip, .buttons, .map-tools, .map-bar, .compare, .ends, .when, .reading, .foot, .running, #versions .text-button, .sheet-part, .streets-row, .layers-row, .layer .edit, .layers-part > .hint, .split, .dock-bar, .about { display: none; }
+  .strip, .buttons, .map-tools, .map-bar, .compare, .ends, .when, .reading, .foot, .running, #versions .text-button, .sheet-part, .streets-row, .layers-row, .layer .edit, .measured-add, .measured-part > .hint, .measured-file select, .layers-part > .hint, .split, .dock-bar, .about { display: none; }
   .colour-box { position: static; width: auto; max-height: none; border: 0; }
   .colour-box:not(:has(.scale)), .colour-box > summary { display: none; }
   .scroll { overflow: visible; }
