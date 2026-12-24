@@ -12,55 +12,59 @@
   }
 }
 
-/* The tool is a workbench: everything hangs on the pegboard, wider than the reading below it. */
+/* The page of a lost visitor hangs on the pegboard, as the other tools do. */
 .wide { width: min(100% - 2 * clamp(12px, 2.6vw, 36px), 1360px); margin-inline: auto; }
 .bar { height: calc(2 * var(--peg-gap)); }
-.tool { padding-bottom: 44px; }
-.panel, .plate { --focus: var(--on-paper); background: var(--paper); color: var(--ink); }
-.panel { position: relative; padding: 18px 20px 20px; border-radius: 14px; min-width: 0; }
-.panel h2, .plate h2 { font-size: 1.3rem; letter-spacing: -0.008em; }
-.panel a, .panel .text-button, .plate .text-button { color: var(--link); }
 
-.desk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px 40px; padding-top: 4px; }
-.work, .build { display: contents; }
+/* On a narrow screen everything is one column on the pegboard, the answer and the map first. A wide one is a desk:
+   the rules for it are at the foot of this file. */
+.panel { --focus: var(--on-paper); position: relative; padding: 18px 20px 20px; border-radius: 14px; min-width: 0; background: var(--paper); color: var(--ink); }
+.panel h2 { font-size: 1.3rem; letter-spacing: -0.008em; }
+.panel a, .panel .text-button { color: var(--link); }
+
+.head-in, .app > * { width: min(100% - 2 * clamp(12px, 2.6vw, 36px), 1360px); margin-inline: auto; }
+.head-in { padding-block: 14px 6px; }
+.title { margin-top: 18px; }
 .title h1 { font-size: clamp(2rem, 4.4vw, 3.3rem); }
 .intro { margin-top: 10px; max-width: 36em; font-size: 1.125rem; font-weight: 550; line-height: 1.4; }
 .private { margin-top: 8px; font-size: 1rem; font-weight: 600; }
-.title a { color: inherit; white-space: nowrap; }
 .noscript { margin-top: 16px; font-weight: 650; }
-/* A phone shows the answer and the map first; the panel for another model comes after them. */
-.title { order: 1; }
-.verdict { order: 2; }
-.map-part { order: 4; }
-.props-part { order: 5; }
-.sheet-part, .versions-part, .bench { order: 6; }
-.source { order: 7; scroll-margin-top: 12px; padding: 12px; }
-.save { order: 8; }
+.about { display: none; }
+.app { padding-block: 8px 44px; }
+
+/* The model file, and the two things done to it most: taking a change back and running it. */
+.strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 14px; }
+.file-name { flex: 1 1 100%; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+.strip-group { display: flex; flex-wrap: wrap; gap: 6px; }
+.drop { cursor: pointer; }
+.drop.is-over { border-style: dashed; background: var(--active); }
+.drop:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.run-row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.strip .button { min-height: 42px; }
+.alerts .problem { background: var(--paper); color: var(--ink); border-radius: 4px; }
+
+.desk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 18px; }
+.left, .centre, .dock, .pane { display: contents; }
+.split, .dock-bar, .pane-empty, .map-idle { display: none; }
+.verdict { order: 1; }
+.map-part { order: 2; }
+.map-key { order: 3; }
+.props-part { order: 4; }
+.sheet-part { order: 5; }
+.compare, .versions-part, .versus { order: 6; }
+.profile-part { order: 7; }
+.chart-part { order: 8; }
+.side { order: 9; }
+.tiles { order: 10; }
+.save { order: 11; }
+/* What SWMM made of the model shows once it has run it. */
+.desk:not(.has-run) .run-only { display: none; }
+.desk.is-stale .run-only { opacity: 0.5; transition: opacity 0.2s; }
 .problem:empty, .hint:empty, .warnings:empty, .verdict p:empty { display: none; }
 .problem { margin-top: 10px; padding: 8px 12px; border-left: 6px solid var(--bad); font-weight: 600; overflow-wrap: anywhere; }
 #needs { border-color: var(--full); }
 .hint { color: var(--muted); font-size: 1rem; }
-.source .hint { margin-top: 8px; padding-inline: 2px; overflow-wrap: anywhere; }
-.drop { display: grid; gap: 2px; padding: 12px 14px; border: 2px dashed var(--ink); border-radius: 10px; cursor: pointer; }
-.drop.is-over { border-style: solid; background: var(--active); }
-.drop:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
-.drop-title { font-size: 1.125rem; font-weight: 700; line-height: 1.3; }
-.drop-name { color: var(--muted); font-size: 1rem; line-height: 1.4; }
 .buttons { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
-.source .buttons { margin-top: 8px; padding-inline: 2px; }
-@media (min-width: 960px) {
-  /* The map on the left, as high as it goes. Beside it what SWMM made of the model, and the numbers of one part. */
-  .desk { grid-template-columns: minmax(0, 1fr) minmax(0, 440px); grid-template-rows: auto auto 1fr; column-gap: 24px; }
-  .desk > *, .work > *, .build > * { order: 0; grid-column: 1 / -1; }
-  .desk > .title { grid-area: 1 / 1; align-self: end; }
-  .desk > .source { grid-area: 1 / 2; align-self: end; }
-  .build > .map-part { grid-area: 2 / 1 / span 2; align-self: start; }
-  .desk > .verdict { grid-area: 2 / 2; }
-  .build > .props-part { grid-area: 3 / 2; min-height: 440px; padding: 0; }
-  /* The form is as tall as the map leaves it, and scrolls in itself. */
-  .props { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px 20px; }
-  .own { display: none; }
-}
 
 .verdict h2 { color: var(--board-title); font-size: clamp(1.5rem, 3vw, 2.1rem); max-width: 26em; }
 .verdict h2:focus-visible { outline: none; }
@@ -69,13 +73,11 @@
 .warnings li { padding: 8px 14px; border-left: 5px solid var(--full); border-radius: 4px; background: var(--paper); color: var(--ink); overflow-wrap: anywhere; }
 .warnings li.is-error { border-color: var(--bad); }
 .warnings li.is-note { border-color: var(--second); }
-.run-row { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; }
 .check { display: inline-flex; gap: 8px; align-items: center; font-size: 1rem; font-weight: 600; }
 .check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--ink); }
 /* What the model does differently from the version that was kept. */
 .verdict .against { margin-top: 10px; padding: 8px 14px; border-left: 5px solid var(--ink); border-radius: 4px; background: var(--paper); color: var(--ink); overflow-wrap: anywhere; }
-.compare { margin-top: 16px; max-width: 46em; }
-.verdict .compare-state { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.compare .compare-state { margin: 0; max-width: 46em; overflow-wrap: anywhere; }
 .compare-state:focus-visible { outline: none; }
 .compare .buttons { margin-top: 2px; font-weight: 650; }
 .compare .text-button { min-height: 36px; }
@@ -121,19 +123,25 @@
 .sheet-pages:has(#sheet-turn[hidden]):has(#sheet-range:empty) { display: none; }
 
 .versions-part .scroll { margin-top: 8px; }
-#versions :is(th, td) { padding-block: 4px; vertical-align: middle; }
+#versions { font-size: 0.9375rem; }
+#versions :is(th, td) { padding: 4px 6px; vertical-align: middle; }
+/* The name takes what the numbers leave, and only the longest of the numbers breaks. */
+#versions td[data-head] { width: 1%; white-space: nowrap; }
+#versions td[data-head]:nth-child(3) { white-space: normal; min-width: 6.5em; }
 #versions td:first-child { width: 1%; padding-left: 0; text-align: left; }
 #versions th:nth-child(2) { padding-left: 12px; text-align: left; }
-#versions tbody th { white-space: nowrap; }
+#versions tbody th { min-width: 6.5em; }
 #versions input[type='radio'] { width: 22px; height: 22px; margin: 0; vertical-align: middle; accent-color: var(--ink); }
-.version-name { width: 11em; max-width: 100%; min-height: 36px; padding: 4px 8px; border: 1.5px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; font-weight: 600; }
+.version-name { width: 100%; min-width: 6em; min-height: 36px; padding: 4px 8px; border: 1.5px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; font-weight: 600; }
 .version-name:hover { border-color: var(--pipe); }
 #versions .is-now th { padding-left: 21px; font-weight: 600; }
 .on-map { margin-left: 8px; color: var(--muted); font-size: 0.9375rem; white-space: nowrap; }
 #versions .text-button { min-height: 36px; font-weight: 650; }
-#versions .text-button + .text-button { margin-left: 12px; }
+#versions .text-button + .text-button { margin-left: 8px; }
 /* Seven columns need the whole width of a desk. */
-@media (max-width: 959px) {
+/* A row a version while there is room for the columns, and a block a version in less: on a phone, and in the middle of the desk on a small screen. */
+.versions-part { container: versions / inline-size; }
+@container versions (max-width: 599px) {
   #versions, #versions tbody { display: block; }
   #versions thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   #versions tbody tr { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 2px 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -144,7 +152,6 @@
   #versions tbody td:last-child:empty { display: none; }
   .version-name { width: 100%; }
 }
-.verdict .problem { background: var(--paper); color: var(--ink); border-radius: 4px; }
 
 .running { margin-top: 12px; padding: 12px 14px; }
 .running-row { margin-top: 8px; display: flex; gap: 16px; align-items: center; }
@@ -174,26 +181,6 @@
   .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .tile { border-top: 0; border-left: 1px solid var(--line); }
   .tile:first-child { border-left: 0; }
-}
-
-.bench { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; transition: opacity 0.2s; }
-/* Results of the model as it was before the last change. */
-.work.is-stale .bench { opacity: 0.5; }
-@media (min-width: 960px) {
-  .bench { grid-template-columns: minmax(0, 1fr) 400px; grid-template-areas: 'tiles tiles' 'profile profile' 'chart side'; align-items: start; }
-  .bench.is-versus { grid-template-areas: 'tiles tiles' 'versus versus' 'profile profile' 'chart side'; }
-  .versus { grid-area: versus; }
-  .profile-part { grid-area: profile; }
-  .tiles { grid-area: tiles; }
-  .chart-part { grid-area: chart; }
-  .side { grid-area: side; }
-}
-@media (max-width: 959px) {
-  .versus { order: 0; }
-  .profile-part { order: 1; }
-  .chart-part { order: 2; }
-  .side { order: 3; }
-  .tiles { order: 4; }
 }
 
 /* A run of pipes from the side, with the water of one time in it. */
@@ -226,8 +213,9 @@
 .versus-notes:empty { display: none; }
 .versus-notes li { padding: 6px 12px; border-left: 5px solid var(--full); }
 .versus-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 36px; align-items: start; }
-/* Five columns need the room: two lists side by side only where the table still fits. */
-@media (min-width: 1140px) { .versus-cols { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
+/* Five columns need the room: two lists side by side only where the table still fits, by the room they have and not by the window. */
+.versus { container: versus / inline-size; }
+@container versus (min-width: 1040px) { .versus-cols { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
 #moved tbody th { min-width: 3em; }
 #moved td:nth-child(2) { white-space: normal; }
 /* On a phone a row of these two tables becomes two lines: the name and what happened, then the number before and now. */
@@ -249,7 +237,9 @@
 .beside h3 { overflow-wrap: anywhere; }
 
 /* What a tap on the map does. */
-.tools { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+.map-title { margin-bottom: 10px; }
+.map-bar { display: flex; flex-wrap: wrap; align-items: start; gap: 6px 10px; }
+.tools { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .other-tools { display: contents; }
 .draw-tool, .more-tool, .edit { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 8px; background: none; font-size: 1rem; font-weight: 600; line-height: 1; }
 .draw-tool:hover, .more-tool:hover, .edit:hover { background: var(--active); }
@@ -266,12 +256,11 @@
 .draw-tool[data-tool='subcatchment']::before { width: 12px; height: 10px; border: 2px dotted currentcolor; }
 .draw-tool[data-tool='gage']::before { width: 10px; height: 10px; border-radius: 0 50% 50% 50%; background: currentcolor; rotate: 45deg; }
 .draw-tool:is([data-tool='pump'], [data-tool='orifice'], [data-tool='weir'], [data-tool='outlet'])::before { width: 16px; height: 0; border-top: 3px dashed currentcolor; rotate: -30deg; }
-.edits { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
 .edit { border-color: var(--muted); font-weight: 550; }
 .edit.is-main { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 .edit:disabled { border-color: var(--line); color: var(--muted); cursor: default; background: none; }
 /* Two lines are kept for it, so that the map does not jump when it says more. */
-.edits .hint { flex: 1 1 15em; min-height: 2.9em; margin-left: 4px; display: grid; align-content: center; line-height: 1.4; color: var(--ink); }
+.map-note { min-height: 2.9em; margin-top: 8px; display: grid; align-content: center; line-height: 1.4; color: var(--ink); }
 
 /* The numbers of the part that is selected. */
 .props-part { min-width: 0; }
@@ -300,7 +289,7 @@
 .facts.is-derived { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 
 .part-head { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; }
-.map-tools { display: inline-flex; border: 2px solid var(--ink); border-radius: 8px; overflow: hidden; }
+.map-tools { position: absolute; top: 8px; right: 8px; z-index: 1; display: inline-flex; border: 2px solid var(--ink); border-radius: 8px; overflow: hidden; background: var(--paper); }
 .tool-button { min-width: 42px; min-height: 38px; padding: 0 10px; border: 0; border-left: 2px solid var(--ink); background: none; font-size: 1.25rem; font-weight: 700; line-height: 1; }
 .tool-button.is-word { font-size: 1rem; font-weight: 600; }
 .tool-button:first-child { border-left: 0; }
@@ -326,12 +315,14 @@
 .legend .is-before::before { height: 0; border-radius: 0; background: none; border-top: 3px dashed var(--ink); }
 .legend .is-before.is-second::before { border-top-color: var(--second); }
 
-.map-frame { position: relative; margin-top: 10px; }
+.map-frame, .map-box { position: relative; }
+.map-frame { margin-top: 10px; }
 .map-credit { position: absolute; right: 6px; bottom: 6px; margin: 0; padding: 1px 7px; border-radius: 5px; background: var(--paper); color: var(--ink); font-size: 0.8125rem; line-height: 1.5; }
 .map-credit a { color: var(--link); }
 /* On a narrow map the scale needs the bottom for itself. */
+/* On a narrow map it would lie on the scale, so it goes over it. */
 @media (max-width: 520px) {
-  .map-credit { top: 6px; bottom: auto; }
+  .map-credit { bottom: 40px; }
 }
 /* The pictures of the streets lie under the drawing, paler than it, each one laid over its own part of the map. */
 .streets { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: 0.62; }
@@ -348,7 +339,8 @@
 .streets-row .hint { flex: 1 1 100%; margin: 0; }
 .place-note { margin-top: 8px; }
 .place-note:empty { display: none; }
-.map-part > .field-problem { margin-top: 8px; }
+.map-key .legend { margin-top: 8px; }
+.map-key > .field-problem { margin-top: 8px; }
 .map { position: relative; min-height: 300px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; touch-action: none; }
 /* A map that shows everything, with nothing picked, lets a finger scroll the page past it. */
 .map.is-still { touch-action: pan-y; }
@@ -428,8 +420,6 @@
   .reading-line { min-height: 1.6em; }
 }
 
-/* Worst first: an enamel plate beside the map. */
-.side { padding: 30px 18px 14px; min-width: 0; }
 .side > .hint { margin-top: 4px; }
 .worst { margin-top: 18px; }
 .worst h3 { font-size: 1.0625rem; }
@@ -460,16 +450,186 @@ pre { margin: 12px 0 0; max-height: 70vh; overflow: auto; padding: 14px; border:
 .lost { padding-block: 80px; display: grid; gap: 18px; justify-items: start; }
 .lost a { color: var(--button-ink); }
 
+/* A wide screen is a desk, as a modelling program on a computer has one: the map in the middle and as large as it
+   goes, what SWMM made of the model on its left, the numbers of the selected part on its right, and under the map a
+   drawer with one thing in it at a time. Nothing of it scrolls with the page. */
+@media (min-width: 1100px) {
+  .head { position: relative; z-index: 2; }
+  .head-in { display: flex; align-items: center; gap: 22px; width: auto; height: 48px; margin: 0; padding: 0 16px; }
+  .brand { font-size: 1.125rem; }
+  .title { display: contents; }
+  .title h1 { font-size: 1.25rem; line-height: 1.1; letter-spacing: -0.012em; white-space: nowrap; }
+  .intro { display: none; }
+  .private { margin: 0 0 0 auto; font-size: 0.9375rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .about { display: inline; flex: none; color: inherit; font-size: 0.9375rem; font-weight: 600; }
+
+  .app { --focus: var(--on-paper); display: flex; flex-direction: column; height: calc(100dvh - 48px); min-height: 600px; padding: 0; background: var(--paper); color: var(--ink); font-size: 1rem; line-height: 1.45; }
+  .app > * { width: auto; margin: 0; }
+  .app .panel { padding: 0; border-radius: 0; }
+  .app .panel h2 { font-size: 1.0625rem; letter-spacing: 0; }
+  .app .hint { font-size: 0.9375rem; }
+  .app :is(.draw-tool, .more-tool, .edit) { min-height: 34px; padding: 0 10px; border-width: 1.5px; border-radius: 7px; font-size: 0.9375rem; }
+  .app .control { font-size: 0.9375rem; }
+  .app :is(.control select, .sheet-bar input, .sheet-many input, .sheet-how, .streets-row input, .place-half, .sheet-many #sheet-value:is(select)) { height: 36px; border-width: 1.5px; font-size: 1rem; }
+  .app .field :is(input, select) { height: 36px; border-width: 1.5px; font-size: 1rem; }
+  .app .field label { font-size: 0.9375rem; }
+  .app .field-hint, .app .field-problem { font-size: 0.875rem; }
+  .app .button { min-height: 38px; padding: 0 16px; }
+
+  .strip { flex: none; flex-wrap: nowrap; gap: 8px 16px; min-height: 52px; padding: 7px 12px; border-bottom: 1px solid var(--line); }
+  .app .strip.panel { padding: 7px 12px; }
+  .file-name { flex: 1 1 8em; min-width: 5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+  .strip-group { flex: none; flex-wrap: nowrap; }
+  .run-row { flex: none; flex-wrap: nowrap; margin-left: auto; }
+  .run-row .check { font-size: 0.9375rem; white-space: nowrap; }
+  .alerts { flex: none; }
+  .alerts .problem { margin: 0; border-radius: 0; border-bottom: 1px solid var(--line); }
+
+  .desk { flex: 1 1 0; min-height: 0; grid-template-columns: clamp(270px, 23vw, 340px) minmax(0, 1fr) clamp(300px, 25vw, 380px); grid-template-rows: minmax(0, 1fr); gap: 0; margin: 0; }
+  .verdict, .map-part, .map-key, .props-part, .sheet-part, .compare, .versions-part, .versus, .profile-part, .chart-part, .side, .tiles, .save { order: 0; }
+  .left { display: block; min-width: 0; overflow-y: auto; overscroll-behavior: contain; border-right: 1px solid var(--line); }
+  .left > * { padding: 14px 16px 16px; border-bottom: 1px solid var(--line); }
+  .app .left > .panel { padding: 14px 16px 16px; }
+  .centre { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .props-part { border-left: 1px solid var(--line); }
+  .props { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 20px; }
+  .app .props h2 { font-size: 1.25rem; }
+  .field { grid-template-columns: minmax(0, 1fr) minmax(0, 9.5rem); }
+
+  /* On the left: what SWMM made of the model. */
+  .verdict h2 { color: var(--ink); font-size: 1.6rem; }
+  .verdict p { font-weight: 500; }
+  .warnings li, .verdict .against { padding: 6px 10px; background: var(--active); font-size: 0.9375rem; }
+  .running { margin-top: 10px; }
+  .app .running.panel { padding: 0; }
+  .app .tiles.panel { padding: 0; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile, .tile:first-child { padding: 10px 14px; border-left: 0; border-top: 1px solid var(--line); }
+  .tile:nth-child(-n + 2) { border-top: 0; }
+  .tile:nth-child(even) { border-left: 1px solid var(--line); }
+  .tile-name, .tile-main, .tile-other, .tile-before { font-size: 0.9375rem; }
+  .tile-main strong { font-size: 1.6rem; }
+  .side > .hint { margin-top: 2px; }
+  .worst { margin-top: 14px; }
+  .worst h3 { font-size: 1rem; }
+  .app table { font-size: 0.9375rem; }
+  .app :is(th, td) { padding-block: 4px; }
+  .app thead th { font-size: 0.875rem; }
+  .map-key .legend { flex-direction: column; gap: 3px; font-size: 0.9375rem; }
+  .map-key .streets-row { margin-top: 12px; gap: 6px 10px; }
+  .map-key .control.is-inline { grid-auto-flow: row; justify-items: start; gap: 3px; width: 100%; }
+  .map-key .control.is-inline select { width: 100%; max-width: 100%; }
+  .map-key .streets-row input { width: 100%; }
+
+  /* In the middle: the map, as high as the drawer under it leaves it. */
+  .map-part { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .map-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .map-bar { flex: none; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  .tools { gap: 4px; }
+  .app .tools :is(.draw-tool, .more-tool) { padding: 0 8px; gap: 6px; }
+  .map-frame { flex: 1 1 0; min-height: 0; margin: 0; }
+  .map-box { position: absolute; inset: 0; }
+  .map { position: absolute; inset: 0; min-height: 0; border: 0; border-radius: 0; }
+  .map > svg { position: absolute; left: 0; top: 0; }
+  .map-tools { border-width: 1.5px; }
+  .tool-button { min-width: 36px; min-height: 32px; border-left-width: 1.5px; }
+  /* The row under the map keeps its height with or without results and whatever it says, or the map would jump under the pointer. */
+  .map-time { flex: none; display: grid; grid-template-rows: 34px 22px; align-content: center; height: 66px; padding: 0 10px; border-top: 1px solid var(--line); overflow: hidden; }
+  .map-time > .when { flex-wrap: nowrap; min-width: 0; margin: 0; }
+  .map-time .edit { flex: none; white-space: nowrap; }
+  .when input { height: 32px; }
+  .map-now { min-width: 0; margin: 0; font-size: 0.9375rem; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .map-idle { display: block; grid-row: 1 / -1; align-self: center; margin: 0; }
+  .map-time > :not([hidden]):not(.map-idle) ~ .map-idle { display: none; }
+  /* Done has its place in the toolbar before it is there, for the same reason. */
+  .map-bar > #done { min-width: 9.8em; justify-content: center; }
+  .map-bar > #done[hidden] { display: inline-flex !important; visibility: hidden; }
+  /* What the map says lies on its corner, and lets a click through to what is under it. */
+  .map-note { position: absolute; left: 8px; top: 8px; z-index: 1; display: block; max-width: calc(100% - 150px); min-height: 0; margin: 0; padding: 4px 9px; border-radius: 7px; background: color-mix(in srgb, var(--paper) 88%, transparent); font-size: 0.9375rem; line-height: 1.35; pointer-events: none; }
+  .dock[data-size='full'] ~ .map-part, .centre:has(> .dock[data-size='full']) > :is(.map-part, .split) { display: none; }
+
+  /* The bar between the two is dragged, or moved with the arrow keys. */
+  .split { display: block; flex: none; position: relative; height: 9px; border-top: 1px solid var(--line); background: var(--active); cursor: row-resize; touch-action: none; }
+  .split::after { content: ''; position: absolute; left: 50%; top: 2px; width: 48px; height: 3px; translate: -50% 0; border-radius: 2px; background: var(--muted); opacity: 0.55; }
+  .split:hover::after, .split.is-held::after { opacity: 1; background: var(--ink); }
+  .split:focus-visible { outline-offset: -3px; }
+
+  /* The drawer: one of five things, picked by its tab. */
+  .dock { display: flex; flex-direction: column; flex: 0 0 var(--dock, 42%); min-height: 0; }
+  .dock[data-size='shut'] { flex-basis: auto; }
+  .dock[data-size='full'] { flex: 1 1 0; }
+  .dock-bar { display: flex; flex: none; align-items: stretch; justify-content: space-between; gap: 12px; padding: 0 8px 0 4px; border-block: 1px solid var(--line); background: var(--active); }
+  .tabs { display: flex; min-width: 0; overflow-x: auto; }
+  .tab { flex: none; min-height: 40px; padding: 3px 14px 0; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font-size: 1rem; font-weight: 600; }
+  .tab:hover { color: var(--ink); }
+  .tab[aria-selected='true'] { border-bottom-color: var(--ink); background: var(--paper); color: var(--ink); }
+  .tab:focus-visible { outline-offset: -4px; }
+  .dock-sizes { display: inline-flex; flex: none; align-self: center; border: 1.5px solid var(--muted); border-radius: 7px; overflow: hidden; }
+  .dock-sizes .tool-button { min-height: 28px; }
+  .dock-sizes .tool-button::before { content: ''; display: block; width: 8px; height: 8px; margin: auto; border: solid currentcolor; border-width: 2px 2px 0 0; }
+  .tool-button.is-less::before { rotate: 135deg; translate: 0 -2px; }
+  .tool-button.is-more::before { rotate: -45deg; translate: 0 2px; }
+  .pane { display: none; flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 12px 16px 16px; }
+  .pane.is-on { display: flex; flex-direction: column; }
+  .dock[data-size='shut'] .pane { display: none; }
+  .pane > * { flex: none; }
+  .pane > :not(.pane-empty) + * { margin-top: 18px; }
+  .pane-empty { color: var(--muted); max-width: 44em; }
+  .desk:not(.has-run) :is(#pane-chart, #pane-profile) > .pane-empty, #pane-profile:has(> #profile-part[hidden]) > .pane-empty, #pane-table:has(> #sheet-part[hidden]) > .pane-empty { display: block; }
+  .part-head { gap: 6px 16px; }
+
+  /* The graph: its numbers on the left, and the picture as high as the drawer. */
+  .pane > .chart-part { flex: 1 0 auto; display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); grid-template-rows: auto auto minmax(160px, 1fr) auto auto; grid-template-areas: 'head head' 'facts legend' 'facts chart' 'facts reading' 'beside beside'; column-gap: 20px; }
+  .chart-part > .part-head { grid-area: head; }
+  .chart-part > .facts { grid-area: facts; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; margin-top: 10px; overflow: hidden auto; }
+  .chart-part .facts dt { font-size: 0.875rem; }
+  .chart-part .facts dd { font-size: 1.0625rem; }
+  .chart-part > .legend { grid-area: legend; margin-top: 8px; gap: 2px 14px; font-size: 0.9375rem; }
+  .chart-part > .chart { grid-area: chart; min-height: 0; margin-top: 4px; overflow: hidden; }
+  .chart-part > .reading-line { grid-area: reading; min-height: 2.7em; font-size: 0.9375rem; line-height: 1.35; }
+  .chart-part > .beside { grid-area: beside; }
+
+  /* The pipes from the side: the picture and its time first, the words about it under them. */
+  .pane > .profile-part { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(190px, 1fr) auto auto auto auto auto auto; grid-template-areas: 'head' 'when' 'side' 'reading' 'legend' 'least' 'lead' 'other' 'along'; }
+  .profile-part > .part-head { grid-area: head; }
+  .profile-part > .when { grid-area: when; margin-top: 4px; }
+  .profile-part > .chart { grid-area: side; min-height: 0; margin-top: 2px; overflow: hidden; }
+  .profile-part > .reading-line { grid-area: reading; min-height: 1.4em; font-size: 0.9375rem; line-height: 1.35; }
+  .profile-part > .legend { grid-area: legend; margin-top: 6px; gap: 2px 14px; font-size: 0.9375rem; }
+  .profile-part > .least { grid-area: least; margin-top: 6px; }
+  .profile-part > #profile-lead { grid-area: lead; margin-top: 4px; }
+  .profile-part > #profile-other { grid-area: other; margin-top: 4px; }
+  .profile-part > details { grid-area: along; margin-top: 8px; }
+
+  /* The table of all parts needs no button to open it: its tab does that. */
+  .pane > .sheet-part { flex: 1 0 auto; display: flex; flex-direction: column; }
+  /* The tab is the heading, and the button that opens the table. */
+  .sheet-part > .part-head { display: none; }
+  .sheet-part > .sheet-lead { order: 2; margin-top: 10px; }
+  #sheet-body { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  .sheet-bar, .sheet-many, .sheet-pages { margin-top: 10px; }
+  .sheet-many { padding: 6px 12px; gap: 6px 12px; }
+  .sheet-ticked { flex: 0 1 auto; margin-right: 6px; }
+  #sheet-body > .sheet-bar { margin-top: 0; }
+  .sheet-scroll { flex: 1 1 0; min-height: 150px; max-height: none; margin-top: 10px; }
+  #sheet :is(input[type='text'], select) { height: 32px; font-size: 1rem; }
+
+  .compare .buttons { margin-top: 4px; }
+  .versions-part .scroll { margin-top: 6px; }
+  .save-row { gap: 10px 24px; }
+  .pane pre { max-height: none; }
+  .pane details { margin-top: 12px; }
+}
+
 /* A phone's first screen should reach the map. */
 @media (max-width: 699px) {
   .intro { font-size: 1rem; }
   .private { font-size: 0.9375rem; }
   .panel { padding-inline: 16px; }
-  .side { padding-inline: 14px; }
 }
 
-@media (scripting: none) { .verdict, .source, .own { display: none; } }
+@media (scripting: none) { .strip, .desk, .about { display: none; } }
 @media print {
-  .source, .buttons, .map-tools, .tools, .edits, .run-row, .compare, .ends, .when, .reading, .foot, .running, #versions .text-button, .sheet-part, .streets-row { display: none; }
+  .strip, .buttons, .map-tools, .map-bar, .compare, .ends, .when, .reading, .foot, .running, #versions .text-button, .sheet-part, .streets-row, .split, .dock-bar, .about { display: none; }
   .scroll { overflow: visible; }
 }

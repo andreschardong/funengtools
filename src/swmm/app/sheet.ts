@@ -20,7 +20,11 @@ export interface Host {
   /** Selects a part and brings it into view on the map. */
   select: (ref: Ref) => void;
 }
-export interface Sheet { show: () => void }
+export interface Sheet {
+  show: () => void;
+  /** Opens the table, as its button does: for a page that has a tab in place of the button. */
+  open: () => void;
+}
 
 /** Rows at a time: a page of inputs that a phone can still carry. */
 const PAGE = 50;
@@ -344,5 +348,10 @@ export function watchSheet(host: Host): Sheet {
     note.textContent = said;
   });
 
-  return { show };
+  return {
+    show,
+    open: () => {
+      if (!open) opener.click();
+    },
+  };
 }

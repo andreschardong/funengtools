@@ -38,78 +38,64 @@
 </head>
 <body>
   <a class="skip" href="#main">Skip to the tool</a>
-  <header class="bar board">
-    <div class="wide"><a class="brand" href="https://funengtools.com/">Fun Eng Tools</a></div>
+  <header class="head board">
+    <div class="head-in">
+      <a class="brand" href="https://funengtools.com/">Fun Eng Tools</a>
+      <div class="title">
+        <h1>Where does that SWMM model flood?</h1>
+        <p class="intro">Draw a network on the map, or drop in an .inp file. The real EPA SWMM 5.2.4 runs it in this page and shows where the water comes out. Nothing to install.</p>
+        <p class="private">Nothing is uploaded. Your model never leaves your computer.</p>
+        <noscript><p class="noscript">SWMM runs in your browser here, so this page needs JavaScript turned on.</p></noscript>
+      </div>
+      <a class="about" href="#how-title">How it works</a>
+    </div>
   </header>
   <main id="main">
-    <div class="board tool">
-      <div class="wide desk">
-        <div class="title">
-          <h1>Where does that SWMM model flood?</h1>
-          <p class="intro">Draw a network on the map, or drop in an .inp file. The real EPA SWMM 5.2.4 runs it in this page and shows where the water comes out. Nothing to install.</p>
-          <p class="private">Nothing is uploaded. Your model never leaves your computer. <a class="own" href="#source">Open or start a model</a></p>
-          <noscript><p class="noscript">SWMM runs in your browser here, so this page needs JavaScript turned on.</p></noscript>
+    <div class="board app">
+      <div class="strip panel" id="source">
+        <p id="loaded" class="file-name"></p>
+        <div class="strip-group" role="group" aria-label="The model file">
+          <button id="new" class="edit" type="button" title="Start an empty model">New</button>
+          <label class="edit drop" id="drop" title="An .inp file, together with any rain or other data files it reads. They can be dropped anywhere on the page too."><span class="drop-title">Open a file</span><input id="files" type="file" class="visually-hidden" multiple></label>
+          <button id="example" class="edit" type="button" title="Use the example">Example</button>
+          <button id="save-model" class="edit" type="button" title="Save the model as an .inp file">Save (.inp)</button>
         </div>
-        <div class="source panel" id="source">
-          <label class="drop" id="drop"><span class="drop-title">Drop a model here, or click to choose</span><span class="drop-name">An .inp file, together with any rain or other data files it reads</span><input id="files" type="file" class="visually-hidden" multiple></label>
-          <p class="buttons"><button id="new" class="text-button" type="button">Start an empty model</button> <button id="example" class="text-button" type="button">Use the example</button> <button id="save-model" class="text-button" type="button">Save the model (.inp)</button></p>
-          <p id="loaded" class="hint"></p>
-          <p id="needs" class="problem" role="status"></p>
-          <p id="problem" class="problem" role="alert"></p>
+        <div class="strip-group" role="group" aria-label="Changes">
+          <button id="undo" class="edit" type="button" disabled>Undo</button>
+          <button id="redo" class="edit" type="button" disabled>Redo</button>
         </div>
+        <p class="run-row"><label class="check"><input id="auto" type="checkbox" checked> Run again after every change</label> <button id="run" class="button" type="button">Run SWMM</button></p>
+      </div>
+      <div class="alerts">
+        <p id="needs" class="problem" role="status"></p>
+        <p id="problem" class="problem" role="alert"></p>
+      </div>
 
-        <section class="verdict" aria-labelledby="verdict">
-          <h2 id="verdict" tabindex="-1">Starting SWMM</h2>
-          <p id="more"></p>
-          <p id="against" class="against"></p>
-          <ul id="warnings" class="warnings"></ul>
-          <div id="running" class="panel running" hidden>
-            <label class="control" for="progress"><span id="stage">SWMM is running</span></label>
-            <div class="running-row"><progress id="progress" max="1" value="0"></progress><button id="stop" class="button is-quiet" type="button">Stop</button></div>
-          </div>
-          <p class="run-row"><button id="run" class="button" type="button">Run SWMM</button> <label class="check"><input id="auto" type="checkbox" checked> Run again after every change</label></p>
-          <div class="compare" role="group" aria-label="Compare with another version">
-            <p id="compare-state" class="compare-state" tabindex="-1"></p>
-            <p class="buttons"><button id="keep" class="text-button" type="button">Keep this version</button> <button id="base-pick" class="text-button" type="button">Compare with a file</button> <button id="forget" class="text-button" type="button" hidden>Stop comparing</button></p>
-            <input id="base-file" type="file" accept=".inp,.txt,text/plain" hidden>
-            <p id="compare-problem" class="problem" role="alert"></p>
-          </div>
-        </section>
+      <div id="desk" class="desk">
+        <div class="left">
+          <section class="verdict" aria-labelledby="verdict">
+            <h2 id="verdict" tabindex="-1">Starting SWMM</h2>
+            <p id="more"></p>
+            <p id="against" class="against"></p>
+            <ul id="warnings" class="warnings"></ul>
+            <div id="running" class="panel running" hidden>
+              <label class="control" for="progress"><span id="stage">SWMM is running</span></label>
+              <div class="running-row"><progress id="progress" max="1" value="0"></progress><button id="stop" class="button is-quiet" type="button">Stop</button></div>
+            </div>
+          </section>
 
-        <div id="build" class="build" hidden>
-          <section id="map-part" class="map-part panel" aria-labelledby="map-title">
-            <div class="part-head">
-              <h2 id="map-title">The model from above</h2>
-              <div class="map-tools" role="group" aria-label="Zoom the map"><button id="zoom-in" class="tool-button" type="button" aria-label="Closer">+</button><button id="zoom-out" class="tool-button" type="button" aria-label="Farther">−</button><button id="zoom-fit" class="tool-button is-word" type="button">All</button></div>
-            </div>
-            <div id="tools" class="tools" role="toolbar" aria-label="What a tap on the map does">
-              <button class="draw-tool" type="button" data-tool="select" aria-pressed="true">Select</button>
-              <button class="draw-tool" type="button" data-tool="junction" aria-pressed="false">Junction</button>
-              <button class="draw-tool" type="button" data-tool="outfall" aria-pressed="false">Outfall</button>
-              <button class="draw-tool" type="button" data-tool="storage" aria-pressed="false">Storage</button>
-              <button class="draw-tool" type="button" data-tool="conduit" aria-pressed="false">Pipe</button>
-              <button class="draw-tool" type="button" data-tool="subcatchment" aria-pressed="false">Subcatchment</button>
-              <button class="draw-tool" type="button" data-tool="gage" aria-pressed="false">Rain gauge</button>
-              <button id="more-tools" class="more-tool" type="button" aria-expanded="false" aria-controls="other-tools">More</button>
-              <span id="other-tools" class="other-tools" hidden>
-                <button class="draw-tool" type="button" data-tool="pump" aria-pressed="false">Pump</button>
-                <button class="draw-tool" type="button" data-tool="orifice" aria-pressed="false">Orifice</button>
-                <button class="draw-tool" type="button" data-tool="weir" aria-pressed="false">Weir</button>
-                <button class="draw-tool" type="button" data-tool="outlet" aria-pressed="false">Outlet</button>
-              </span>
-            </div>
-            <div class="edits">
-              <button id="done" class="edit is-main" type="button" hidden>Done</button>
-              <button id="undo" class="edit" type="button" disabled>Undo</button>
-              <button id="redo" class="edit" type="button" disabled>Redo</button>
-              <p id="map-note" class="hint" role="status"></p>
-            </div>
-            <div class="map-frame">
-              <div id="map" class="map" tabindex="0" role="application" aria-label="The map of the model. The arrow keys move a cross over it, and Enter does there what a tap would." aria-describedby="map-note"></div>
-              <p id="map-credit" class="map-credit" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</p>
-            </div>
-            <div id="map-when" class="when" hidden><button id="map-play" class="edit" type="button">Play</button><label class="when-time" for="map-time">Time</label><input id="map-time" type="range" min="0" max="0" step="1" value="0"><button id="map-whole" class="edit" type="button" hidden>Show the whole run</button></div>
-            <p id="map-now" class="map-now" hidden></p>
+          <div id="tiles" class="tiles panel run-only" role="group" aria-label="The run in four numbers"></div>
+
+          <section class="side panel run-only" aria-labelledby="worst-title">
+            <h2 id="worst-title">Worst first</h2>
+            <p id="worst-lead" class="hint">The numbers of SWMM’s own report. Pick a name to see it on the map and in the chart.</p>
+            <div id="floods-part" class="worst"><h3 id="floods-title">Where water came out</h3><div class="scroll" tabindex="0" role="group" aria-labelledby="floods-title"><table id="floods"></table></div><p id="floods-more" class="hint"></p></div>
+            <div id="fulls-part" class="worst"><h3 id="fulls-title">Pipes that ran full</h3><div class="scroll" tabindex="0" role="group" aria-labelledby="fulls-title"><table id="fulls"></table></div><p id="fulls-more" class="hint"></p></div>
+            <div id="outfalls-part" class="worst"><h3 id="outfalls-title">Where the water left</h3><div class="scroll" tabindex="0" role="group" aria-labelledby="outfalls-title"><table id="outfalls"></table></div><p id="outfalls-more" class="hint"></p></div>
+          </section>
+
+          <section class="map-key panel" aria-labelledby="key-title">
+            <h2 id="key-title">On the map</h2>
             <ul id="map-legend" class="legend">
               <li class="is-puddle" data-when="run">Flooded, larger for more water</li>
               <li class="is-full" data-when="run">Pipe that ran full</li>
@@ -140,98 +126,156 @@
             <p id="place-problem" class="field-problem" role="alert"></p>
             <p id="place-note" class="hint place-note"></p>
           </section>
-          <section class="props-part panel" aria-label="The numbers of what is selected"><div id="props" class="props"></div></section>
         </div>
 
-        <section id="sheet-part" class="sheet-part panel" aria-labelledby="sheet-title" hidden>
-          <div class="part-head">
-            <h2 id="sheet-title">Every part in a table</h2>
-            <button id="sheet-open" class="edit" type="button" aria-expanded="false" aria-controls="sheet-body">Show the table</button>
-          </div>
-          <p class="hint">Change a number where it stands, or tick rows and change them together. Forty pipes with the wrong roughness are one job, not forty.</p>
-          <div id="sheet-body" hidden>
-            <div class="sheet-bar">
-              <label class="control is-inline"><span>Show</span><select id="sheet-kind"></select></label>
-              <label class="control is-inline"><span>Name has</span><input id="sheet-search" type="search" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <div class="centre">
+          <section id="map-part" class="map-part panel" aria-labelledby="map-title">
+            <h2 id="map-title" class="map-title">The model from above</h2>
+            <div class="map-bar">
+              <div id="tools" class="tools" role="toolbar" aria-label="What a tap on the map does">
+                <button class="draw-tool" type="button" data-tool="select" aria-pressed="true">Select</button>
+                <button class="draw-tool" type="button" data-tool="junction" aria-pressed="false">Junction</button>
+                <button class="draw-tool" type="button" data-tool="outfall" aria-pressed="false">Outfall</button>
+                <button class="draw-tool" type="button" data-tool="storage" aria-pressed="false">Storage</button>
+                <button class="draw-tool" type="button" data-tool="conduit" aria-pressed="false">Pipe</button>
+                <button class="draw-tool" type="button" data-tool="subcatchment" aria-pressed="false">Subcatchment</button>
+                <button class="draw-tool" type="button" data-tool="gage" aria-pressed="false">Rain gauge</button>
+                <button id="more-tools" class="more-tool" type="button" aria-expanded="false" aria-controls="other-tools">More</button>
+                <span id="other-tools" class="other-tools" hidden>
+                  <button class="draw-tool" type="button" data-tool="pump" aria-pressed="false">Pump</button>
+                  <button class="draw-tool" type="button" data-tool="orifice" aria-pressed="false">Orifice</button>
+                  <button class="draw-tool" type="button" data-tool="weir" aria-pressed="false">Weir</button>
+                  <button class="draw-tool" type="button" data-tool="outlet" aria-pressed="false">Outlet</button>
+                </span>
+              </div>
+              <button id="done" class="edit is-main" type="button" hidden>Done</button>
             </div>
-            <form id="sheet-many" class="sheet-many" aria-label="Change the ticked rows together">
-              <p id="sheet-ticked" class="sheet-ticked">No row is ticked.</p>
-              <label class="control is-inline"><span>Change</span><select id="sheet-what"></select></label>
-              <select id="sheet-how" class="sheet-how" aria-label="How to change it"><option value="set">to</option><option value="add">by adding</option><option value="times">by multiplying by</option></select>
-              <span class="sheet-value"><span id="sheet-value-box"></span><span id="sheet-unit" class="unit"></span></span>
-              <button id="sheet-set" class="edit is-main" type="submit" disabled>Change the ticked rows</button>
-            </form>
-            <p id="sheet-note" class="hint sheet-note" role="status"></p>
-            <p id="sheet-problem" class="field-problem" role="alert"></p>
-            <div id="sheet-scroll" class="scroll sheet-scroll" tabindex="0" role="group" aria-labelledby="sheet-title"><table id="sheet"></table></div>
-            <div class="sheet-pages"><span id="sheet-turn"><button id="sheet-before" class="edit" type="button">Rows before</button> <button id="sheet-after" class="edit" type="button">Next rows</button></span><p id="sheet-range" class="hint"></p></div>
-          </div>
-        </section>
-
-        <section id="versions-part" class="versions-part panel" aria-labelledby="versions-title" hidden>
-          <h2 id="versions-title">The versions side by side</h2>
-          <p id="versions-note" class="hint"></p>
-          <div class="scroll" tabindex="0" role="group" aria-label="The versions side by side"><table id="versions"></table></div>
-        </section>
-
-        <div id="work" class="work" hidden>
-          <div id="bench" class="bench">
-            <div id="tiles" class="tiles panel" role="group" aria-label="The run in four numbers"></div>
-
-            <section id="versus" class="versus panel" aria-labelledby="versus-title" hidden>
-              <h2 id="versus-title">Against the version before</h2>
-              <p id="versus-lead" class="hint"></p>
-              <ul id="versus-notes" class="versus-notes"></ul>
-              <div id="versus-cols" class="versus-cols">
-                <div class="worst"><h3 id="changes-title">What is different in the model</h3><ul id="changes" class="changes" aria-labelledby="changes-title"></ul><p id="changes-more" class="hint"></p></div>
-                <div id="moved-part" class="worst"><h3 id="moved-title">What that did</h3><div class="scroll" tabindex="0" role="group" aria-labelledby="moved-title"><table id="moved"></table></div><p id="moved-more" class="hint"></p></div>
+            <div class="map-frame">
+              <div class="map-box">
+                <div id="map" class="map" tabindex="0" role="application" aria-label="The map of the model. The arrow keys move a cross over it, and Enter does there what a tap would." aria-describedby="map-note"></div>
+                <div class="map-tools" role="group" aria-label="Zoom the map"><button id="zoom-in" class="tool-button" type="button" aria-label="Closer">+</button><button id="zoom-out" class="tool-button" type="button" aria-label="Farther">−</button><button id="zoom-fit" class="tool-button is-word" type="button">All</button></div>
+                <p id="map-credit" class="map-credit" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</p>
               </div>
-            </section>
+              <p id="map-note" class="hint map-note" role="status"></p>
+            </div>
+            <div class="map-time">
+            <div id="map-when" class="when" hidden><button id="map-play" class="edit" type="button">Play</button><label class="when-time" for="map-time">Time</label><input id="map-time" type="range" min="0" max="0" step="1" value="0"><button id="map-whole" class="edit" type="button" hidden>Show the whole run</button></div>
+            <p id="map-now" class="map-now" hidden></p>
+            <p class="hint map-idle">The times of the run come here once SWMM has run the model.</p>
+            </div>
+          </section>
 
-            <section id="chart-part" class="chart-part panel" aria-labelledby="chart-title">
-              <div class="part-head">
-                <h2 id="chart-title">Through the run</h2>
-                <label class="control is-inline"><span>Show</span><select id="pick"></select></label>
+          <div id="split" class="split" role="separator" aria-orientation="horizontal" aria-label="The room under the map, as a share of the height. The arrow keys change it." aria-valuemin="0" aria-valuemax="100" aria-valuenow="42" tabindex="0"></div>
+
+          <div id="dock" class="dock" data-size="half">
+            <div class="dock-bar">
+              <div id="tabs" class="tabs" role="tablist" aria-label="More about the model">
+                <button id="tab-chart" class="tab" type="button" role="tab" data-pane="chart" aria-controls="pane-chart" aria-selected="true">Chart</button>
+                <button id="tab-profile" class="tab" type="button" role="tab" data-pane="profile" aria-controls="pane-profile" aria-selected="false" tabindex="-1">Profile</button>
+                <button id="tab-table" class="tab" type="button" role="tab" data-pane="table" aria-controls="pane-table" aria-selected="false" tabindex="-1">Table</button>
+                <button id="tab-versions" class="tab" type="button" role="tab" data-pane="versions" aria-controls="pane-versions" aria-selected="false" tabindex="-1">Versions</button>
+                <button id="tab-report" class="tab" type="button" role="tab" data-pane="report" aria-controls="pane-report" aria-selected="false" tabindex="-1">Report</button>
               </div>
-              <dl id="facts" class="facts"></dl>
-              <ul id="chart-legend" class="legend"></ul>
-              <div id="chart" class="chart"></div>
-              <p id="reading" class="reading-line" aria-live="off"></p>
-              <div id="beside-part" class="worst beside" hidden><h3 id="beside-title">Against the version before</h3><div id="beside-scroll" class="scroll" tabindex="0" role="group" aria-labelledby="beside-title"><table id="beside"></table></div><p id="beside-more" class="hint"></p></div>
-            </section>
+              <div class="dock-sizes" role="group" aria-label="The room under the map"><button id="dock-less" class="tool-button is-less" type="button" aria-label="More room for the map"></button><button id="dock-more" class="tool-button is-more" type="button" aria-label="More room for this"></button></div>
+            </div>
 
-            <section id="profile-part" class="profile-part panel" aria-labelledby="profile-title" hidden>
-              <div class="part-head">
-                <h2 id="profile-title">The pipes from the side</h2>
-                <div class="ends"><label class="control is-inline"><span>From</span><select id="profile-from"></select></label> <label class="control is-inline"><span>To</span><select id="profile-to"></select></label></div>
+            <div id="pane-chart" class="pane is-on">
+              <p class="pane-empty">Nothing to draw yet. What each part did through the run comes here once SWMM has run the model.</p>
+              <section id="chart-part" class="chart-part panel run-only" aria-labelledby="chart-title">
+                <div class="part-head">
+                  <h2 id="chart-title">Through the run</h2>
+                  <label class="control is-inline"><span>Show</span><select id="pick"></select></label>
+                </div>
+                <dl id="facts" class="facts"></dl>
+                <ul id="chart-legend" class="legend"></ul>
+                <div id="chart" class="chart"></div>
+                <p id="reading" class="reading-line" aria-live="off"></p>
+                <div id="beside-part" class="worst beside" hidden><h3 id="beside-title">Against the version before</h3><div id="beside-scroll" class="scroll" tabindex="0" role="group" aria-labelledby="beside-title"><table id="beside"></table></div><p id="beside-more" class="hint"></p></div>
+              </section>
+            </div>
+
+            <div id="pane-profile" class="pane">
+              <p class="pane-empty">No run of pipes to draw yet. One comes here, from the side and with the water in it, once SWMM has run a model that has pipes.</p>
+              <section id="profile-part" class="profile-part panel run-only" aria-labelledby="profile-title" hidden>
+                <div class="part-head">
+                  <h2 id="profile-title">The pipes from the side</h2>
+                  <div class="ends"><label class="control is-inline"><span>From</span><select id="profile-from"></select></label> <label class="control is-inline"><span>To</span><select id="profile-to"></select></label></div>
+                </div>
+                <p id="profile-lead" class="hint"></p>
+                <p id="profile-other" class="buttons" hidden><button id="profile-through" class="text-button" type="button"></button></p>
+                <div class="when"><button id="profile-play" class="edit" type="button">Play</button><label class="when-time" for="profile-time">Time</label><input id="profile-time" type="range" min="0" max="0" step="1" value="0"><output id="profile-clock" for="profile-time"></output></div>
+                <ul id="profile-legend" class="legend"></ul>
+                <div id="profile" class="chart is-side"></div>
+                <p id="profile-reading" class="reading-line" aria-live="off"></p>
+                <p id="profile-least" class="least"></p>
+                <details id="along-part"><summary>The numbers along the way</summary><div class="scroll" tabindex="0" role="group" aria-label="The numbers along the way"><table id="along"></table></div><p id="along-more" class="hint"></p></details>
+              </section>
+            </div>
+
+            <div id="pane-table" class="pane">
+              <p class="pane-empty">The parts of the model come here, a row each, once the map has some.</p>
+              <section id="sheet-part" class="sheet-part panel" aria-labelledby="sheet-title" hidden>
+                <div class="part-head">
+                  <h2 id="sheet-title">Every part in a table</h2>
+                  <button id="sheet-open" class="edit" type="button" aria-expanded="false" aria-controls="sheet-body">Show the table</button>
+                </div>
+                <p class="hint sheet-lead">Change a number where it stands, or tick rows and change them together. Forty pipes with the wrong roughness are one job, not forty.</p>
+                <div id="sheet-body" hidden>
+                  <div class="sheet-bar">
+                    <label class="control is-inline"><span>Show</span><select id="sheet-kind"></select></label>
+                    <label class="control is-inline"><span>Name has</span><input id="sheet-search" type="search" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+                  </div>
+                  <form id="sheet-many" class="sheet-many" aria-label="Change the ticked rows together">
+                    <p id="sheet-ticked" class="sheet-ticked">No row is ticked.</p>
+                    <label class="control is-inline"><span>Change</span><select id="sheet-what"></select></label>
+                    <select id="sheet-how" class="sheet-how" aria-label="How to change it"><option value="set">to</option><option value="add">by adding</option><option value="times">by multiplying by</option></select>
+                    <span class="sheet-value"><span id="sheet-value-box"></span><span id="sheet-unit" class="unit"></span></span>
+                    <button id="sheet-set" class="edit is-main" type="submit" disabled>Change the ticked rows</button>
+                  </form>
+                  <p id="sheet-note" class="hint sheet-note" role="status"></p>
+                  <p id="sheet-problem" class="field-problem" role="alert"></p>
+                  <div id="sheet-scroll" class="scroll sheet-scroll" tabindex="0" role="group" aria-labelledby="sheet-title"><table id="sheet"></table></div>
+                  <div class="sheet-pages"><span id="sheet-turn"><button id="sheet-before" class="edit" type="button">Rows before</button> <button id="sheet-after" class="edit" type="button">Next rows</button></span><p id="sheet-range" class="hint"></p></div>
+                </div>
+              </section>
+            </div>
+
+            <div id="pane-versions" class="pane">
+              <div class="compare panel" role="group" aria-label="Compare with another version">
+                <p id="compare-state" class="compare-state" tabindex="-1"></p>
+                <p class="buttons"><button id="keep" class="text-button" type="button">Keep this version</button> <button id="base-pick" class="text-button" type="button">Compare with a file</button> <button id="forget" class="text-button" type="button" hidden>Stop comparing</button></p>
+                <input id="base-file" type="file" accept=".inp,.txt,text/plain" hidden>
+                <p id="compare-problem" class="problem" role="alert"></p>
               </div>
-              <p id="profile-lead" class="hint"></p>
-              <p id="profile-other" class="buttons" hidden><button id="profile-through" class="text-button" type="button"></button></p>
-              <div class="when"><button id="profile-play" class="edit" type="button">Play</button><label class="when-time" for="profile-time">Time</label><input id="profile-time" type="range" min="0" max="0" step="1" value="0"><output id="profile-clock" for="profile-time"></output></div>
-              <ul id="profile-legend" class="legend"></ul>
-              <div id="profile" class="chart is-side"></div>
-              <p id="profile-reading" class="reading-line" aria-live="off"></p>
-              <p id="profile-least" class="least"></p>
-              <details id="along-part"><summary>The numbers along the way</summary><div class="scroll" tabindex="0" role="group" aria-label="The numbers along the way"><table id="along"></table></div><p id="along-more" class="hint"></p></details>
-            </section>
+              <section id="versions-part" class="versions-part panel" aria-labelledby="versions-title" hidden>
+                <h2 id="versions-title">The versions side by side</h2>
+                <p id="versions-note" class="hint"></p>
+                <div class="scroll" tabindex="0" role="group" aria-label="The versions side by side"><table id="versions"></table></div>
+              </section>
+              <section id="versus" class="versus panel run-only" aria-labelledby="versus-title" hidden>
+                <h2 id="versus-title">Against the version before</h2>
+                <p id="versus-lead" class="hint"></p>
+                <ul id="versus-notes" class="versus-notes"></ul>
+                <div id="versus-cols" class="versus-cols">
+                  <div class="worst"><h3 id="changes-title">What is different in the model</h3><ul id="changes" class="changes" aria-labelledby="changes-title"></ul><p id="changes-more" class="hint"></p></div>
+                  <div id="moved-part" class="worst"><h3 id="moved-title">What that did</h3><div class="scroll" tabindex="0" role="group" aria-labelledby="moved-title"><table id="moved"></table></div><p id="moved-more" class="hint"></p></div>
+                </div>
+              </section>
+            </div>
 
-            <section class="side plate" aria-labelledby="worst-title">
-              <h2 id="worst-title">Worst first</h2>
-              <p id="worst-lead" class="hint">The numbers of SWMM’s own report. Pick a name to see it on the map and in the chart.</p>
-              <div id="floods-part" class="worst"><h3 id="floods-title">Where water came out</h3><div class="scroll" tabindex="0" role="group" aria-labelledby="floods-title"><table id="floods"></table></div><p id="floods-more" class="hint"></p></div>
-              <div id="fulls-part" class="worst"><h3 id="fulls-title">Pipes that ran full</h3><div class="scroll" tabindex="0" role="group" aria-labelledby="fulls-title"><table id="fulls"></table></div><p id="fulls-more" class="hint"></p></div>
-              <div id="outfalls-part" class="worst"><h3 id="outfalls-title">Where the water left</h3><div class="scroll" tabindex="0" role="group" aria-labelledby="outfalls-title"><table id="outfalls"></table></div><p id="outfalls-more" class="hint"></p></div>
-            </section>
+            <div id="pane-report" class="pane">
+              <section id="save" class="panel save" aria-labelledby="save-title">
+                <div class="save-row">
+                  <div><h2 id="save-title">SWMM’s report, and the files to take away</h2><p class="hint">The model as an .inp file that EPA’s program opens too, and the two files that SWMM writes.</p></div>
+                  <p class="buttons"><button id="save-inp" class="button" type="button">Download the model (.inp)</button> <button id="save-report" class="button is-quiet" type="button">Download the report (.rpt)</button> <button id="save-results" class="button is-quiet" type="button">Download the results (.out)</button></p>
+                </div>
+                <details id="report-part"><summary>Read SWMM’s report here</summary><pre id="report" tabindex="0"></pre></details>
+              </section>
+            </div>
           </div>
         </div>
 
-        <section id="save" class="panel save" aria-labelledby="save-title" hidden>
-          <div class="save-row">
-            <div><h2 id="save-title">Take it with you</h2><p class="hint">The model as an .inp file that EPA’s program opens too, and the two files that SWMM writes.</p></div>
-            <p class="buttons"><button id="save-inp" class="button" type="button">Download the model (.inp)</button> <button id="save-report" class="button is-quiet" type="button">Download the report (.rpt)</button> <button id="save-results" class="button is-quiet" type="button">Download the results (.out)</button></p>
-          </div>
-          <details id="report-part"><summary>Read SWMM’s report here</summary><pre id="report" tabindex="0"></pre></details>
-        </section>
+        <section class="props-part panel" aria-label="The numbers of what is selected"><div id="props" class="props"></div></section>
       </div>
     </div>
 
@@ -240,12 +284,13 @@
         <h2 id="how-title">How it works</h2>
         <p>This is not a look-alike. It is EPA’s own SWMM 5.2.4, the same C code as the Windows program, compiled to run inside a web page. Your browser does the work, so the model and its results stay on your computer.</p>
         <p>The page asks SWMM to save results for every node, link and subcatchment, whatever the [REPORT] section of the file says. Nothing else in your model is changed.</p>
+        <p>On a computer screen the page is a desk: what SWMM found at the left, the map in the middle, the numbers of whatever is selected at the right. Under the map, the chart, the profile, the table of all parts, the versions and SWMM’s report take turns in one drawer. Pick a tab, drag the bar over it, or give it the whole height with the arrows at its right. On a phone the same things come one under the other.</p>
         <p>The numbers in the tiles and under “Worst first” are those of SWMM’s report, which counts every routing step. The chart shows what SWMM saved at each report step, so a peak between two report times is in the report and not on the chart.</p>
-        <p>“The pipes from the side” is what drawings call a profile: one run of pipes, the ground over it and the water in it at any time of the run, with the highest the water got as a line. It starts with the run through the worst flood. Pick another start or end, or select a part on the map and draw it through that. Heights are stretched, or a kilometre of sewer would be a line.</p>
+        <p>“The pipes from the side”, under Profile on the desk, is what drawings call a profile: one run of pipes, the ground over it and the water in it at any time of the run, with the highest the water got as a line. It starts with the run through the worst flood. Pick another start or end, or select a part on the map and draw it through that. Heights are stretched, or a kilometre of sewer would be a line.</p>
         <p>The map first shows what the whole run did. Move the time under it, or press Play, and it shows one time of the run: how full every pipe is and where water is coming out just then. The picture from the side follows the same time, and so does a dotted line in the chart. A click in the chart picks the time too. “Show the whole run” puts the map back.</p>
-        <p>To see what a change does, press “Keep this version” first, or “Compare with a file” for a model you have on disk. The page runs both and lists what is different: in the model, and in what SWMM made of it. A difference under 1% is left out, because SWMM’s own tolerances move a number that far.</p>
+        <p>To see what a change does, press “Keep this version” first, or “Compare with a file” for a model you have on disk. Both are under Versions on the desk. The page runs both and lists what is different: in the model, and in what SWMM made of it. A difference under 1% is left out, because SWMM’s own tolerances move a number that far.</p>
         <p>“Streets behind it” puts a street map under the model, once you say what its coordinates are: longitude and latitude, UTM or Canada’s MTM. An empty map can start at any place you give it by latitude and longitude, and what you draw there gets real coordinates, and its lengths from them.</p>
-        <p>“Every part in a table” lists all the junctions, all the pipes or all the subcatchments, with the same numbers as the form beside the map. Tick rows to give them one value, to add to what they have or to multiply it: every invert down by 0.3 m, every roughness to 0.013. A change to a thousand rows is one step for Undo.</p>
+        <p>The table of all parts lists all the junctions, all the pipes or all the subcatchments, with the same numbers as the form beside the map. Tick rows to give them one value, to add to what they have or to multiply it: every invert down by 0.3 m, every roughness to 0.013. A change to a thousand rows is one step for Undo.</p>
         <p>Up to six versions can be kept, each under a name of your own: the street as it is, the larger pipe, the pond. A table puts them side by side with the model on the map. The dot in it picks the one that everything else on the page compares with, and “Open” puts a version back on the map.</p>
         <p>A model that you draw or change is kept in this browser, so a reload does not lose it. It is nowhere else: save the .inp file to keep it. What the page has no form for, such as control rules, pollutants or LID units, stays in the file as it was and runs as it was.</p>
       </section>

@@ -82,6 +82,32 @@ async function drawSmall(page: Page): Promise<void> {
   await expect(note(page)).toContainText('Subcatchment S1 is drawn and drains to J1');
 }
 
+type Pane = 'chart' | 'profile' | 'table' | 'versions' | 'report';
+/**
+ * On a wide screen the chart, the pipes from the side, the table, the versions and the report take turns in a drawer
+ * under the map, and this opens one of them. A narrow screen has them all on the page, with nothing to open.
+ */
+async function tab(page: Page, pane: Pane): Promise<void> {
+  const button = page.locator(`#tab-${pane}`);
+  if (await button.isVisible()) await button.click();
+}
+/** The table of all parts, unfolded: its tab does that on a wide screen, and a button on a narrow one. */
+async function openTable(page: Page): Promise<void> {
+  await tab(page, 'table');
+  const opener = page.locator('#sheet-open');
+  if ((await opener.getAttribute('aria-expanded')) !== 'true') await opener.click();
+}
+/** The table out of the way again. */
+async function closeTable(page: Page): Promise<void> {
+  if (await page.locator('#sheet-open').isVisible()) await page.click('#sheet-open');
+  else await tab(page, 'chart');
+}
+/** SWMM's report, unfolded. */
+async function openReport(page: Page): Promise<void> {
+  await tab(page, 'report');
+  if (!(await page.locator('#report-part').evaluate((part) => (part as HTMLDetailsElement).open))) await page.click('#report-part summary');
+}
+
 /** The page opens with the example, already run. */
 async function open(page: Page): Promise<void> {
   await page.goto('/');
@@ -153,9 +179,9 @@ test('picks from the map, closer and back', { tag: '@engines' }, async ({ page }
   // Empty ground under the pointer: the drag moves the map and picks nothing.
   await map.scrollIntoViewIfNeeded();
   const box = (await map.boundingBox())!;
-  await page.mouse.move(box.x + box.width - 30, box.y + 30);
+  await page.mouse.move(box.x + box.width - 30, box.y + 90);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width - 90, box.y + 60, { steps: 4 });
+  await page.mouse.move(box.x + box.width - 90, box.y + 120, { steps: 4 });
   await page.mouse.up();
   await expect(page.locator('#map .chosen')).not.toHaveAttribute('d', before!);
   await expect(page.locator('#props-title')).toHaveText('Junction MH1');
@@ -218,7 +244,7 @@ test('changes a number, runs again and takes it back', { tag: '@engines' }, asyn
   await expect(page.locator('#props .field-problem:not(:empty)')).toHaveCount(0);
   await expect(page.locator('#undo')).toBeEnabled();
   await expect(flooding).not.toContainText('29 m³');
-  await expect(page.locator('#work')).not.toHaveClass(/is-stale/);
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
   await expect(page.locator('#warnings')).not.toContainText('Maple Court is invented.');
   await expect(page.locator('#loaded')).toContainText('kept in this browser');
   await page.click('#undo');
@@ -233,7 +259,7 @@ test('changes a number, runs again and takes it back', { tag: '@engines' }, asyn
   await page.uncheck('#auto');
   await type(page, 'Diameter', '0.375');
   await expect(verdict(page)).toHaveText('The model changed');
-  await expect(page.locator('#work')).toHaveClass(/is-stale/);
+  await expect(page.locator('#desk')).toHaveClass(/is-stale/);
   await expect(page.locator('#map .puddle')).toHaveCount(0);
   await page.click('#run');
   await expect(verdict(page)).toHaveText('3 nodes flood');
@@ -369,9 +395,10 @@ test('edits the storm, the pond and the run as a whole', { tag: '@engines' }, as
   await expect(page.locator('#props-title')).toHaveText('The model');
   // A run that ends while a field is being typed in leaves the typing alone.
   await field(page, 'Title').fill('Maple Court, sec');
-  await expect(page.locator('#work')).not.toHaveClass(/is-stale/);
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
   await expect(field(page, 'Title')).toHaveValue('Maple Court, sec');
   await type(page, 'Title', 'Maple Court, second try');
+  await tab(page, 'report');
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#save-inp')]);
   expect(readFileSync(await download.path(), 'utf8')).toContain('Maple Court, second try');
 });
@@ -380,6 +407,7 @@ test('keeps a version and says what a change did', { tag: '@engines' }, async ({
   await open(page);
   const state = page.locator('#compare-state');
   const against = page.locator('#against');
+  await tab(page, 'versions');
   await expect(state).toContainText('Keep this version first');
   await expect(page.locator('#versus')).toBeHidden();
   await page.click('#keep');
@@ -407,6 +435,7 @@ test('keeps a version and says what a change did', { tag: '@engines' }, async ({
   await expect(page.locator('#tiles .tile').nth(1)).toContainText('Before: 10 of 11');
   await expect(page.locator('[data-versus]').first()).toBeVisible();
   // The pipe itself, with the version before as dashes behind it.
+  await tab(page, 'chart');
   await expect(page.locator('#chart-title')).toHaveText('Pipe P1');
   await expect(page.locator('#chart .line.is-before')).toHaveCount(2);
   await expect(page.locator('#chart-legend')).toContainText('Dashed: Version 1');
@@ -414,17 +443,22 @@ test('keeps a version and says what a change did', { tag: '@engines' }, async ({
   await expect(cells(page, 'beside', 'Peak depth')).toHaveText(['0.375 m', '0.6 m', '+60%']);
   await expect(cells(page, 'beside', 'Peak flow over full flow')).toHaveText(['119%', '39%', '−80 points']);
 
+  await tab(page, 'versions');
   await page.locator('#moved .pick', { hasText: 'MH2' }).click();
   await expect(page.locator('#chart-title')).toHaveText('Node MH2');
   await expect(page.locator('#moved .pick[aria-pressed="true"]')).toHaveText('MH2');
+  await tab(page, 'chart');
   await expect(cells(page, 'beside', 'Flood volume')).toHaveText(['3 m³', '17 m³', '+467%']);
+  await tab(page, 'versions');
   await page.locator('#changes .pick').click();
   await expect(page.locator('#props-title')).toHaveText('Pipe P1');
   await page.selectOption('#find', { label: 'The whole model' });
+  await tab(page, 'chart');
   await expect(page.locator('#beside-part')).toBeHidden();
   await expect(page.locator('#chart .line.is-before')).toHaveCount(3);
 
   // Back to what was kept, and forward again.
+  await tab(page, 'versions');
   await back.click();
   await expect(note(page)).toHaveText('The map shows Version 1 again. Undo brings your changes back.');
   await expect(against).toContainText('This is Version 1.');
@@ -442,9 +476,12 @@ test('keeps a version and says what a change did', { tag: '@engines' }, async ({
   await expect(state).toHaveText('Not comparing with any version. Pick one in the table to see what is different.');
   await expect(page.locator('#forget')).toBeHidden();
   await expect(page.locator('#tiles')).not.toContainText('Before:');
+  await expect(page.locator('[data-versus]').first()).toBeHidden();
+  await tab(page, 'chart');
+  await expect(page.locator('#chart svg')).toBeVisible();
   await expect(page.locator('#chart .line.is-before')).toHaveCount(0);
   await expect(page.locator('#beside-part')).toBeHidden();
-  await expect(page.locator('[data-versus]').first()).toBeHidden();
+  await tab(page, 'versions');
   await page.getByRole('radio', { name: 'Compare with Version 1' }).check();
   await expect(against).toContainText('less water comes out in all');
   await page.getByRole('button', { name: 'Remove Version 1' }).click();
@@ -465,6 +502,7 @@ test('keeps several versions side by side', { tag: '@engines' }, async ({ page }
   const existing = ['29 m³ out of 3 nodes', '10 of 11', '373 L/s', '3,380 m³'];
   const larger = ['27 m³ out of 3 nodes', '10 of 11', '374 L/s', '3,390 m³'];
   const both = ['18 m³ out of 5 nodes', '10 of 11', '377 L/s', '3,390 m³'];
+  await tab(page, 'versions');
   await expect(page.locator('#versions-part')).toBeHidden();
 
   // The model as it is, under a name of its own.
@@ -587,7 +625,8 @@ test('changes many parts in one table', { tag: '@engines' }, async ({ page }) =>
 
   // Folded away until it is asked for.
   await expect(page.locator('#sheet-body')).toBeHidden();
-  await page.click('#sheet-open');
+  await openTable(page);
+  await expect(page.locator('#sheet-body')).toBeVisible();
   await expect(page.locator('#sheet-open')).toHaveText('Hide the table');
   await expect(page.locator('#sheet-open')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('#sheet-kind option')).toHaveText(['Junctions (11)', 'Outfalls (1)', 'Storage units (1)', 'Pipes (11)', 'Orifices (1)', 'Weirs (1)', 'Subcatchments (10)', 'Rain gauges (1)']);
@@ -736,7 +775,7 @@ test('turns the pages of a long table', async ({ page }) => {
   const long = `[OPTIONS]\nFLOW_UNITS LPS\nFLOW_ROUTING DYNWAVE\nSTART_DATE 07/01/2026\nEND_DATE 07/01/2026\nEND_TIME 01:00:00\nREPORT_STEP 00:05:00\nROUTING_STEP 30\n[JUNCTIONS]\n${lines((i) => `N${i + 1} ${(120 - i * 0.1).toFixed(1)} 2 0 0 0`)}\n[OUTFALLS]\nOut 100 FREE NO\n[CONDUITS]\n${lines((i) => `C${i + 1} N${i + 1} ${i + 1 < count ? `N${i + 2}` : 'Out'} ${40 + (i % 7)} 0.013 0 0 0 0`)}\n[XSECTIONS]\n${lines((i) => `C${i + 1} CIRCULAR 0.45 0 0 0 1`)}\n[COORDINATES]\n${lines((i) => `N${i + 1} ${i * 40} ${(i % 2) * 30}`)}\nOut ${count * 40} 0\n`;
   await page.setInputFiles('#files', { name: 'long-street.inp', mimeType: 'text/plain', buffer: Buffer.from(long) });
   await expect(verdict(page)).toHaveText('Nothing floods');
-  await page.click('#sheet-open');
+  await openTable(page);
   const names = page.locator('#sheet tbody th');
   const range = page.locator('#sheet-range');
   await expect(page.locator('#sheet-kind')).toHaveValue('conduit');
@@ -782,6 +821,7 @@ test('shows a run of pipes from the side, with the water in it', { tag: '@engine
   const clock = page.locator('#profile-clock');
   const reading = page.locator('#profile-reading');
   const water = () => page.locator('#profile .water').first().getAttribute('d');
+  await tab(page, 'profile');
   // Through the node where the most water came out, from the top of its street down to the creek.
   await expect(lead).toHaveText(/^From MH1 to Creek: 9 links, 775 m\. Heights are drawn \d+ times larger than lengths\.$/);
   await expect(page.locator('#profile-from')).toHaveValue('MH1');
@@ -854,7 +894,9 @@ test('shows a run of pipes from the side, with the water in it', { tag: '@engine
   await expect(cells(page, 'along', 'MH3')).toHaveText(['104.6', '104.36', '0.24']);
 
   // The run stays while the model changes, and shows the version before beside it.
+  await tab(page, 'versions');
   await page.click('#keep');
+  await tab(page, 'profile');
   await page.selectOption('#find', { label: 'P1' });
   await expect(page.locator('#props-title')).toContainText('P1');
   await type(page, 'Diameter', '0.6');
@@ -906,6 +948,7 @@ test('shows the water on the map at any time of the run', { tag: '@engines' }, a
   expect(await drawn('.links.is-wet-1')).toMatch(/^M/);
   await expect(page.locator('#profile-clock')).toHaveText('Jul 1, 00:12');
   // The other slider moves the map too.
+  await tab(page, 'profile');
   await page.locator('#profile-time').fill('30');
   await expect(now).toContainText('Jul 1, 01:02:');
   await expect(time).toHaveValue('30');
@@ -919,7 +962,9 @@ test('shows the water on the map at any time of the run', { tag: '@engines' }, a
   await expect(page.locator('#map-play')).toHaveText('Play');
 
   // A time picked in the chart, with the pointer and with the keys. A dotted line stays there.
+  await tab(page, 'chart');
   const chart = page.locator('#chart');
+  await expect(chart.locator('svg')).toBeVisible();
   await chart.scrollIntoViewIfNeeded();
   const box = (await chart.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -963,6 +1008,7 @@ test('compares with a model from a file', { tag: '@engines' }, async ({ page }) 
   // The same streets with a pipe under Oak Street that is too small.
   const smaller = EXAMPLE.replace(/^(P6\s+CIRCULAR\s+)\S+/m, '$10.3');
   expect(smaller).not.toBe(EXAMPLE);
+  await tab(page, 'versions');
   await page.setInputFiles('#base-file', { name: 'smaller.inp', mimeType: 'text/plain', buffer: Buffer.from(smaller) });
   await expect(state).toHaveText('Comparing with smaller.inp.');
   await expect(against).toHaveText('Against smaller.inp: MH6 no longer floods, MH2 floods now, 82% less water comes out in all and the peak at Creek is up 14%.');
@@ -1001,6 +1047,7 @@ test('compares with a model from a file', { tag: '@engines' }, async ({ page }) 
 
 test('keeps the comparison for the next visit', async ({ page }) => {
   await open(page);
+  await tab(page, 'versions');
   await page.click('#keep');
   await page.selectOption('#find', { label: 'P1' });
   await expect(page.locator('#props-title')).toContainText('P1');
@@ -1129,7 +1176,7 @@ test('lays a street map behind a model, and only when asked', { tag: '@engines' 
   await expect(page.locator('#loaded')).toContainText('kept in this browser');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('swmm-web.model')?.includes('"utm"') ?? false)).toBe(true);
   // The run that the change started is over before the page goes: Firefox logs a worker that is cut off.
-  await expect(page.locator('#work')).not.toHaveClass(/is-stale/);
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
   await expect(page.locator('#running')).toBeHidden();
   await page.reload();
   await expect(page.locator('#loaded')).toContainText('kept in this browser');
@@ -1210,7 +1257,7 @@ test('shrinks its marks on a crowded map, and passes over the 0 of a natural cha
   expect(channel).not.toBe(EXAMPLE);
   await page.setInputFiles('#files', { name: 'channel.inp', mimeType: 'text/plain', buffer: Buffer.from(channel) });
   await expect(page.locator('#loaded')).toContainText('channel.inp');
-  await page.click('#sheet-open');
+  await openTable(page);
   await page.selectOption('#sheet-kind', 'conduit');
   await page.locator('#sheet-all').check();
   await page.selectOption('#sheet-what', { label: 'Roughness (Manning’s n)' });
@@ -1248,7 +1295,7 @@ test('runs a model with its rain file, and asks for the file when it is missing'
   await expect(verdict(page)).toHaveText('SWMM stopped at an error');
   await expect(page.locator('#needs')).toHaveText('This model reads FIELD.DAT, which is not here. Drop it in as well.');
   await expect(page.locator('#warnings li.is-error')).toContainText('ERROR 317');
-  await expect(page.locator('#work')).toBeHidden();
+  await expect(page.locator('#desk')).not.toHaveClass(/has-run/);
   // The missing file alone goes to the model that is already here.
   await page.setInputFiles('#files', fixture('field.dat'));
   await expect(verdict(page)).toHaveText('Nothing floods');
@@ -1268,16 +1315,17 @@ test('says what SWMM refuses, and still hands over its report', { tag: '@engines
   await expect(verdict(page)).toHaveText('SWMM stopped at an error');
   // The error comes with the line of the model that it is about.
   await expect(page.locator('#warnings li.is-error')).toHaveText(/ERROR 209: undefined object J9 .*P2\s+J1\s+J9/);
-  await expect(page.locator('#work')).toBeHidden();
+  await expect(page.locator('#desk')).not.toHaveClass(/has-run/);
   await expect(page.locator('#save-results')).toBeDisabled();
+  await openReport(page);
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#save-report')]);
   expect(download.suggestedFilename()).toBe('lost.rpt');
-  await page.click('#report-part summary');
   await expect(page.locator('#report')).toContainText('ERROR 209');
 });
 
 test('gives the report and the results to take away', { tag: '@engines' }, async ({ page }) => {
   await open(page);
+  await tab(page, 'report');
   const [report] = await Promise.all([page.waitForEvent('download'), page.click('#save-report')]);
   expect(report.suggestedFilename()).toBe('maple-court.rpt');
   expect(readFileSync(await report.path(), 'utf8')).toContain('EPA STORM WATER MANAGEMENT MODEL - VERSION 5.2');
@@ -1286,7 +1334,7 @@ test('gives the report and the results to take away', { tag: '@engines' }, async
   // A SWMM results file starts and ends with the same number.
   const bytes = readFileSync(await results.path());
   expect([bytes.readInt32LE(0), bytes.readInt32LE(bytes.length - 4)]).toEqual([516114522, 516114522]);
-  await page.click('#report-part summary');
+  await openReport(page);
   await expect(page.locator('#report')).toContainText('Node Flooding Summary');
 });
 
@@ -1298,7 +1346,7 @@ test('refuses what is not a model, starts over and comes back', async ({ page })
   await expect(verdict(page)).toHaveText('3 nodes flood');
   await page.click('#new');
   await expect(verdict(page)).toHaveText('An empty map');
-  await expect(page.locator('#work')).toBeHidden();
+  await expect(page.locator('#desk')).not.toHaveClass(/has-run/);
   await expect(page.locator('#save-report')).toBeDisabled();
   await expect(page.locator('#problem')).toBeEmpty();
   await expect(page.locator('#loaded')).toHaveText('Model: new-model.inp');
@@ -1331,6 +1379,126 @@ test('stops a long run when asked', { tag: '@engines' }, async ({ page }) => {
   await expect(verdict(page)).toHaveText('3 nodes flood');
 });
 
+test('shares the room under the map between five tabs on a wide screen', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  const dock = page.locator('#dock');
+  const split = page.locator('#split');
+  const selected = page.getByRole('tab', { selected: true });
+  const high = (id: string): Promise<number> => page.locator(id).evaluate((box) => Math.round(box.getBoundingClientRect().height));
+  // A narrow screen has no drawer: the chart, the pipes from the side and the rest are on the page, one under the other.
+  if (!(await page.locator('#tabs').isVisible())) {
+    await expect(page.locator('#chart svg')).toBeVisible();
+    await expect(page.locator('#profile svg')).toBeVisible();
+    await expect(page.locator('#sheet-open')).toBeVisible();
+    await expect(split).toBeHidden();
+    await expect(page.getByRole('tabpanel')).toHaveCount(0);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    // A window that was low when the page opened has the drawer shut, and the map has the height.
+    await expect(dock).toHaveAttribute('data-size', 'shut');
+    await expect(page.locator('#chart svg')).toBeHidden();
+    await page.getByRole('tab', { name: 'Chart' }).click();
+  }
+  await expect(dock).toHaveAttribute('data-size', 'half');
+  // The chart first, with the map over it.
+  await expect(selected).toHaveText('Chart');
+  await expect(page.getByRole('tabpanel', { name: 'Chart' })).toBeVisible();
+  await expect(page.locator('#chart svg')).toBeVisible();
+  await expect(page.locator('#map svg')).toBeVisible();
+  await expect(page.locator('#profile-part')).toBeHidden();
+  await expect(split).toHaveAttribute('aria-valuenow', '42');
+
+  // One tab at a time, by pointer and with the arrow keys.
+  await page.getByRole('tab', { name: 'Profile' }).click();
+  await expect(selected).toHaveText('Profile');
+  await expect(page.locator('#profile svg')).toBeVisible();
+  await expect(page.locator('#chart-part')).toBeHidden();
+  await page.keyboard.press('ArrowRight');
+  await expect(selected).toHaveText('Table');
+  await expect(selected).toBeFocused();
+  // The table takes the whole height, and its tab is the button that opens it.
+  await expect(dock).toHaveAttribute('data-size', 'full');
+  await expect(page.locator('#sheet tbody tr')).toHaveCount(11);
+  await expect(page.locator('#sheet-open')).toBeHidden();
+  await expect(page.locator('#map svg')).toBeHidden();
+  await expect(page.locator('#dock-more')).toBeDisabled();
+  // A name in it asks for the map, and the map comes back.
+  await page.locator('#sheet').getByRole('button', { name: 'P1, show it on the map', exact: true }).click();
+  await expect(dock).toHaveAttribute('data-size', 'half');
+  await expect(page.locator('#map svg')).toBeVisible();
+  await expect(page.locator('#map .chosen')).toHaveCount(1);
+  await expect(page.locator('#props-title')).toHaveText('Pipe P1');
+
+  // Shut, and open again by its tab.
+  await page.click('#dock-less');
+  await expect(dock).toHaveAttribute('data-size', 'shut');
+  await expect(page.locator('#sheet-body')).toBeHidden();
+  await expect(page.locator('#dock-less')).toBeDisabled();
+  await expect(split).toHaveAttribute('aria-valuenow', '0');
+  await page.getByRole('tab', { name: 'Table' }).click();
+  await expect(dock).toHaveAttribute('data-size', 'full');
+  await expect(page.locator('#sheet-body')).toBeVisible();
+
+  // The bar between the map and the drawer: the arrow keys, then the pointer.
+  await page.getByRole('tab', { name: 'Chart' }).click();
+  await expect(split).toHaveAttribute('aria-valuenow', '42');
+  const first = await high('#dock');
+  await split.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(split).toHaveAttribute('aria-valuenow', '47');
+  await expect.poll(() => high('#dock')).toBeGreaterThan(first);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(split).toHaveAttribute('aria-valuenow', '37');
+  await expect.poll(() => high('#dock')).toBeLessThan(first);
+  const low = await high('#dock');
+  const bar = (await split.boundingBox())!;
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2 - 80, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.abs((await high('#dock')) - low - 80)).toBeLessThan(8);
+  const dragged = await high('#dock');
+  // Each picture is as high as the room it has.
+  await expect.poll(async () => Math.abs((await high('#chart svg')) - (await high('#chart')))).toBeLessThan(3);
+  await expect.poll(async () => Math.abs((await high('#map svg')) - (await high('#map')))).toBeLessThan(3);
+
+  // The tab and its height are there on the next visit.
+  await page.getByRole('tab', { name: 'Versions' }).click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('swmm-web.dock') ?? '{}').pane)).toBe('versions');
+  await page.reload();
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await expect(selected).toHaveText('Versions');
+  await expect(page.locator('#keep')).toBeVisible();
+  await expect.poll(async () => Math.abs((await high('#dock')) - dragged)).toBeLessThan(3);
+  // The report is read in its tab, without another button.
+  await selected.focus();
+  await page.keyboard.press('End');
+  await expect(selected).toHaveText('Report');
+  await expect(page.locator('#report')).toBeVisible();
+  await expect(page.locator('#report')).toContainText('EPA STORM WATER MANAGEMENT MODEL');
+  await page.keyboard.press('Home');
+  await expect(selected).toHaveText('Chart');
+
+  // A model with nothing in it has nothing in its tabs, and they say what will come.
+  await page.click('#new');
+  await expect(verdict(page)).toHaveText('An empty map');
+  await expect(page.locator('#pane-chart .pane-empty')).toBeVisible();
+  await page.getByRole('tab', { name: 'Table' }).click();
+  await expect(page.locator('#pane-table .pane-empty')).toBeVisible();
+  await page.click('#example');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await expect(page.locator('#pane-table .pane-empty')).toBeHidden();
+  await expect(page.locator('#sheet tbody tr')).toHaveCount(11);
+
+  // A narrow window has it all on the page again.
+  await page.setViewportSize({ width: 700, height: 900 });
+  await expect(page.locator('#tabs')).toBeHidden();
+  await expect(page.getByRole('tabpanel')).toHaveCount(0);
+  await expect(page.locator('#chart svg')).toBeVisible();
+  await expect(page.locator('#profile svg')).toBeVisible();
+  await expect(page.locator('#map svg')).toBeVisible();
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`has no accessibility problems: ${colorScheme}`, async ({ page }) => {
     // A dozen states of the page, each one checked whole.
@@ -1341,8 +1509,16 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const problems = async (): Promise<unknown[]> => (await new AxeBuilder({ page }).analyze()).violations.map(({ id, nodes }) => [id, nodes.map((node) => node.target)]);
     expect(await problems()).toEqual([]);
     await page.locator('#fulls .pick').first().click();
-    await page.click('#report-part summary');
-    expect(await problems()).toEqual([]);
+    // Every tab of the drawer: the report, the pipes from the side, and the chart of one part.
+    await openReport(page);
+    await expect(page.locator('#report')).toContainText('Node Flooding Summary');
+    expect(await problems(), 'the report').toEqual([]);
+    await tab(page, 'profile');
+    await expect(page.locator('#profile svg')).toBeVisible();
+    expect(await problems(), 'the pipes from the side').toEqual([]);
+    await tab(page, 'chart');
+    await expect(page.locator('#chart svg')).toBeVisible();
+    expect(await problems(), 'the chart of one part').toEqual([]);
     // The form of every kind of part, and a field with something wrong in it.
     for (const name of ['MH1', 'Creek', 'Pond', 'P1', 'W1', 'O1', 'School', 'Gauge']) {
       await page.selectOption('#find', { label: name });
@@ -1353,6 +1529,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(page.locator('#props .field-problem:not(:empty)')).toHaveCount(1);
     expect(await problems()).toEqual([]);
     // Two versions side by side: the sentence, the lists, the marks on the map and the dashes in the chart.
+    await tab(page, 'versions');
     await page.click('#keep');
     expect(await problems()).toEqual([]);
     await page.selectOption('#find', { label: 'P1' });
@@ -1360,13 +1537,16 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await type(page, 'Diameter', '0.6');
     await expect(page.locator('#against')).toContainText('less water comes out in all');
     await expect(page.locator('#beside tbody tr')).not.toHaveCount(0);
-    expect(await problems()).toEqual([]);
+    expect(await problems(), 'against a version').toEqual([]);
+    await tab(page, 'chart');
+    await expect(page.locator('#chart .line.is-before')).not.toHaveCount(0);
+    expect(await problems(), 'the dashes in the chart').toEqual([]);
     // The map at one time of the run.
     await page.locator('#map-time').fill('19');
     await expect(page.locator('#map-now')).toContainText('Jul 1, 00:40:');
     expect(await problems()).toEqual([]);
     // The table of all parts: rows ticked, a column sorted, a cell with something wrong in it, and what a change said.
-    await page.click('#sheet-open');
+    await openTable(page);
     await page.locator('#sheet').getByLabel('Tick P3', { exact: true }).check();
     await page.locator('#sheet thead').getByRole('button', { name: 'Length' }).click();
     await page.locator('#sheet').getByLabel('Length of P2', { exact: true }).fill('none');
@@ -1377,17 +1557,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.click('#sheet-set');
     await expect(page.locator('#sheet-note')).toContainText('Length is now 90 m for 1 pipe.');
     // What SWMM made of it is dimmed until it has run again.
-    await expect(page.locator('#work')).not.toHaveClass(/is-stale/);
+    await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
     for (const kind of ['junction', 'subcatchment', 'storage']) {
       await page.selectOption('#sheet-kind', kind);
       expect(await problems(), kind).toEqual([]);
     }
-    await page.click('#sheet-open');
+    await closeTable(page);
     // Streets behind the model, with the name of whose map it is.
     await page.setInputFiles('#files', { name: 'toronto.inp', mimeType: 'text/plain', buffer: Buffer.from(moved(629707, 4833202)) });
     await expect(page.locator('#loaded')).toContainText('toronto.inp');
     await expect(verdict(page)).toHaveText('3 nodes flood');
-    await expect(page.locator('#work')).not.toHaveClass(/is-stale/);
+    await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
     await page.selectOption('#place-system', 'utm');
     await expect(page.locator('#map-credit')).toBeVisible();
     await expect(page.locator('#map .streets img')).not.toHaveCount(0);
@@ -1418,6 +1598,7 @@ test('fits every screen', { tag: '@engines' }, async ({ page }) => {
   await expect(page.locator('#loaded')).toContainText('toronto.inp');
   await expect(verdict(page)).toHaveText('3 nodes flood');
   // With the most on it: a version to compare with, a part picked and every tool unfolded.
+  await tab(page, 'versions');
   await page.click('#keep');
   await page.selectOption('#find', { label: 'P1' });
   await expect(page.locator('#props-title')).toContainText('P1');
@@ -1428,35 +1609,44 @@ test('fits every screen', { tag: '@engines' }, async ({ page }) => {
   await page.click('#more-tools');
   await page.locator('#map-time').fill('19');
   await expect(page.locator('#map-whole')).toBeVisible();
-  await page.click('#sheet-open');
+  await openTable(page);
   await page.locator('#sheet-all').check();
   await expect(page.locator('#sheet tbody tr')).toHaveCount(11);
   await page.selectOption('#place-system', 'utm');
   await expect(page.locator('#place-half')).toBeVisible();
-  await expect(page.locator('#map-credit')).toBeVisible();
+  /** Every column of a table of the comparison shows, and no name is squeezed into a letter a line. */
+  const fits = async (id: string, width: number): Promise<void> => {
+    const fit = await page.evaluate((table) => {
+      const rows = document.getElementById(table)!;
+      const box = rows.parentElement!;
+      return { over: box.scrollWidth - box.clientWidth, name: Math.min(...[...rows.querySelectorAll('tbody th')].map((head) => head.getBoundingClientRect().width)) };
+    }, id);
+    expect(fit.over, `${id} at ${width} px`).toBeLessThanOrEqual(0);
+    expect(fit.name, `the names of ${id} at ${width} px`).toBeGreaterThan(30);
+  };
   for (const width of [320, 390, 700, 768, 1024, 1140, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), { message: `${width} px` }).toBeLessThanOrEqual(0);
+    // A wide screen shows one tab of the drawer at a time, and a narrow one has them all on the page.
+    await expect(page.locator('#tabs')).toBeVisible({ visible: width >= 1100 });
+    await tab(page, 'chart');
     await expect(page.locator('#map svg')).toBeVisible();
+    await expect(page.locator('#map-credit')).toBeVisible();
+    await expect(page.locator('#chart svg')).toBeVisible();
     // The name of whose street map it is stays on the map.
     expect(await page.evaluate(() => { const [map, credit] = ['map', 'map-credit'].map((id) => document.getElementById(id)!.getBoundingClientRect()) as [DOMRect, DOMRect]; return credit.left >= map.left && credit.right <= map.right && credit.top >= map.top && credit.bottom <= map.bottom; }), `the credit at ${width} px`).toBe(true);
     expect(await page.evaluate(() => { const [scale, credit] = [document.querySelector('#map svg .scale-name')!, document.getElementById('map-credit')!].map((part) => part.getBoundingClientRect()) as [DOMRect, DOMRect]; return scale.right < credit.left || scale.left > credit.right || scale.bottom < credit.top || scale.top > credit.bottom; }), `the scale beside the credit at ${width} px`).toBe(true);
+    await fits('beside', width);
     // The table of all parts scrolls in its own box, and what is around it stays on the screen.
+    await openTable(page);
     await expect(page.locator('#sheet-set')).toBeVisible();
     expect(await page.evaluate(() => Math.max(...[...document.querySelectorAll('#sheet-part :is(.sheet-bar, .sheet-many, .sheet-scroll)')].map((box) => box.getBoundingClientRect().right)) - innerWidth), `the table of parts at ${width} px`).toBeLessThanOrEqual(0);
     expect(await page.evaluate(() => document.querySelector('#sheet tbody th')!.getBoundingClientRect().width), `the names of the table at ${width} px`).toBeLessThan(width / 2);
+    await tab(page, 'versions');
     await expect(page.locator('#versions .version-name')).toBeVisible();
     expect(await page.evaluate(() => { const box = document.querySelector('#versions-part .scroll')!; return box.scrollWidth - box.clientWidth; }), `the versions at ${width} px`).toBeLessThanOrEqual(0);
-    // The two tables of the comparison show every column, and no name is squeezed into a letter a line.
-    for (const id of ['moved', 'beside']) {
-      const fit = await page.evaluate((table) => {
-        const rows = document.getElementById(table)!;
-        const box = rows.parentElement!;
-        return { over: box.scrollWidth - box.clientWidth, name: Math.min(...[...rows.querySelectorAll('tbody th')].map((head) => head.getBoundingClientRect().width)) };
-      }, id);
-      expect(fit.over, `${id} at ${width} px`).toBeLessThanOrEqual(0);
-      expect(fit.name, `the names of ${id} at ${width} px`).toBeGreaterThan(30);
-    }
+    await fits('moved', width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `with every tab seen at ${width} px`).toBeLessThanOrEqual(0);
   }
 });
 

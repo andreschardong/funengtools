@@ -186,7 +186,8 @@ let playing = 0;
 /** Whether the map shows the water of that time, and not what the whole run did. */
 let mapTimed = false;
 let frames: { of: Done; network: Network; at: Frames } | null = null;
-const wide = matchMedia('(min-width: 960px)');
+/** A screen wide enough for the desk: the map between two panels, with a drawer under it. */
+const wide = matchMedia('(min-width: 1100px)');
 const touch = matchMedia('(pointer: coarse)');
 
 // ---------------------------------------------------------------- words and numbers
@@ -289,8 +290,7 @@ function open(name: string, text: string, files: Map<string, Uint8Array>, exampl
   // A map in metres or feet can be measured. One in degrees, or in nobody knows what, cannot.
   measured = units === 'METERS' || units === 'FEET';
   byId('problem').textContent = '';
-  for (const id of ['build', 'save']) show(id, true);
-  show('work', false);
+  byId('desk').classList.remove('has-run');
   keepSoon();
   refresh();
   showVersus();
@@ -522,6 +522,8 @@ function finish(doc: Doc, result: RunResult): void {
   showProfile();
   showChosen();
   refresh();
+  // A report that is being read stays open, with what the new run says.
+  showDrawer();
 }
 
 // ---------------------------------------------------------------- the version to compare with
@@ -792,7 +794,6 @@ function showVersus(): void {
   const on = base !== null && ran(outcome);
   const found = on ? againstNow() : null;
   show('versus', on);
-  byId('bench').classList.toggle('is-versus', on);
   if (!base || !on) return;
   byId('versus-title').textContent = `Against ${base.name}`;
   show('versus-cols', found !== null);
@@ -853,8 +854,8 @@ function showState(): void {
   const needs = missingOf(project);
   byId('loaded').textContent = `Model: ${[project.name, ...project.files.keys()].join(', ')}${project.touched ? '. It is kept in this browser, so a reload does not lose it.' : ''}`;
   byId('needs').textContent = needs.length ? `This model reads ${list(needs)}, which ${needs.length === 1 ? 'is' : 'are'} not here. Drop ${needs.length === 1 ? 'it' : 'them'} in as well.` : '';
-  show('work', outcome?.done != null && (current || trouble.length === 0));
-  byId('work').classList.toggle('is-stale', !current);
+  byId('desk').classList.toggle('has-run', outcome?.done != null && (current || trouble.length === 0));
+  byId('desk').classList.toggle('is-stale', !current);
   byId<HTMLButtonElement>('save-report').disabled = !outcome;
   byId<HTMLButtonElement>('save-results').disabled = !outcome?.result.output;
   show('report-part', outcome !== null);
@@ -886,7 +887,7 @@ function showState(): void {
     } else {
       const crashed = result.code === CRASHED;
       verdict.textContent = result.ok ? 'SWMM ran, but there is nothing to show' : crashed ? 'The SWMM engine gave up' : 'SWMM stopped at an error';
-      more.textContent = result.ok ? outcome.trouble : crashed ? lastLineOf(result.report) : report.errors.length ? 'SWMM says what is wrong, and its whole report is at the foot of the page.' : lastLineOf(result.report);
+      more.textContent = result.ok ? outcome.trouble : crashed ? lastLineOf(result.report) : report.errors.length ? `SWMM says what is wrong, and its whole report is ${wide.matches ? 'under Report' : 'at the foot of the page'}.` : lastLineOf(result.report);
     }
   } else if (trouble.length) {
     const empty = namesOf(model, 'node').length === 0;
@@ -1171,11 +1172,17 @@ function showChosen(): void {
 function drawChart(): void {
   const done = outcome?.done;
   const box = byId('chart');
-  if (!done || box.clientWidth === 0) return;
+  if (!done) return;
+  // A tab that is not open has no picture: it is drawn when the tab opens.
+  if (box.clientWidth === 0) {
+    chart = null;
+    box.replaceChildren();
+    return;
+  }
   const { output } = done;
   const width = Math.max(Math.floor(box.clientWidth), 260);
   const focused = box.contains(document.activeElement);
-  chart = draw({ strips, periods: output.periods, time: (period) => output.time(period), label: `${byId('chart-title').textContent}: ${strips.map(({ title }) => title).join(' and ')} at every report time. The numbers are in SWMM’s report below.`, number: (value) => digits(value, 3) }, width, wide.matches ? 330 : 230);
+  chart = draw({ strips, periods: output.periods, time: (period) => output.time(period), label: `${byId('chart-title').textContent}: ${strips.map(({ title }) => title).join(' and ')} at every report time. The numbers are in SWMM’s report below.`, number: (value) => digits(value, 3) }, width, wide.matches ? Math.max(Math.floor(box.clientHeight), 170) : innerWidth >= 700 ? 330 : 230);
   box.replaceChildren(chart.svg);
   if (focused) chart.svg.focus();
   point(cursor);
@@ -1379,7 +1386,14 @@ function showProfile(): void {
 
 function drawProfile(): void {
   const box = byId('profile');
-  if (!profile || !ran(outcome) || profile.of !== outcome || box.clientWidth === 0) return;
+  if (!profile || !ran(outcome) || profile.of !== outcome) return;
+  // Behind another tab there is no picture, and still a time.
+  if (box.clientWidth === 0) {
+    side = null;
+    box.replaceChildren();
+    fillProfile();
+    return;
+  }
   const { done } = outcome;
   const { route } = profile;
   const width = Math.max(Math.floor(box.clientWidth), 260);
@@ -1395,7 +1409,7 @@ function drawProfile(): void {
     unit: unitsOf(done.output).depth,
     label: `${lead.dataset['run']} The ground, the pipes and the water in them, seen from the side. The numbers are in the table under the picture.`,
     number: (value, places) => numeral(value, places),
-  }, width, width < 520 ? 260 : 340);
+  }, width, wide.matches ? Math.max(Math.floor(box.clientHeight), 190) : width < 520 ? 260 : 340);
   box.replaceChildren(side.svg);
   if (focused) side.svg.focus();
   lead.textContent = `${lead.dataset['run']} Heights are drawn ${numeral(side.stretch, side.stretch < 10 ? 1 : 0)} times larger than lengths.`;
@@ -1404,17 +1418,18 @@ function drawProfile(): void {
 
 /** Puts the water of the time that is shown into the picture. */
 function fillProfile(): void {
-  if (!profile || !side || !ran(outcome)) return;
+  if (!profile || !ran(outcome)) return;
   const { output } = outcome.done;
   const period = Math.min(shownTime, output.periods - 1);
-  const { stops } = profile.route;
-  side.fill(stops.map(({ node }) => output.value('node', node, 'head', period)), stops.map(({ node }) => output.value('node', node, 'flooding', period)));
   const slider = byId<HTMLInputElement>('profile-time');
   const clock = moment.format(output.time(period));
   slider.max = String(output.periods - 1);
   slider.value = String(period);
   slider.setAttribute('aria-valuetext', clock);
   byId('profile-clock').textContent = clock;
+  if (!side) return;
+  const { stops } = profile.route;
+  side.fill(stops.map(({ node }) => output.value('node', node, 'head', period)), stops.map(({ node }) => output.value('node', node, 'flooding', period)));
   pointStop(stopped);
 }
 
@@ -1550,16 +1565,28 @@ function shownNetwork(): Network {
   };
 }
 
+/**
+ * The view with the whole model in it. On the desk the hint and the zoom buttons lie over the top of the map, so the
+ * model keeps out from under them. An empty map has nothing to keep out, and its middle is the place it was started at.
+ */
+function fitted(width: number, height: number): View {
+  const over = wide.matches && networkNow().box ? Math.min(44, height / 4) : 0;
+  const one = fit(extent(), width, height - over);
+  return { ...one, y: one.y + over / 2 / one.scale };
+}
+
 let mapSize = { width: 0, height: 0 };
 function showMap(): void {
   if (!project) return;
   const box = byId('map');
   const width = Math.floor(box.clientWidth);
   if (width < 40) return;
-  // The height follows the width only: a phone that hides its address bar would otherwise push the page around.
-  if (width !== mapSize.width) mapSize = { width, height: wide.matches ? 560 : Math.round(Math.min(Math.max(innerHeight * 0.56, 300), 460)) };
+  // On the desk the map is as high as its place. Elsewhere the height follows the width only: a phone that hides its
+  // address bar would otherwise push the page around.
+  const room = Math.max(Math.floor(box.clientHeight), 160);
+  if (wide.matches ? width !== mapSize.width || room !== mapSize.height : width !== mapSize.width) mapSize = { width, height: wide.matches ? room : Math.round(Math.min(Math.max(innerHeight * 0.56, 300), 460)) };
   const { height } = mapSize;
-  if (whole || !view) view = fit(extent(), width, height);
+  if (whole || !view) view = fitted(width, height);
   const network = shownNetwork();
   const now = frameNow();
   // What the whole run did, or the water of one time: not the two on each other.
@@ -1787,7 +1814,7 @@ function watchWhen(): void {
 function zoom(by: number, clientX?: number, clientY?: number): void {
   if (!project || !view || !map) return;
   const { width, height } = mapSize;
-  const base = fit(extent(), width, height).scale;
+  const base = fitted(width, height).scale;
   const scale = Math.min(Math.max(view.scale * by, base / 20), base * 400);
   // What is under the pointer stays under it.
   const frame = map.svg.getBoundingClientRect();
@@ -2246,6 +2273,152 @@ const saveModel = (): void => {
   if (project) download(`${baseOf(project.name)}.inp`, [writeDoc(project.doc)], 'text/plain');
 };
 
+// ---------------------------------------------------------------- the drawer under the map
+
+const PANES = ['chart', 'profile', 'table', 'versions', 'report'] as const;
+type Pane = typeof PANES[number];
+const ROOMS = ['shut', 'half', 'full'] as const;
+type Room = typeof ROOMS[number];
+/** Where the tab of the drawer and its height are kept between visits. */
+const DOCK = 'swmm-web.dock';
+/** A picture shares the height with the map. A table and a report are read without it, until somebody says otherwise. */
+const ROOMY: Record<Pane, Room> = { chart: 'half', profile: 'half', table: 'full', versions: 'half', report: 'full' };
+/** The tab that is open, how much room each tab gets, and the share of the height of one that has the map over it. */
+let drawer: { pane: Pane; rooms: Record<Pane, Room>; share: number } = { pane: 'chart', rooms: { ...ROOMY }, share: 42 };
+
+function drawerKept(): typeof drawer {
+  try {
+    const { pane, rooms, share } = JSON.parse(localStorage.getItem(DOCK) ?? '{}') as Partial<typeof drawer>;
+    // A low window gives the map the whole height, until somebody opens a tab.
+    const low = innerHeight < 800;
+    return {
+      pane: PANES.includes(pane as Pane) ? pane as Pane : 'chart',
+      rooms: Object.fromEntries(PANES.map((one) => [one, ROOMS.includes(rooms?.[one] as Room) ? rooms?.[one] : low && one === 'chart' ? 'shut' : ROOMY[one]])) as Record<Pane, Room>,
+      share: typeof share === 'number' && share >= 15 && share <= 80 ? share : 42,
+    };
+  } catch {
+    return drawer;
+  }
+}
+
+/** SWMM's report on the page, once somebody wants to read it: it can be many megabytes. */
+function fillReport(): void {
+  const report = byId('report');
+  if (byId<HTMLDetailsElement>('report-part').open && outcome && report.textContent === '') report.textContent = outcome.result.report.length > 3e6 ? `${outcome.result.report.slice(0, 3e6)}\n\n… The rest is in the file you can download.` : outcome.result.report;
+}
+
+/**
+ * Shows the drawer as it is set: one tab open, with its share of the height. A narrow screen has no drawer, and what the
+ * tabs hold is on the page, one under the other.
+ */
+function showDrawer(): void {
+  const { pane, share } = drawer;
+  const room = drawer.rooms[pane];
+  const dock = byId('dock');
+  dock.dataset['size'] = room;
+  dock.style.setProperty('--dock', `${share}%`);
+  for (const one of PANES) {
+    const tab = byId(`tab-${one}`);
+    tab.setAttribute('aria-selected', String(one === pane));
+    tab.tabIndex = one === pane ? 0 : -1;
+    const box = byId(`pane-${one}`);
+    box.classList.toggle('is-on', one === pane);
+    if (wide.matches) {
+      box.setAttribute('role', 'tabpanel');
+      box.setAttribute('aria-labelledby', `tab-${one}`);
+    } else {
+      box.removeAttribute('role');
+      box.removeAttribute('aria-labelledby');
+    }
+  }
+  byId('split').setAttribute('aria-valuenow', String(room === 'shut' ? 0 : room === 'full' ? 100 : Math.round(share)));
+  byId<HTMLButtonElement>('dock-less').disabled = room === 'shut';
+  byId<HTMLButtonElement>('dock-more').disabled = room === 'full';
+  if (!wide.matches || room === 'shut') return;
+  // The tab is the button that opens the table, and the report.
+  if (pane === 'table') sheet?.open();
+  if (pane === 'report' && outcome) {
+    byId<HTMLDetailsElement>('report-part').open = true;
+    fillReport();
+  }
+}
+
+/** Another tab, another share of the height, or another room for the tab that is open. */
+function setDrawer({ room, ...next }: Partial<Pick<typeof drawer, 'pane' | 'share'>> & { room?: Room }): void {
+  drawer = { ...drawer, ...next };
+  if (room) drawer.rooms = { ...drawer.rooms, [drawer.pane]: room };
+  try {
+    localStorage.setItem(DOCK, JSON.stringify(drawer));
+  } catch {
+    // A browser that keeps nothing still has a drawer.
+  }
+  showDrawer();
+}
+
+/** Opens a tab of the drawer. A tab that was shut opens as it does the first time. */
+function openPane(pane: Pane): void {
+  setDrawer({ pane });
+  if (drawer.rooms[pane] === 'shut') setDrawer({ room: ROOMY[pane] });
+}
+
+/** The map back in view, when the drawer has the whole height. */
+function showMapAgain(): void {
+  if (wide.matches && drawer.rooms[drawer.pane] === 'full') setDrawer({ room: 'half' });
+}
+
+function watchDrawer(): void {
+  drawer = drawerKept();
+  const tabs = byId('tabs');
+  tabs.addEventListener('click', (event) => {
+    const tab = (event.target as Element).closest<HTMLElement>('.tab');
+    if (tab) openPane(tab.dataset['pane'] as Pane);
+  });
+  tabs.addEventListener('keydown', (event) => {
+    const at = PANES.indexOf(drawer.pane);
+    const to = event.key === 'ArrowRight' ? (at + 1) % PANES.length : event.key === 'ArrowLeft' ? (at + PANES.length - 1) % PANES.length : event.key === 'Home' ? 0 : event.key === 'End' ? PANES.length - 1 : -1;
+    if (to < 0) return;
+    event.preventDefault();
+    openPane(PANES[to] as Pane);
+    byId(`tab-${PANES[to]}`).focus();
+  });
+  const step = (by: number): void => setDrawer({ room: ROOMS[Math.min(Math.max(ROOMS.indexOf(drawer.rooms[drawer.pane]) + by, 0), ROOMS.length - 1)] as Room });
+  byId('dock-less').addEventListener('click', () => step(-1));
+  byId('dock-more').addEventListener('click', () => step(1));
+
+  // The bar between the map and the drawer: dragged, or moved with the arrow keys.
+  const split = byId('split');
+  const shareAt = (clientY: number): number => {
+    const { top, height } = (split.parentElement as HTMLElement).getBoundingClientRect();
+    return Math.min(Math.max(((top + height - clientY) / Math.max(height, 1)) * 100, 15), 80);
+  };
+  split.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    split.setPointerCapture(event.pointerId);
+    split.classList.add('is-held');
+  });
+  split.addEventListener('pointermove', (event) => {
+    if (!split.hasPointerCapture(event.pointerId)) return;
+    drawer = { ...drawer, rooms: { ...drawer.rooms, [drawer.pane]: 'half' }, share: shareAt(event.clientY) };
+    showDrawer();
+  });
+  for (const type of ['pointerup', 'pointercancel']) {
+    split.addEventListener(type, () => {
+      if (!split.classList.contains('is-held')) return;
+      split.classList.remove('is-held');
+      setDrawer({});
+    });
+  }
+  split.addEventListener('keydown', (event) => {
+    const by = event.key === 'ArrowUp' ? 5 : event.key === 'ArrowDown' ? -5 : 0;
+    if (by === 0) return;
+    event.preventDefault();
+    const room = drawer.rooms[drawer.pane];
+    setDrawer({ room: 'half', share: Math.min(Math.max((room === 'half' ? drawer.share : room === 'full' ? 80 : 15) + by, 15), 80) });
+  });
+  showDrawer();
+}
+
 // ---------------------------------------------------------------- the page
 
 byId<HTMLInputElement>('files').addEventListener('change', (event) => {
@@ -2291,7 +2464,11 @@ sheet = watchSheet({
   doc: () => project?.doc ?? null,
   selected: () => selected,
   apply: (next, note) => apply(next, note),
-  select: (ref) => select(ref, true),
+  select: (ref) => {
+    // "Show it on the map" needs the map.
+    showMapAgain();
+    select(ref, true);
+  },
 });
 byId('tools').addEventListener('click', (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>('.draw-tool');
@@ -2332,6 +2509,7 @@ byId('pick').addEventListener('change', (event) => {
 document.addEventListener('click', (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>('.pick');
   if (!button || !project) return;
+  showMapAgain();
   // A second press lets go of it.
   select(button.getAttribute('aria-pressed') === 'true' ? null : find(modelNow(), button.dataset['kind'] as Family, button.dataset['id'] ?? ''), true);
 });
@@ -2341,35 +2519,44 @@ byId('save-report').addEventListener('click', () => {
 byId('save-results').addEventListener('click', () => {
   if (outcome?.result.output && project) download(`${baseOf(project.name)}.out`, [outcome.result.output], 'application/octet-stream');
 });
-byId<HTMLDetailsElement>('report-part').addEventListener('toggle', (event) => {
-  const report = byId('report');
-  // A report can be many megabytes, so it is only put on the page when someone asks to read it.
-  if ((event.currentTarget as HTMLDetailsElement).open && outcome && report.textContent === '') report.textContent = outcome.result.report.length > 3e6 ? `${outcome.result.report.slice(0, 3e6)}\n\n… The rest is in the file you can download.` : outcome.result.report;
-});
+byId<HTMLDetailsElement>('report-part').addEventListener('toggle', fillReport);
+watchDrawer();
 watchMap();
 watchChart();
 watchProfile();
 watchWhen();
+const PICTURES = ['map', 'chart', 'profile'] as const;
 let widths = '';
 let redraw = 0;
-new ResizeObserver(() => {
+let desk = wide.matches;
+/** From the desk to the page with everything one under the other, or back: the drawer and every picture anew. */
+function laidOut(): void {
+  if (desk === wide.matches) return;
+  desk = wide.matches;
+  mapSize = { width: 0, height: 0 };
+  widths = '';
+  showDrawer();
+  showMap();
+  drawChart();
+  drawProfile();
+}
+const resized = new ResizeObserver(() => {
   // Drawing changes the height of what is being watched, so it waits for the next frame: a browser complains otherwise.
   cancelAnimationFrame(redraw);
   redraw = requestAnimationFrame(() => {
-    const now = `${byId('map').clientWidth} ${byId('chart').clientWidth} ${byId('profile').clientWidth}`;
+    // Not every browser says that the window crossed the line, and every one says that the pictures changed size.
+    laidOut();
+    // On the desk a picture is as high as its place, so a place that grew taller is drawn again too.
+    const now = PICTURES.map((id) => `${byId(id).clientWidth}${wide.matches ? `x${byId(id).clientHeight}` : ''}`).join(' ');
     if (now === widths) return;
     widths = now;
     showMap();
     drawChart();
     drawProfile();
   });
-}).observe(byId('map-part'));
-wide.addEventListener('change', () => {
-  mapSize = { width: 0, height: 0 };
-  showMap();
-  drawChart();
-  drawProfile();
 });
+for (const id of PICTURES) resized.observe(byId(id));
+wide.addEventListener('change', laidOut);
 
 const before = kept();
 // The versions that were kept come back with the model they were kept for.
