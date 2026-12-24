@@ -1,0 +1,858 @@
+{
+  "about": "Divisions in the source of EPA SWMM that EPA's Windows build computes as multiplications. build.mjs writes them into its copy of the source, so that the browser's engine rounds as EPA's program does. Made by engine/arithmetic/makelist.py from the listing of Microsoft's compiler; engine/README.md has the method. An edit is [where in the file, how many characters go, what comes], counted in the file with Linux line ends; they apply in the order given.",
+  "swmm": "v5.2.4, commit 7952ca837988b1c32f791812eccc9fd64547e093",
+  "counts": {"constant": 222, "reciprocal": 314, "power": 4, "by hand": 10},
+  "files": {
+    "climate.c": {
+      "before": "47291d64a489b677dbabd4cc855f589cd353f16e54aa2d99e109c5d28bf72ccf",
+      "after": "ccc005cab18f78df33eebc72fe7a7b280827e7cb5899bd44f46153891bcc7ffd",
+      "changes": [
+        {"line": 261, "was": "x[5] / 60.0", "now": "x[5] * (1.0 / 60.0)", "how": "constant"},
+        {"line": 513, "was": "a * PI / 180.0", "now": "a * PI * (1.0 / 180.0)", "how": "constant"},
+        {"line": 516, "was": "Temp.elev / 1000.0", "now": "Temp.elev * (1.0 / 1000.0)", "how": "constant"},
+        {"line": 525, "was": "Adjust.evap[i] /= UCF(EVAPRATE)", "now": "Adjust.evap[i] *= (1.0 / ( UCF(EVAPRATE)))", "how": "reciprocal"},
+        {"line": 839, "was": "Trng1/2.0", "now": "Trng1* (1.0 / 2.0)", "how": "constant"},
+        {"line": 971, "was": "(Hrsr + Hrss) / 2.0", "now": "(Hrsr + Hrss) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 972, "was": "(Tmin + Tmax) / 2.0", "now": "(Tmin + Tmax) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 973, "was": "(Tmax - Tmin) / 2.0", "now": "(Tmax - Tmin) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 992, "was": "(tave - 32.0)*5.0/9.0", "now": "(tave - 32.0)*5.0* (1.0 / 9.0)", "how": "constant"},
+        {"line": 993, "was": "trng*5.0/9.0", "now": "trng*5.0* (1.0 / 9.0)", "how": "constant"},
+        {"line": 996, "was": "Temp.anglat*2.0*PI/360.0", "now": "Temp.anglat*2.0*PI* (1.0 / 360.0)", "how": "constant"},
+        {"line": 1004, "was": "e /= MMperINCH", "now": "e *= (1.0 / ( MMperINCH))", "how": "constant"},
+        {"line": 1318, "was": "x /= 100.0", "now": "x *= (1.0 / ( 100.0))", "how": "constant"},
+        {"line": 1325, "was": "x /= 24.0", "now": "x *= (1.0 / ( 24.0))", "how": "constant"},
+        {"line": 1383, "was": "atof(value) / 10.0", "now": "atof(value) * (1.0 / 10.0)", "how": "constant"},
+        {"line": 1389, "was": "atof(value) / 10.0", "now": "atof(value) * (1.0 / 10.0)", "how": "constant"},
+        {"line": 1390, "was": "x /= MMperINCH", "now": "x *= (1.0 / ( MMperINCH))", "how": "constant"},
+        {"line": 1512, "was": "v / 10.", "now": "v * (1.0 / 10.)", "how": "constant"},
+        {"line": 1512, "was": "v / 10. * 9.0 / 5.0", "now": "v / 10. * 9.0 * (1.0 / 5.0)", "how": "constant"},
+        {"line": 1515, "was": "v * 9.0 / 5.0", "now": "v * 9.0 * (1.0 / 5.0)", "how": "constant"},
+        {"line": 1524, "was": "v /= 10.", "now": "v *= (1.0 / ( 10.))", "how": "constant"},
+        {"line": 1525, "was": "v /= MMperINCH", "now": "v *= (1.0 / ( MMperINCH))", "how": "constant"},
+        {"line": 1529, "was": "v /= MMperINCH", "now": "v *= (1.0 / ( MMperINCH))", "how": "constant"},
+        {"line": 1542, "was": "v * 0.62137 / 24.", "now": "v * 0.62137 * (1.0 / 24.)", "how": "constant"},
+        {"line": 1545, "was": "v / 10.", "now": "v * (1.0 / 10.)", "how": "constant"},
+        {"line": 1545, "was": "v / 10. / 1000.", "now": "v / 10. * (1.0 / 1000.)", "how": "constant"},
+        {"line": 1549, "was": "v * 0.62137 / 24.", "now": "v * 0.62137 * (1.0 / 24.)", "how": "constant"},
+        {"line": 1552, "was": "v / 1000.", "now": "v * (1.0 / 1000.)", "how": "constant"},
+        {"line": 1557, "was": "v / 24.", "now": "v * (1.0 / 24.)", "how": "constant"},
+        {"line": 1584, "was": "(tmin + tmax) / 2.0", "now": "(tmin + tmax) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 1591, "was": "(Tma.tAve * count + ta - Tma.ta[Tma.front]) / count", "now": "(Tma.tAve * count + ta - Tma.ta[Tma.front]) * (1.0 / count)", "how": "reciprocal"},
+        {"line": 1592, "was": "(Tma.tRng * count + tr - Tma.tr[Tma.front]) / count", "now": "(Tma.tRng * count + tr - Tma.tr[Tma.front]) * (1.0 / count)", "how": "reciprocal"},
+        {"line": 1607, "was": "(Tma.tAve * count + ta) / (count + 1)", "now": "(Tma.tAve * count + ta) * (1.0 / (count + 1))", "how": "reciprocal"},
+        {"line": 1608, "was": "(Tma.tRng * count + tr) / (count + 1)", "now": "(Tma.tRng * count + tr) * (1.0 / (count + 1))", "how": "reciprocal"}
+      ],
+      "edits": [[50618, 0, ")"], [50605, 1, "* (1.0 / "], [50560, 0, ")"], [50547, 1, "* (1.0 / "], [50063, 0, ")"], [50056, 1, "* (1.0 / "], [49991, 0, ")"], [49984, 1, "* (1.0 / "], [49710, 0, ")"], [49705, 1, "* (1.0 / "], [48871, 0, ")"], [48866, 1, "* (1.0 / "], [48699, 0, ")"], [48692, 1, "* (1.0 / "], [48592, 0, ")"], [48587, 1, "* (1.0 / "], [48407, 0, ")"], [48400, 1, "* (1.0 / "], [48399, 0, ")"], [48394, 1, "* (1.0 / "], [48287, 0, ")"], [48282, 1, "* (1.0 / "], [47859, 0, "))"], [47847, 2, "*= (1.0 / ("], [47716, 0, "))"], [47704, 2, "*= (1.0 / ("], [47658, 0, "))"], [47652, 2, "*= (1.0 / ("], [47406, 0, ")"], [47401, 1, "* (1.0 / "], [47304, 0, ")"], [47299, 1, "* (1.0 / "], [47292, 0, ")"], [47287, 1, "* (1.0 / "], [43851, 0, "))"], [43839, 2, "*= (1.0 / ("], [43795, 0, ")"], [43789, 1, "* (1.0 / "], [43568, 0, ")"], [43562, 1, "* (1.0 / "], [42089, 0, "))"], [42082, 2, "*= (1.0 / ("], [41835, 0, "))"], [41827, 2, "*= (1.0 / ("], [33483, 0, "))"], [33471, 2, "*= (1.0 / ("], [32979, 0, ")"], [32973, 1, "* (1.0 / "], [32731, 0, ")"], [32727, 1, "* (1.0 / "], [32661, 0, ")"], [32657, 1, "* (1.0 / "], [31955, 0, ")"], [31950, 1, "* (1.0 / "], [31922, 0, ")"], [31917, 1, "* (1.0 / "], [31889, 0, ")"], [31884, 1, "* (1.0 / "], [28302, 0, ")"], [28298, 1, "* (1.0 / "], [19040, 0, "))"], [19024, 2, "*= (1.0 / ("], [18706, 0, ")"], [18698, 1, "* (1.0 / "], [18634, 0, ")"], [18627, 1, "* (1.0 / "], [10729, 0, ")"], [10723, 1, "* (1.0 / "]]
+    },
+    "controls.c": {
+      "before": "5fb39fcfec2c5bf00b0599698fafc9fbb40d6716ded325fb6e557bac0fa01ff2",
+      "after": "bb7751697ed9a97ee745d9546c7140f89a990f873f8c1de864fefe5a9da2c956",
+      "changes": [
+        {"line": 1273, "was": "tStep/2.0", "now": "tStep* (1.0 / 2.0)", "how": "constant"},
+        {"line": 1276, "was": "tStep/2.0", "now": "tStep* (1.0 / 2.0)", "how": "constant"}
+      ],
+      "edits": [[39895, 0, ")"], [39891, 1, "* (1.0 / "], [39775, 0, ")"], [39771, 1, "* (1.0 / "]]
+    },
+    "culvert.c": {
+      "before": "979f3caa546c07fdef509b2407329654e1035b3bffee2e35282d23e5236c7466",
+      "after": "7044a050dc6f415770cc057ed34dff726c6646a4840f7240a4d655a0b9d7ec67",
+      "changes": [
+        {"line": 301, "was": "h/culvert->yFull", "now": "h* (1.0 / culvert->yFull)", "how": "reciprocal"},
+        {"line": 301, "was": "(h/culvert->yFull - yy + culvert->scf) / cc", "now": "(h/culvert->yFull - yy + culvert->scf) * (1.0 / cc)", "how": "reciprocal"},
+        {"line": 310, "was": "0.5 * q / arg / culvert->yFull", "now": "0.5 * q / arg * (1.0 / culvert->yFull)", "how": "reciprocal"},
+        {"line": 310, "was": "0.5 * q / arg / culvert->yFull / cc", "now": "0.5 * q / arg / culvert->yFull * (1.0 / cc)", "how": "reciprocal"},
+        {"line": 332, "was": "(q2 - q1) * (h - h1) / (h2 - h1)", "now": "(q2 - q1) * (h - h1) * (1.0 / (h2 - h1))", "how": "reciprocal"},
+        {"line": 333, "was": "(q2 - q1) / (h2 - h1)", "now": "(q2 - q1) * (1.0 / (h2 - h1))", "how": "reciprocal"},
+        {"line": 390, "was": "yc/culvert->yFull", "now": "yc* (1.0 / culvert->yFull)", "how": "reciprocal"},
+        {"line": 390, "was": "yh/2.0", "now": "yh* (1.0 / 2.0)", "how": "constant"},
+        {"line": 390, "was": "yh/2.0/culvert->yFull", "now": "yh/2.0* (1.0 / culvert->yFull)", "how": "reciprocal"}
+      ],
+      "edits": [[14968, 0, ")"], [14953, 1, "* (1.0 / "], [14953, 0, ")"], [14949, 1, "* (1.0 / "], [14944, 0, ")"], [14929, 1, "* (1.0 / "], [13123, 0, ")"], [13112, 1, "* (1.0 / "], [13080, 0, ")"], [13069, 1, "* (1.0 / "], [12140, 0, ")"], [12136, 1, "* (1.0 / "], [12135, 0, ")"], [12119, 1, "* (1.0 / "], [11951, 0, ")"], [11947, 1, "* (1.0 / "], [11925, 0, ")"], [11910, 1, "* (1.0 / "]]
+    },
+    "datetime.c": {
+      "before": "5f5f3e6a0ab70aa313f09f2613427d5849933977aeebba7c8338f9acc6c385fa",
+      "after": "4bbce4f6cab57794638039f044049e4b4e5d047fff2fecd4b37d1a7c9aa05c01",
+      "changes": [
+        {"line": 354, "was": "*t /= 24.0", "now": "*t *= (1.0 / ( 24.0))", "how": "constant"},
+        {"line": 392, "was": "(3600.0*h + 60.0*m + s + seconds)/SecsPerDay", "now": "(3600.0*h + 60.0*m + s + seconds)* (1.0 / SecsPerDay)", "how": "reciprocal"}
+      ],
+      "edits": [[10540, 0, ")"], [10529, 1, "* (1.0 / "], [9490, 0, "))"], [9483, 2, "*= (1.0 / ("]]
+    },
+    "dwflow.c": {
+      "before": "2a3373b2b98daa98765f0dc90cb7605def1e1665147952b0cee4810139822bae",
+      "after": "6d0b897d3df73f20073c2c9d569ad52e7550853fdd3a2910884ad4c7c3b819fb",
+      "changes": [
+        {"line": 214, "was": "dt * Conduit[k].roughFactor / pow(rWtd, 1.33333)", "now": "dt * Conduit[k].roughFactor * pow(rWtd, -( 1.33333))", "how": "power"},
+        {"line": 217, "was": "dt * GRAVITY * aWtd * (h2 - h1) / length", "now": "dt * GRAVITY * aWtd * (h2 - h1) * (1.0 / length)", "how": "reciprocal"},
+        {"line": 225, "was": "dt * v * v * (a2 - a1) / length", "now": "dt * v * v * (a2 - a1) * (1.0 / length)", "how": "reciprocal"},
+        {"line": 232, "was": "findLocalLosses(j, a1, a2, aMid, qLast) / 2.0", "now": "findLocalLosses(j, a1, a2, aMid, qLast) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 232, "was": "findLocalLosses(j, a1, a2, aMid, qLast) / 2.0 / length", "now": "findLocalLosses(j, a1, a2, aMid, qLast) / 2.0 * (1.0 / length)", "how": "reciprocal"},
+        {"line": 240, "was": "(qOld - dq2 + dq3 + dq4 + dq6) / denom", "now": "(qOld - dq2 + dq3 + dq4 + dq6) * (1.0 / denom)", "how": "reciprocal"},
+        {"line": 243, "was": "1.0 / denom * GRAVITY * dt * aWtd / length", "now": "1.0 / denom * GRAVITY * dt * aWtd * (1.0 / length)", "how": "reciprocal"},
+        {"line": 288, "was": "(a1 + a2) / 2.0", "now": "(a1 + a2) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 452, "was": "(flowDepth1 + flowDepth2) / 2.0", "now": "(flowDepth1 + flowDepth2) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 473, "was": "(width1 + widthMid) * length / 4.", "now": "(width1 + widthMid) * length * (1.0 / 4.)", "how": "constant"},
+        {"line": 474, "was": "(widthMid + width2) * length / 4.", "now": "(widthMid + width2) * length * (1.0 / 4.)", "how": "constant"},
+        {"line": 511, "was": "(widthMid + width2) * length / 4.", "now": "(widthMid + width2) * length * (1.0 / 4.)", "how": "constant"},
+        {"line": 517, "was": "(width1 + widthMid) * length / 4.", "now": "(width1 + widthMid) * length * (1.0 / 4.)", "how": "constant"},
+        {"line": 531, "was": "(widthMid + width1) * length / 4.", "now": "(widthMid + width1) * length * (1.0 / 4.)", "how": "constant"},
+        {"line": 537, "was": "(width2 + widthMid) * length / 4.", "now": "(width2 + widthMid) * length * (1.0 / 4.)", "how": "constant"},
+        {"line": 542, "was": "FUDGE * length / 2.0", "now": "FUDGE * length * (1.0 / 2.0)", "how": "constant"}
+      ],
+      "edits": [[21206, 0, ")"], [21201, 1, "* (1.0 / "], [21122, 0, ")"], [21118, 1, "* (1.0 / "], [20868, 0, ")"], [20864, 1, "* (1.0 / "], [20379, 0, ")"], [20375, 1, "* (1.0 / "], [20131, 0, ")"], [20127, 1, "* (1.0 / "], [18594, 0, ")"], [18590, 1, "* (1.0 / "], [18539, 0, ")"], [18535, 1, "* (1.0 / "], [17722, 0, ")"], [17717, 1, "* (1.0 / "], [11169, 0, ")"], [11164, 1, "* (1.0 / "], [9575, 0, ")"], [9567, 1, "* (1.0 / "], [9460, 0, ")"], [9453, 1, "* (1.0 / "], [9176, 0, ")"], [9168, 1, "* (1.0 / "], [9167, 0, ")"], [9162, 1, "* (1.0 / "], [9006, 0, ")"], [8998, 1, "* (1.0 / "], [8819, 0, ")"], [8811, 1, "* (1.0 / "], [8723, 0, ")"], [8715, 0, " -("], [8704, 1, "*"]]
+    },
+    "dynwave.c": {
+      "before": "d6ead221e938fdfea392c1defd0c39e00a94ac132cdc01cb48ad3bad92045e8e",
+      "after": "4b4f1e2c19b226a3b8b77c0e8e41162580e0ff6adc9387d3b2753c489cc3eaf2",
+      "changes": [
+        {"line": 218, "was": "floor(1000.0 * VariableStep) / 1000.0", "now": "floor(1000.0 * VariableStep) * (1.0 / 1000.0)", "how": "constant"},
+        {"line": 513, "was": "Orifice[Link[i].subIndex].surfArea / 2.", "now": "Orifice[Link[i].subIndex].surfArea * (1.0 / 2.)", "how": "constant"},
+        {"line": 566, "was": "conduitLossRate /= 2.0", "now": "conduitLossRate *= (1.0 / ( 2.0))", "how": "constant"},
+        {"line": 782, "was": "dV / dt", "now": "dV * (1.0 / dt)", "how": "reciprocal"},
+        {"line": 790, "was": "(Node[i].newVolume - MAX(Node[i].oldVolume, Node[i].fullVolume)) / dt", "now": "(Node[i].newVolume - MAX(Node[i].oldVolume, Node[i].fullVolume)) * (1.0 / dt)", "how": "reciprocal"},
+        {"line": 857, "was": "fabs(Link[i].newFlow) / Conduit[k].barrels", "now": "fabs(Link[i].newFlow) * (1.0 / Conduit[k].barrels)", "how": "reciprocal"},
+        {"line": 864, "was": "Link[i].newVolume / Conduit[k].barrels", "now": "Link[i].newVolume * (1.0 / Conduit[k].barrels)", "how": "reciprocal"}
+      ],
+      "edits": [[28914, 0, ")"], [28894, 1, "* (1.0 / "], [28654, 0, ")"], [28634, 1, "* (1.0 / "], [26262, 0, ")"], [26258, 1, "* (1.0 / "], [25984, 0, ")"], [25980, 1, "* (1.0 / "], [18407, 0, "))"], [18401, 2, "*= (1.0 / ("], [16816, 0, ")"], [16812, 1, "* (1.0 / "], [8367, 0, ")"], [8359, 1, "* (1.0 / "]]
+    },
+    "exfil.c": {
+      "before": "e40f956da500c2e48adb88fde019ed79c1267e908139e0c2c160b0fc60a25e93",
+      "after": "99e37ef386160ac7948676d9ebb31fe2ee69fbb0a134f66874526bbfb991f656",
+      "changes": [
+        {"line": 126, "was": "exfil->btmArea /= UCF(LENGTH) * UCF(LENGTH)", "now": "exfil->btmArea *= (1.0 / ( UCF(LENGTH) * UCF(LENGTH)))", "how": "reciprocal"},
+        {"line": 127, "was": "exfil->bankMaxArea /= UCF(LENGTH) * UCF(LENGTH)", "now": "exfil->bankMaxArea *= (1.0 / ( UCF(LENGTH) * UCF(LENGTH)))", "how": "reciprocal"},
+        {"line": 128, "was": "exfil->bankMinDepth /= UCF(LENGTH)", "now": "exfil->bankMinDepth *= (1.0 / ( UCF(LENGTH)))", "how": "reciprocal"},
+        {"line": 129, "was": "exfil->bankMaxDepth /= UCF(LENGTH)", "now": "exfil->bankMaxDepth *= (1.0 / ( UCF(LENGTH)))", "how": "reciprocal"},
+        {"line": 201, "was": "(exfil->bankMaxDepth - exfil->bankMinDepth) / 2.0", "now": "(exfil->bankMaxDepth - exfil->bankMinDepth) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 205, "was": "(depth - exfil->bankMinDepth) / 2.0", "now": "(depth - exfil->bankMinDepth) * (1.0 / 2.0)", "how": "constant"}
+      ],
+      "edits": [[6786, 0, ")"], [6781, 1, "* (1.0 / "], [6634, 0, ")"], [6629, 1, "* (1.0 / "], [4093, 0, "))"], [4079, 2, "*= (1.0 / ("], [4041, 0, "))"], [4027, 2, "*= (1.0 / ("], [3989, 0, "))"], [3961, 2, "*= (1.0 / ("], [3924, 0, "))"], [3896, 2, "*= (1.0 / ("]]
+    },
+    "forcmain.c": {
+      "before": "302b94f0294d2c99d202b875fe9a8b613d93e547a09095401e92dabc0295f6a0",
+      "after": "cd453ddd05c9d4f24f1bc68acc0c3a93b303f9afddd199ee49ff18863fccf32d",
+      "changes": [
+        {"line": 56, "was": "d/4.0", "now": "d* (1.0 / 4.0)", "how": "constant"},
+        {"line": 57, "was": "f/185.0", "now": "f* (1.0 / 185.0)", "how": "constant"},
+        {"line": 79, "was": "GRAVITY / pow(r, 1.852)", "now": "GRAVITY * (1.0 / pow(r, 1.852))", "how": "reciprocal"},
+        {"line": 106, "was": "xsect.sBot * pow(v, 0.852) / pow(hrad, 1.1667)", "now": "xsect.sBot * pow(v, 0.852) * pow(hrad, -( 1.1667))", "how": "power"},
+        {"line": 125, "was": "4.0 * hrad * v / VISCOS", "now": "4.0 * hrad * v * (1.0 / VISCOS)", "how": "reciprocal"},
+        {"line": 147, "was": "(f - 0.032) * ( re - 2000.0) / 2000.0", "now": "(f - 0.032) * ( re - 2000.0) * (1.0 / 2000.0)", "how": "constant"},
+        {"line": 151, "was": "e/3.7", "now": "e* (1.0 / 3.7)", "how": "constant"},
+        {"line": 151, "was": "e/3.7/(4.0*hrad)", "now": "e/3.7* (1.0 / (4.0*hrad))", "how": "reciprocal"},
+        {"line": 152, "was": "5.74/pow(re, 0.9)", "now": "5.74* (1.0 / pow(re, 0.9))", "how": "reciprocal"},
+        {"line": 154, "was": "0.25 / f", "now": "0.25 * (1.0 / f)", "how": "reciprocal"},
+        {"line": 154, "was": "0.25 / f / f", "now": "0.25 / f * (1.0 / f)", "how": "reciprocal"}
+      ],
+      "edits": [[5150, 0, ")"], [5147, 1, "* (1.0 / "], [5146, 0, ")"], [5143, 1, "* (1.0 / "], [5102, 0, ")"], [5089, 1, "* (1.0 / "], [5051, 0, ")"], [5040, 1, "* (1.0 / "], [5040, 0, ")"], [5036, 1, "* (1.0 / "], [5000, 0, ")"], [4992, 1, "* (1.0 / "], [4262, 0, ")"], [4254, 1, "* (1.0 / "], [3722, 0, ")"], [3715, 0, " -("], [3704, 1, "*"], [2847, 0, ")"], [2832, 1, "* (1.0 / "], [2118, 0, ")"], [2112, 1, "* (1.0 / "], [2080, 0, ")"], [2076, 1, "* (1.0 / "]]
+    },
+    "gage.c": {
+      "before": "3f96712207b58e923ad6ac8f198a0278d3d4efda6f0a670f8e536e0f078738a8",
+      "after": "72cd6c92f1dc910f2c1d0bcd6766a904f7a1eb6e711b7bbdce2349046f96841c",
+      "changes": [
+        {"line": 432, "was": "Gage[j].rainfall / 3600.", "now": "Gage[j].rainfall * (1.0 / 3600.)", "how": "constant"}
+      ],
+      "edits": [[13946, 0, ")"], [13939, 1, "* (1.0 / "]]
+    },
+    "gwater.c": {
+      "before": "38c5229962ae1d1ccc9eeba8dd4787d87d820b2ace1e02997637bc7fcb2ff17a",
+      "after": "51417cfd13bafa12186f52e1cc8a1999db0f291db31629549badb7c3eb27d248",
+      "changes": [
+        {"line": 164, "was": "x[3] / UCF(RAINFALL)", "now": "x[3] * (1.0 / UCF(RAINFALL))", "how": "reciprocal"},
+        {"line": 166, "was": "x[5] / UCF(LENGTH)", "now": "x[5] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 168, "was": "x[7] / UCF(LENGTH)", "now": "x[7] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 169, "was": "x[8] / UCF(RAINFALL)", "now": "x[8] * (1.0 / UCF(RAINFALL))", "how": "reciprocal"},
+        {"line": 170, "was": "x[9] / UCF(LENGTH)", "now": "x[9] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 171, "was": "x[10] / UCF(LENGTH)", "now": "x[10] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 242, "was": "x[0] / UCF(LENGTH)", "now": "x[0] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 248, "was": "x[6] / UCF(LENGTH)", "now": "x[6] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 507, "was": "infil / Area", "now": "infil * (1.0 / Area)", "how": "reciprocal"},
+        {"line": 507, "was": "infil / Area / tStep", "now": "infil / Area * (1.0 / tStep)", "how": "reciprocal"},
+        {"line": 513, "was": "evap / Area", "now": "evap * (1.0 / Area)", "how": "reciprocal"},
+        {"line": 513, "was": "evap / Area / tStep", "now": "evap / Area * (1.0 / tStep)", "how": "reciprocal"},
+        {"line": 551, "was": "vUpper / tStep", "now": "vUpper * (1.0 / tStep)", "how": "reciprocal"},
+        {"line": 554, "was": "x[LOWERDEPTH]*A.porosity / tStep", "now": "x[LOWERDEPTH]*A.porosity * (1.0 / tStep)", "how": "reciprocal"},
+        {"line": 560, "was": "(TotalDepth - x[LOWERDEPTH]) * (A.porosity - x[THETA]) / tStep", "now": "(TotalDepth - x[LOWERDEPTH]) * (A.porosity - x[THETA]) * (1.0 / tStep)", "how": "reciprocal"},
+        {"line": 561, "was": "Node[n].newVolume/tStep", "now": "Node[n].newVolume* (1.0 / tStep)", "how": "reciprocal"},
+        {"line": 561, "was": "(Node[n].inflow + Node[n].newVolume/tStep) / Area", "now": "(Node[n].inflow + Node[n].newVolume/tStep) * (1.0 / Area)", "how": "reciprocal"}
+      ],
+      "edits": [[21212, 0, ")"], [21206, 1, "* (1.0 / "], [21204, 0, ")"], [21198, 1, "* (1.0 / "], [21146, 0, ")"], [21139, 1, "* (1.0 / "], [20871, 0, ")"], [20864, 1, "* (1.0 / "], [20740, 0, ")"], [20733, 1, "* (1.0 / "], [19165, 0, ")"], [19158, 1, "* (1.0 / "], [19157, 0, ")"], [19151, 1, "* (1.0 / "], [18959, 0, ")"], [18952, 1, "* (1.0 / "], [18951, 0, ")"], [18945, 1, "* (1.0 / "], [10346, 0, ")"], [10333, 1, "* (1.0 / "], [10170, 0, ")"], [10157, 1, "* (1.0 / "], [7891, 0, ")"], [7878, 1, "* (1.0 / "], [7838, 0, ")"], [7825, 1, "* (1.0 / "], [7786, 0, ")"], [7771, 1, "* (1.0 / "], [7732, 0, ")"], [7719, 1, "* (1.0 / "], [7642, 0, ")"], [7629, 1, "* (1.0 / "], [7552, 0, ")"], [7537, 1, "* (1.0 / "]]
+    },
+    "infil.c": {
+      "before": "4b86c2080752bee770a4a2d1f8f6bdc5469a110305316440e2a7cba7dde31124",
+      "after": "efb51ef007da051df53ca3c6f102cc1c02be1168a5c1699590cf614d321518da",
+      "changes": [
+        {"line": 337, "was": "p[0] / UCF(RAINFALL)", "now": "p[0] * (1.0 / UCF(RAINFALL))", "how": "reciprocal"},
+        {"line": 338, "was": "p[1] / UCF(RAINFALL)", "now": "p[1] * (1.0 / UCF(RAINFALL))", "how": "reciprocal"},
+        {"line": 341, "was": "p[2] / 3600.", "now": "p[2] * (1.0 / 3600.)", "how": "constant"},
+        {"line": 347, "was": "log(1.0-0.98) / p[3] / SECperDAY", "now": "log(1.0-0.98) / p[3] * (1.0 / SECperDAY)", "how": "constant"},
+        {"line": 419, "was": "depth / tstep", "now": "depth * (1.0 / tstep)", "how": "reciprocal"},
+        {"line": 426, "was": "16.0 / kd", "now": "16.0 * (1.0 / kd)", "how": "reciprocal"},
+        {"line": 429, "was": "df / kd", "now": "df * (1.0 / kd)", "how": "reciprocal"},
+        {"line": 434, "was": "df / kd", "now": "df * (1.0 / kd)", "how": "reciprocal"},
+        {"line": 435, "was": "df / kd", "now": "df * (1.0 / kd)", "how": "reciprocal"},
+        {"line": 437, "was": "(F1 - Fp) / tstep", "now": "(F1 - Fp) * (1.0 / tstep)", "how": "reciprocal"},
+        {"line": 454, "was": "tstep / 2.0", "now": "tstep * (1.0 / 2.0)", "how": "constant"},
+        {"line": 459, "was": "df / kd", "now": "df * (1.0 / kd)", "how": "reciprocal"},
+        {"line": 471, "was": "(Fmax - infil->Fe) / tstep", "now": "(Fmax - infil->Fe) * (1.0 / tstep)", "how": "reciprocal"},
+        {"line": 482, "was": "log(1.0 - r*tp) / kd", "now": "log(1.0 - r*tp) * (1.0 / kd)", "how": "reciprocal"},
+        {"line": 487, "was": "df/kd", "now": "df* (1.0 / kd)", "how": "reciprocal"},
+        {"line": 591, "was": "4.0 * sqrt(ksat) / 12.", "now": "4.0 * sqrt(ksat) * (1.0 / 12.)", "how": "constant"},
+        {"line": 680, "was": "depth / tstep", "now": "depth * (1.0 / tstep)", "how": "reciprocal"},
+        {"line": 687, "was": "lu / 90000.0", "now": "lu * (1.0 / 90000.0)", "how": "constant"},
+        {"line": 762, "was": "dF / tstep", "now": "dF * (1.0 / tstep)", "how": "reciprocal"},
+        {"line": 786, "was": "depth / tstep", "now": "depth * (1.0 / tstep)", "how": "reciprocal"},
+        {"line": 808, "was": "dF / tstep", "now": "dF * (1.0 / tstep)", "how": "reciprocal"},
+        {"line": 873, "was": "(1000.0 / p[0] - 10.0) / 12.0", "now": "(1000.0 / p[0] - 10.0) * (1.0 / 12.0)", "how": "constant"},
+        {"line": 939, "was": "depth/tstep", "now": "depth* (1.0 / tstep)", "how": "reciprocal"},
+        {"line": 961, "was": "(F1 - infil->F) / tstep", "now": "(F1 - infil->F) * (1.0 / tstep)", "how": "reciprocal"},
+        {"line": 973, "was": "infil->S / tstep", "now": "infil->S * (1.0 / tstep)", "how": "reciprocal"}
+      ],
+      "edits": [[30900, 0, ")"], [30893, 1, "* (1.0 / "], [30567, 0, ")"], [30560, 1, "* (1.0 / "], [29922, 0, ")"], [29916, 1, "* (1.0 / "], [27937, 0, ")"], [27931, 1, "* (1.0 / "], [25941, 0, ")"], [25934, 1, "* (1.0 / "], [25284, 0, ")"], [25277, 1, "* (1.0 / "], [24405, 0, ")"], [24398, 1, "* (1.0 / "], [22362, 0, ")"], [22353, 1, "* (1.0 / "], [22178, 0, ")"], [22171, 1, "* (1.0 / "], [19269, 0, ")"], [19264, 1, "* (1.0 / "], [15796, 0, ")"], [15793, 1, "* (1.0 / "], [15669, 0, ")"], [15665, 1, "* (1.0 / "], [15389, 0, ")"], [15382, 1, "* (1.0 / "], [15007, 0, ")"], [15003, 1, "* (1.0 / "], [14834, 0, ")"], [14829, 1, "* (1.0 / "], [14290, 0, ")"], [14283, 1, "* (1.0 / "], [14224, 0, ")"], [14220, 1, "* (1.0 / "], [14162, 0, ")"], [14158, 1, "* (1.0 / "], [14055, 0, ")"], [14051, 1, "* (1.0 / "], [13946, 0, ")"], [13942, 1, "* (1.0 / "], [13728, 0, ")"], [13721, 1, "* (1.0 / "], [11635, 0, ")"], [11624, 1, "* (1.0 / "], [11372, 0, ")"], [11365, 1, "* (1.0 / "], [11297, 0, ")"], [11282, 1, "* (1.0 / "], [11257, 0, ")"], [11242, 1, "* (1.0 / "]]
+    },
+    "inflow.c": {
+      "before": "d0ff0cfcafa6005f51b9bfafc0f15a731bd5ffc56c3571a4fce96e751f0484b8",
+      "after": "7d0219c9b74d5bfd2a1fc55726c428f8e0de13924f283e92c7e022d4536fe449",
+      "changes": [
+        {"line": 130, "was": "cf /= LperFT3", "now": "cf *= (1.0 / ( LperFT3))", "how": "constant"}
+      ],
+      "edits": [[4724, 0, "))"], [4714, 2, "*= (1.0 / ("]]
+    },
+    "inlet.c": {
+      "before": "e900fdeb2bb96a5edbbdde2028daf8e8ecccb46e0c591a55eb2a8f57ffbf9c00",
+      "after": "26058bde17aa66df71fb5f8778f3cc1b2c07f6bca1e21b66a20b86ac7467e4ee",
+      "changes": [
+        {"line": 451, "was": "pctClogged / 100.", "now": "pctClogged * (1.0 / 100.)", "how": "constant"},
+        {"line": 453, "was": "aLocal / UCF(LENGTH)", "now": "aLocal * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 454, "was": "wLocal / UCF(LENGTH)", "now": "wLocal * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 853, "was": "length / UCF(LENGTH)", "now": "length * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 854, "was": "width / UCF(LENGTH)", "now": "width * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 857, "was": "vSplash / UCF(LENGTH)", "now": "vSplash * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 898, "was": "length / UCF(LENGTH)", "now": "length * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 899, "was": "height / UCF(LENGTH)", "now": "height * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 932, "was": "length / UCF(LENGTH)", "now": "length * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 933, "was": "width / UCF(LENGTH)", "now": "width * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 1106, "was": "inlet->stats.flowPeriods / 100.0", "now": "inlet->stats.flowPeriods * (1.0 / 100.0)", "how": "constant"},
+        {"line": 1109, "was": "inlet->stats.capturePeriods / 100.0", "now": "inlet->stats.capturePeriods * (1.0 / 100.0)", "how": "constant"},
+        {"line": 1113, "was": "inlet->stats.avgFlowCapture / cp", "now": "inlet->stats.avgFlowCapture * (1.0 / cp)", "how": "reciprocal"},
+        {"line": 1114, "was": "inlet->stats.bypassFreq / cp", "now": "inlet->stats.bypassFreq * (1.0 / cp)", "how": "reciprocal"},
+        {"line": 1221, "was": "a / W", "now": "a * (1.0 / W)", "how": "reciprocal"},
+        {"line": 1221, "was": "(a / W) / Sx", "now": "(a / W) * (1.0 / Sx)", "how": "reciprocal"},
+        {"line": 1227, "was": "a / W", "now": "a * (1.0 / W)", "how": "reciprocal"},
+        {"line": 1227, "was": "(Sx + a / W) / Sx", "now": "(Sx + a / W) * (1.0 / Sx)", "how": "reciprocal"},
+        {"line": 1229, "was": "Q / f", "now": "Q * (1.0 / f)", "how": "reciprocal"},
+        {"line": 1235, "was": "Qs / f", "now": "Qs * (1.0 / f)", "how": "reciprocal"},
+        {"line": 1418, "was": "Beta * pow(Y*Wg, 1.67) / pow(Wg + 2*Y, 0.67)", "now": "Beta * pow(Y*Wg, 1.67) * pow(Wg + 2*Y, -( 0.67))", "how": "power"},
+        {"line": 1429, "was": "T * T * Sx / 2.0", "now": "T * T * Sx * (1.0 / 2.0)", "how": "constant"},
+        {"line": 1438, "was": "T * T * Sw / 2.0", "now": "T * T * Sw * (1.0 / 2.0)", "how": "constant"},
+        {"line": 1441, "was": "(T * T * Sx + a * W) / 2.0", "now": "(T * T * Sx + a * W) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 1468, "was": "0.15 * pow(V, 1.8) / Sx / pow(Lg, 2.3)", "now": "0.15 * pow(V, 1.8) / Sx * pow(Lg, -( 2.3))", "how": "power"},
+        {"line": 1498, "was": "a/W", "now": "a* (1.0 / W)", "how": "reciprocal"},
+        {"line": 1551, "was": "Wg * Sw / 2.", "now": "Wg * Sw * (1.0 / 2.)", "how": "constant"},
+        {"line": 1675, "was": "Wg / 2.0", "now": "Wg * (1.0 / 2.0)", "how": "constant"},
+        {"line": 1777, "was": "h / 2.0", "now": "h * (1.0 / 2.0)", "how": "constant"},
+        {"line": 1779, "was": "h / 2.0", "now": "h * (1.0 / 2.0)", "how": "constant"},
+        {"line": 1941, "was": "inlet->clogFactor * table_lookupEx(&Curve[c], qBypassed * UCF(FLOW)) / UCF(FLOW)", "now": "inlet->clogFactor * table_lookupEx(&Curve[c], qBypassed * UCF(FLOW)) * (1.0 / UCF(FLOW))", "how": "reciprocal"}
+      ],
+      "edits": [[68167, 0, ")"], [68156, 1, "* (1.0 / "], [62069, 0, ")"], [62064, 1, "* (1.0 / "], [61997, 0, ")"], [61992, 1, "* (1.0 / "], [58982, 0, ")"], [58977, 1, "* (1.0 / "], [54932, 0, ")"], [54928, 1, "* (1.0 / "], [53278, 0, ")"], [53276, 1, "* (1.0 / "], [52263, 0, ")"], [52259, 0, " -("], [52250, 1, "*"], [51405, 0, ")"], [51400, 1, "* (1.0 / "], [51317, 0, ")"], [51312, 1, "* (1.0 / "], [51022, 0, ")"], [51017, 1, "* (1.0 / "], [50719, 0, ")"], [50714, 0, " -("], [50699, 1, "*"], [44675, 0, ")"], [44672, 1, "* (1.0 / "], [44429, 0, ")"], [44426, 1, "* (1.0 / "], [44378, 0, ")"], [44374, 1, "* (1.0 / "], [44372, 0, ")"], [44369, 1, "* (1.0 / "], [44153, 0, ")"], [44149, 1, "* (1.0 / "], [44147, 0, ")"], [44144, 1, "* (1.0 / "], [40523, 0, ")"], [40519, 1, "* (1.0 / "], [40471, 0, ")"], [40467, 1, "* (1.0 / "], [40302, 0, ")"], [40295, 1, "* (1.0 / "], [40216, 0, ")"], [40209, 1, "* (1.0 / "], [33979, 0, ")"], [33966, 1, "* (1.0 / "], [33917, 0, ")"], [33904, 1, "* (1.0 / "], [32792, 0, ")"], [32779, 1, "* (1.0 / "], [32731, 0, ")"], [32718, 1, "* (1.0 / "], [31336, 0, ")"], [31323, 1, "* (1.0 / "], [31162, 0, ")"], [31149, 1, "* (1.0 / "], [31102, 0, ")"], [31089, 1, "* (1.0 / "], [17536, 0, ")"], [17523, 1, "* (1.0 / "], [17490, 0, ")"], [17477, 1, "* (1.0 / "], [17395, 0, ")"], [17389, 1, "* (1.0 / "]]
+    },
+    "kinwave.c": {
+      "before": "6b9c88b45f3ea73939856934cfcfd3548746e71de27742442a9819968d335e35",
+      "after": "16cca2877c1aa7a5d9e1f6eb3da9c656f9db34c2e2b9227428157f8e4e07bb0d",
+      "changes": [
+        {"line": 95, "was": "Conduit[k].beta / Qfull", "now": "Conduit[k].beta * (1.0 / Qfull)", "how": "reciprocal"},
+        {"line": 98, "was": "Conduit[k].q1 / Qfull", "now": "Conduit[k].q1 * (1.0 / Qfull)", "how": "reciprocal"},
+        {"line": 99, "was": "Conduit[k].q2 / Qfull", "now": "Conduit[k].q2 * (1.0 / Qfull)", "how": "reciprocal"},
+        {"line": 102, "was": "(*qinflow) / Conduit[k].barrels / Qfull", "now": "(*qinflow) / Conduit[k].barrels * (1.0 / Qfull)", "how": "reciprocal"},
+        {"line": 105, "was": "link_getLossRate(j, KW, qin*Qfull, tStep) / Qfull", "now": "link_getLossRate(j, KW, qin*Qfull, tStep) * (1.0 / Qfull)", "how": "reciprocal"},
+        {"line": 108, "was": "Conduit[k].a1 / Afull", "now": "Conduit[k].a1 * (1.0 / Afull)", "how": "reciprocal"},
+        {"line": 109, "was": "Conduit[k].a2 / Afull", "now": "Conduit[k].a2 * (1.0 / Afull)", "how": "reciprocal"},
+        {"line": 133, "was": "C2 * dxdt / WX", "now": "C2 * dxdt * (1.0 / WX)", "how": "reciprocal"},
+        {"line": 135, "was": "q3 / WX", "now": "q3 * (1.0 / WX)", "how": "reciprocal"}
+      ],
+      "edits": [[4442, 0, ")"], [4438, 1, "* (1.0 / "], [4365, 0, ")"], [4361, 1, "* (1.0 / "], [3697, 0, ")"], [3690, 1, "* (1.0 / "], [3665, 0, ")"], [3658, 1, "* (1.0 / "], [3596, 0, ")"], [3589, 1, "* (1.0 / "], [3477, 0, ")"], [3470, 1, "* (1.0 / "], [3397, 0, ")"], [3390, 1, "* (1.0 / "], [3365, 0, ")"], [3358, 1, "* (1.0 / "], [3295, 0, ")"], [3288, 1, "* (1.0 / "]]
+    },
+    "landuse.c": {
+      "before": "a717841a738fd40a7655c23a13cd40412d6ce336c3b8efeb2bda7b6c5303b878",
+      "after": "6b17b55419d376b915b9fcdc47554169d4234df9ce17c44ae977a1e011b4cad7",
+      "changes": [
+        {"line": 174, "was": "UCF(MASS) / 1000.0", "now": "UCF(MASS) * (1.0 / 1000.0)", "how": "constant"},
+        {"line": 179, "was": "x[3]/SECperDAY", "now": "x[3]* (1.0 / SECperDAY)", "how": "constant"},
+        {"line": 240, "was": "log10(c[0]) / c[2]", "now": "log10(c[0]) * (1.0 / c[2])", "how": "reciprocal"},
+        {"line": 340, "was": "x[0] /= 3600.0", "now": "x[0] *= (1.0 / ( 3600.0))", "how": "constant"},
+        {"line": 348, "was": "x[2] / 100.0", "now": "x[2] * (1.0 / 100.0)", "how": "constant"},
+        {"line": 349, "was": "x[3] / 100.0", "now": "x[3] * (1.0 / 100.0)", "how": "constant"},
+        {"line": 452, "was": "tStep / SECperDAY", "now": "tStep * (1.0 / SECperDAY)", "how": "constant"},
+        {"line": 579, "was": "washoffQual * vOutflow * landuseArea / area", "now": "washoffQual * vOutflow * landuseArea * (1.0 / area)", "how": "reciprocal"},
+        {"line": 720, "was": "rate * tStep / SECperDAY", "now": "rate * tStep * (1.0 / SECperDAY)", "how": "constant"}
+      ],
+      "edits": [[25365, 0, ")"], [25354, 1, "* (1.0 / "], [20554, 0, ")"], [20548, 1, "* (1.0 / "], [16269, 0, ")"], [16258, 1, "* (1.0 / "], [12333, 0, ")"], [12326, 1, "* (1.0 / "], [12278, 0, ")"], [12271, 1, "* (1.0 / "], [11915, 0, "))"], [11906, 2, "*= (1.0 / ("], [8500, 0, ")"], [8494, 1, "* (1.0 / "], [6338, 0, ")"], [6328, 1, "* (1.0 / "], [6137, 0, ")"], [6129, 1, "* (1.0 / "]]
+    },
+    "lid.c": {
+      "before": "8e041662b29a78fe70385b750ac864de00d84919d829f46a9ec886d9ae499f8c",
+      "after": "c7a61f3368971bddd66947a6c93169654835b2405698aa798f673b5876590baf",
+      "changes": [
+        {"line": 549, "was": "x[2] / 100.0", "now": "x[2] * (1.0 / 100.0)", "how": "constant"},
+        {"line": 550, "was": "x[3] / 100.0", "now": "x[3] * (1.0 / 100.0)", "how": "constant"},
+        {"line": 552, "was": "x[5] / 100.0", "now": "x[5] * (1.0 / 100.0)", "how": "constant"},
+        {"line": 609, "was": "x[3] / 100.0", "now": "x[3] * (1.0 / 100.0)", "how": "constant"},
+        {"line": 691, "was": "x[0] / UCF(RAINDEPTH)", "now": "x[0] * (1.0 / UCF(RAINDEPTH))", "how": "reciprocal"},
+        {"line": 697, "was": "x[6] / UCF(RAINDEPTH)", "now": "x[6] * (1.0 / UCF(RAINDEPTH))", "how": "reciprocal"},
+        {"line": 784, "was": "x[2] / UCF(RAINDEPTH)", "now": "x[2] * (1.0 / UCF(RAINDEPTH))", "how": "reciprocal"},
+        {"line": 786, "was": "x[4] / UCF(RAINDEPTH)", "now": "x[4] * (1.0 / UCF(RAINDEPTH))", "how": "reciprocal"},
+        {"line": 787, "was": "x[5] / UCF(RAINDEPTH)", "now": "x[5] * (1.0 / UCF(RAINDEPTH))", "how": "reciprocal"},
+        {"line": 862, "was": "rmvl / 100.0", "now": "rmvl * (1.0 / 100.0)", "how": "constant"}
+      ],
+      "edits": [[30666, 0, ")"], [30659, 1, "* (1.0 / "], [28326, 0, ")"], [28310, 1, "* (1.0 / "], [28272, 0, ")"], [28256, 1, "* (1.0 / "], [28172, 0, ")"], [28156, 1, "* (1.0 / "], [25637, 0, ")"], [25621, 1, "* (1.0 / "], [25370, 0, ")"], [25354, 1, "* (1.0 / "], [22832, 0, ")"], [22825, 1, "* (1.0 / "], [21067, 0, ")"], [21060, 1, "* (1.0 / "], [20983, 0, ")"], [20976, 1, "* (1.0 / "], [20941, 0, ")"], [20934, 1, "* (1.0 / "]]
+    },
+    "lidproc.c": {
+      "before": "0cf62f6d9843f0fc2d9e58fd5dc91efe8083dfc6672086e67151f6d74f293335",
+      "after": "883e8ae5d4f0970777a1ee54dd730ffb370c2a9dfb7a99a702a0a888f6de47ac",
+      "changes": [
+        {"line": 429, "was": "NewRunoffTime / 1000.0", "now": "NewRunoffTime * (1.0 / 1000.0)", "how": "constant"},
+        {"line": 429, "was": "NewRunoffTime / 1000.0 / 3600.0", "now": "NewRunoffTime / 1000.0 * (1.0 / 3600.0)", "how": "constant"},
+        {"line": 535, "was": "MAX(availVolume, 0.0) / Tstep", "now": "MAX(availVolume, 0.0) * (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 559, "was": "storageDepth * storageVoidFrac / Tstep", "now": "storageDepth * storageVoidFrac * (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 565, "was": "(storageThickness - storageDepth) * storageVoidFrac / Tstep", "now": "(storageThickness - storageDepth) * storageVoidFrac * (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 570, "was": "(soilPorosity - soilTheta) * soilThickness / Tstep", "now": "(soilPorosity - soilTheta) * soilThickness * (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 633, "was": "MAX(availVolume, 0.0) / Tstep", "now": "MAX(availVolume, 0.0) * (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 657, "was": "(soilPorosity - soilTheta) * soilThickness / Tstep", "now": "(soilPorosity - soilTheta) * soilThickness * (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 689, "was": "storageDepth*storageVoidFrac/Tstep", "now": "storageDepth*storageVoidFrac* (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 701, "was": "(storageDepth - theLidProc->drain.offset) * storageVoidFrac/Tstep", "now": "(storageDepth - theLidProc->drain.offset) * storageVoidFrac* (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 710, "was": "(storageThickness - storageDepth) * storageVoidFrac/Tstep", "now": "(storageThickness - storageDepth) * storageVoidFrac* (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 714, "was": "(soilPorosity - soilTheta) * soilThickness / Tstep", "now": "(soilPorosity - soilTheta) * soilThickness * (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 771, "was": "SurfaceVolume / Tstep", "now": "SurfaceVolume * (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 784, "was": "storageDepth*storageVoidFrac/Tstep", "now": "storageDepth*storageVoidFrac* (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 796, "was": "(storageDepth - theLidProc->drain.offset) * storageVoidFrac/Tstep", "now": "(storageDepth - theLidProc->drain.offset) * storageVoidFrac* (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 803, "was": "(storageThickness - storageDepth)*storageVoidFrac/Tstep", "now": "(storageThickness - storageDepth)*storageVoidFrac* (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 875, "was": "SurfaceVolume / Tstep", "now": "SurfaceVolume * (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 884, "was": "PaveVolume/Tstep", "now": "PaveVolume* (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 893, "was": "MAX(availVolume, 0.0) / Tstep", "now": "MAX(availVolume, 0.0) * (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 1161, "was": "SurfaceEvap /= lidArea", "now": "SurfaceEvap *= (1.0 / ( lidArea))", "how": "reciprocal"},
+        {"line": 1162, "was": "StorageExfil /= lidArea", "now": "StorageExfil *= (1.0 / ( lidArea))", "how": "reciprocal"},
+        {"line": 1163, "was": "SurfaceOutflow /= lidArea", "now": "SurfaceOutflow *= (1.0 / ( lidArea))", "how": "reciprocal"},
+        {"line": 1169, "was": "volume / lidArea", "now": "volume * (1.0 / lidArea)", "how": "reciprocal"},
+        {"line": 1271, "was": "OldRunoffTime / 1000.0", "now": "OldRunoffTime * (1.0 / 1000.0)", "how": "constant"},
+        {"line": 1271, "was": "OldRunoffTime / 1000.0 / SECperDAY", "now": "OldRunoffTime / 1000.0 * (1.0 / SECperDAY)", "how": "constant"},
+        {"line": 1474, "was": "surfaceVol/Tstep", "now": "surfaceVol* (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 1489, "was": "paveVol / Tstep", "now": "paveVol * (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 1493, "was": "soilVol / Tstep", "now": "soilVol * (1.0 / Tstep)", "how": "reciprocal"},
+        {"line": 1497, "was": "storageVol / Tstep", "now": "storageVol * (1.0 / Tstep)", "how": "reciprocal"}
+      ],
+      "edits": [[55974, 0, ")"], [55967, 1, "* (1.0 / "], [55822, 0, ")"], [55815, 1, "* (1.0 / "], [55679, 0, ")"], [55672, 1, "* (1.0 / "], [55279, 0, ")"], [55273, 1, "* (1.0 / "], [48015, 0, ")"], [48004, 1, "* (1.0 / "], [48003, 0, ")"], [47995, 1, "* (1.0 / "], [44813, 0, ")"], [44804, 1, "* (1.0 / "], [44664, 0, "))"], [44654, 2, "*= (1.0 / ("], [44633, 0, "))"], [44623, 2, "*= (1.0 / ("], [44604, 0, "))"], [44594, 2, "*= (1.0 / ("], [35023, 0, ")"], [35016, 1, "* (1.0 / "], [34689, 0, ")"], [34683, 1, "* (1.0 / "], [34394, 0, ")"], [34387, 1, "* (1.0 / "], [31730, 0, ")"], [31724, 1, "* (1.0 / "], [31486, 0, ")"], [31480, 1, "* (1.0 / "], [30999, 0, ")"], [30993, 1, "* (1.0 / "], [30571, 0, ")"], [30564, 1, "* (1.0 / "], [28667, 0, ")"], [28660, 1, "* (1.0 / "], [28484, 0, ")"], [28478, 1, "* (1.0 / "], [28111, 0, ")"], [28105, 1, "* (1.0 / "], [27541, 0, ")"], [27535, 1, "* (1.0 / "], [26466, 0, ")"], [26459, 1, "* (1.0 / "], [25694, 0, ")"], [25687, 1, "* (1.0 / "], [23494, 0, ")"], [23487, 1, "* (1.0 / "], [23251, 0, ")"], [23244, 1, "* (1.0 / "], [22938, 0, ")"], [22931, 1, "* (1.0 / "], [22194, 0, ")"], [22187, 1, "* (1.0 / "], [18371, 0, ")"], [18363, 1, "* (1.0 / "], [18362, 0, ")"], [18354, 1, "* (1.0 / "]]
+    },
+    "link.c": {
+      "before": "7073e8f39d3a3cebb323ffb586abe626d81ba555e8dc3c2bd854d5ebbc139d46",
+      "after": "78f9d7d56d4d89788f71ba66f2e2445867e89f46ff1119f4ed97c770cef77b77",
+      "changes": [
+        {"line": 344, "was": "x[0] / UCF(LENGTH)", "now": "x[0] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 347, "was": "x[2] / UCF(LENGTH)", "now": "x[2] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 348, "was": "x[3] / UCF(LENGTH)", "now": "x[3] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 349, "was": "x[4] / UCF(FLOW)", "now": "x[4] * (1.0 / UCF(FLOW))", "how": "reciprocal"},
+        {"line": 350, "was": "x[5] / UCF(FLOW)", "now": "x[5] * (1.0 / UCF(FLOW))", "how": "reciprocal"},
+        {"line": 357, "was": "x[2] / UCF(LENGTH)", "now": "x[2] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 358, "was": "x[3] / UCF(LENGTH)", "now": "x[3] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 374, "was": "x[1] / UCF(LENGTH)", "now": "x[1] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 381, "was": "x[7] / UCF(LENGTH)", "now": "x[7] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 888, "was": "fabs(dh) * q / 8.814", "now": "fabs(dh) * q * (1.0 / 8.814)", "how": "constant"},
+        {"line": 1130, "was": "roughness/PHI", "now": "roughness* (1.0 / PHI)", "how": "constant"},
+        {"line": 1143, "was": "Conduit[k].beta / sqrt(32.2)", "now": "Conduit[k].beta * (1.0 / sqrt(32.2))", "how": "reciprocal"},
+        {"line": 1390, "was": "evapLossRate * q / totalLossRate", "now": "evapLossRate * q * (1.0 / totalLossRate)", "how": "reciprocal"},
+        {"line": 1391, "was": "seepLossRate * q / totalLossRate", "now": "seepLossRate * q * (1.0 / totalLossRate)", "how": "reciprocal"},
+        {"line": 1600, "was": "((Node[n2].newDepth + Node[n2].invertElev) - (Node[n1].newDepth + Node[n1].invertElev)) / s", "now": "((Node[n2].newDepth + Node[n2].invertElev) - (Node[n1].newDepth + Node[n1].invertElev)) * (1.0 / s)", "how": "reciprocal"},
+        {"line": 1600, "was": "((Node[n2].newDepth + Node[n2].invertElev) - (Node[n1].newDepth + Node[n1].invertElev)) / s / s", "now": "((Node[n2].newDepth + Node[n2].invertElev) - (Node[n1].newDepth + Node[n1].invertElev)) / s * (1.0 / s)", "how": "reciprocal"},
+        {"line": 1602, "was": "table_lookup(&Curve[m], head) / UCF(FLOW)", "now": "table_lookup(&Curve[m], head) * (1.0 / UCF(FLOW))", "how": "reciprocal"},
+        {"line": 1607, "was": "table_getSlope(&Curve[m], head) * UCF(LENGTH) / UCF(FLOW)", "now": "table_getSlope(&Curve[m], head) * UCF(LENGTH) * (1.0 / UCF(FLOW))", "how": "reciprocal"},
+        {"line": 1607, "was": "table_getSlope(&Curve[m], head) * UCF(LENGTH) / UCF(FLOW) / s", "now": "table_getSlope(&Curve[m], head) * UCF(LENGTH) / UCF(FLOW) * (1.0 / s)", "how": "reciprocal"},
+        {"line": 1616, "was": "table_lookup(&Curve[m], depth*UCF(LENGTH)) / UCF(FLOW)", "now": "table_lookup(&Curve[m], depth*UCF(LENGTH)) * (1.0 / UCF(FLOW))", "how": "reciprocal"},
+        {"line": 1619, "was": "table_lookup(&Curve[m], (depth+dh)*UCF(LENGTH)) / UCF(FLOW)", "now": "table_lookup(&Curve[m], (depth+dh)*UCF(LENGTH)) * (1.0 / UCF(FLOW))", "how": "reciprocal"},
+        {"line": 1620, "was": "(qIn1 - qIn) / dh", "now": "(qIn1 - qIn) * (1.0 / dh)", "how": "reciprocal"},
+        {"line": 1786, "was": "h / 4.0", "now": "h * (1.0 / 4.0)", "how": "constant"},
+        {"line": 1790, "was": "(h*w) / (2.0*(h+w))", "now": "(h*w) * (1.0 / (2.0*(h+w)))", "how": "reciprocal"},
+        {"line": 1792, "was": "Orifice[k].cDisch / 0.414", "now": "Orifice[k].cDisch * (1.0 / 0.414)", "how": "constant"},
+        {"line": 1803, "was": "h / 2.0", "now": "h * (1.0 / 2.0)", "how": "constant"},
+        {"line": 1877, "was": "(hcrest + hcrown) / 2.0", "now": "(hcrest + hcrown) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 1971, "was": "q / (2.0 * head)", "now": "q * (1.0 / (2.0 * head))", "how": "reciprocal"},
+        {"line": 2160, "was": "head / 2.0", "now": "head * (1.0 / 2.0)", "how": "constant"},
+        {"line": 2191, "was": "h / 2.0", "now": "h * (1.0 / 2.0)", "how": "constant"},
+        {"line": 2288, "was": "(hcrest + hcrown) / 2.0", "now": "(hcrest + hcrown) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 2403, "was": "*q1 /= M3perFT3", "now": "*q1 *= (1.0 / ( M3perFT3))", "how": "constant"},
+        {"line": 2404, "was": "*q2 /= M3perFT3", "now": "*q2 *= (1.0 / ( M3perFT3))", "how": "constant"},
+        {"line": 2460, "was": "q / (2.0 * head)", "now": "q * (1.0 / (2.0 * head))", "how": "reciprocal"},
+        {"line": 2498, "was": "q1/h", "now": "q1* (1.0 / h)", "how": "reciprocal"},
+        {"line": 2499, "was": "q2/h", "now": "q2* (1.0 / h)", "how": "reciprocal"}
+      ],
+      "edits": [[79475, 0, ")"], [79473, 1, "* (1.0 / "], [79453, 0, ")"], [79451, 1, "* (1.0 / "], [78404, 0, ")"], [78390, 1, "* (1.0 / "], [76588, 0, "))"], [76577, 2, "*= (1.0 / ("], [76563, 0, "))"], [76552, 2, "*= (1.0 / ("], [72968, 0, ")"], [72963, 1, "* (1.0 / "], [69921, 0, ")"], [69916, 1, "* (1.0 / "], [68964, 0, ")"], [68959, 1, "* (1.0 / "], [63047, 0, ")"], [63033, 1, "* (1.0 / "], [60326, 0, ")"], [60321, 1, "* (1.0 / "], [58312, 0, ")"], [58307, 1, "* (1.0 / "], [58045, 0, ")"], [58038, 1, "* (1.0 / "], [57996, 0, ")"], [57983, 1, "* (1.0 / "], [57895, 0, ")"], [57890, 1, "* (1.0 / "], [52357, 0, ")"], [52353, 1, "* (1.0 / "], [52315, 0, ")"], [52304, 1, "* (1.0 / "], [52187, 0, ")"], [52176, 1, "* (1.0 / "], [51898, 0, ")"], [51895, 1, "* (1.0 / "], [51894, 0, ")"], [51883, 1, "* (1.0 / "], [51665, 0, ")"], [51654, 1, "* (1.0 / "], [51559, 0, ")"], [51556, 1, "* (1.0 / "], [51555, 0, ")"], [51552, 1, "* (1.0 / "], [45616, 0, ")"], [45601, 1, "* (1.0 / "], [45555, 0, ")"], [45540, 1, "* (1.0 / "], [37793, 0, ")"], [37781, 1, "* (1.0 / "], [37160, 0, ")"], [37156, 1, "* (1.0 / "], [29358, 0, ")"], [29351, 1, "* (1.0 / "], [14283, 0, ")"], [14270, 1, "* (1.0 / "], [13978, 0, ")"], [13965, 1, "* (1.0 / "], [13467, 0, ")"], [13454, 1, "* (1.0 / "], [13416, 0, ")"], [13403, 1, "* (1.0 / "], [13215, 0, ")"], [13204, 1, "* (1.0 / "], [13166, 0, ")"], [13155, 1, "* (1.0 / "], [13117, 0, ")"], [13104, 1, "* (1.0 / "], [13066, 0, ")"], [13053, 1, "* (1.0 / "], [12928, 0, ")"], [12915, 1, "* (1.0 / "]]
+    },
+    "massbal.c": {
+      "before": "9c9a52a98d32066309dc10f3ffba337247941bc8e08cbc3b43710c0993e381d4",
+      "after": "bb0b0b7ff686c01d0364b567be5a1237e510d6199b7723fc87baf69731511bad",
+      "changes": [
+        {"line": 976, "was": "cf /= 1000.0", "now": "cf *= (1.0 / ( 1000.0))", "how": "constant"}
+      ],
+      "edits": [[34149, 0, "))"], [34140, 2, "*= (1.0 / ("]]
+    },
+    "mathexpr.c": {
+      "before": "4a1d31fb54f3ea568e0cf95f329738c7a3e6841f5f1a3244cd6d8768b0aea08f",
+      "after": "599b9df520d88f5f1a6dce934988fd27182c92ad7a06019ed64e911e3be78189",
+      "changes": [
+        {"line": 671, "was": "(exp(r1)-exp(-r1))/2.0", "now": "(exp(r1)-exp(-r1))* (1.0 / 2.0)", "how": "constant"},
+        {"line": 677, "was": "(exp(r1)+exp(-r1))/2.0", "now": "(exp(r1)+exp(-r1))* (1.0 / 2.0)", "how": "constant"}
+      ],
+      "edits": [[15652, 0, ")"], [15648, 1, "* (1.0 / "], [15529, 0, ")"], [15525, 1, "* (1.0 / "]]
+    },
+    "node.c": {
+      "before": "9974190dd3691cec0161f8969ad707dc8d1b0daea53f1c0810777bf8bea96db8",
+      "after": "2e056cdb6077b885509cf4ee5cbc9e9a6f8eaf4d8e1206f00544f975fc5dff32",
+      "changes": [
+        {"line": 137, "was": "x[0] / UCF(LENGTH)", "now": "x[0] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 150, "was": "x[1] / UCF(LENGTH)", "now": "x[1] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 151, "was": "x[2] / UCF(LENGTH)", "now": "x[2] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 152, "was": "x[3] / UCF(LENGTH)", "now": "x[3] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 158, "was": "x[2] / UCF(LENGTH)", "now": "x[2] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 172, "was": "x[1] / UCF(LENGTH)", "now": "x[1] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 173, "was": "x[2] / UCF(LENGTH)", "now": "x[2] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 179, "was": "x[8] / UCF(LENGTH)", "now": "x[8] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 190, "was": "x[7] / UCF(LENGTH)", "now": "x[7] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 191, "was": "x[8] / UCF(LENGTH)", "now": "x[8] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 192, "was": "x[9] / UCF(LENGTH)", "now": "x[9] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 751, "was": "y[0] / 2.", "now": "y[0] * (1.0 / 2.)", "how": "constant"},
+        {"line": 752, "was": "y[1] / 2.", "now": "y[1] * (1.0 / 2.)", "how": "constant"},
+        {"line": 759, "was": "y[0] / 2.", "now": "y[0] * (1.0 / 2.)", "how": "constant"},
+        {"line": 760, "was": "y[1] / 2.", "now": "y[1] * (1.0 / 2.)", "how": "constant"},
+        {"line": 768, "was": "y[0] / 2.", "now": "y[0] * (1.0 / 2.)", "how": "constant"},
+        {"line": 769, "was": "y[1] / 2.", "now": "y[1] * (1.0 / 2.)", "how": "constant"},
+        {"line": 771, "was": "PI * A * B / Z", "now": "PI * A * B * (1.0 / Z)", "how": "reciprocal"},
+        {"line": 970, "was": "Storage[k].a1 / 2.0", "now": "Storage[k].a1 * (1.0 / 2.0)", "how": "constant"},
+        {"line": 970, "was": "d * Storage[k].a2 / 3.0", "now": "d * Storage[k].a2 * (1.0 / 3.0)", "how": "constant"},
+        {"line": 1017, "was": "area / UCF(LENGTH)", "now": "area * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 1017, "was": "area / UCF(LENGTH) / UCF(LENGTH)", "now": "area / UCF(LENGTH) * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 1449, "was": "NewRoutingTime / MSECperDAY", "now": "NewRoutingTime * (1.0 / MSECperDAY)", "how": "constant"},
+        {"line": 1456, "was": "NewRoutingTime / MSECperDAY", "now": "NewRoutingTime * (1.0 / MSECperDAY)", "how": "constant"}
+      ],
+      "edits": [[46357, 0, ")"], [46345, 1, "* (1.0 / "], [46091, 0, ")"], [46079, 1, "* (1.0 / "], [31873, 0, ")"], [31860, 1, "* (1.0 / "], [31859, 0, ")"], [31846, 1, "* (1.0 / "], [30582, 0, ")"], [30577, 1, "* (1.0 / "], [30556, 0, ")"], [30551, 1, "* (1.0 / "], [24883, 0, ")"], [24880, 1, "* (1.0 / "], [24750, 0, ")"], [24746, 1, "* (1.0 / "], [24682, 0, ")"], [24678, 1, "* (1.0 / "], [24326, 0, ")"], [24322, 1, "* (1.0 / "], [24257, 0, ")"], [24253, 1, "* (1.0 / "], [23982, 0, ")"], [23978, 1, "* (1.0 / "], [23913, 0, ")"], [23909, 1, "* (1.0 / "], [7359, 0, ")"], [7346, 1, "* (1.0 / "], [7308, 0, ")"], [7295, 1, "* (1.0 / "], [7257, 0, ")"], [7244, 1, "* (1.0 / "], [6886, 0, ")"], [6873, 1, "* (1.0 / "], [6652, 0, ")"], [6639, 1, "* (1.0 / "], [6603, 0, ")"], [6590, 1, "* (1.0 / "], [6141, 0, ")"], [6128, 1, "* (1.0 / "], [5945, 0, ")"], [5932, 1, "* (1.0 / "], [5897, 0, ")"], [5884, 1, "* (1.0 / "], [5849, 0, ")"], [5836, 1, "* (1.0 / "], [5468, 0, ")"], [5455, 1, "* (1.0 / "]]
+    },
+    "odesolve.c": {
+      "before": "759d86cbf40dbb8962754d7a449e298319fa9bebee9175b285435c1a20512b52",
+      "after": "85a50b395ee5456074235400a8eeb2102cbe50ca5e25b009130b002e1f6505ab",
+      "changes": [
+        {"line": 149, "was": "errmax /= eps", "now": "errmax *= (1.0 / ( eps))", "how": "reciprocal"}
+      ],
+      "edits": [[5012, 0, "))"], [5006, 2, "*= (1.0 / ("]]
+    },
+    "output.c": {
+      "before": "ade098b1e6588ea7a2fbe1250777961728990b53384576d0dd01be9a2f4532f6",
+      "after": "1c65d540be6165afdbd7245c1aacb5f3ec6a534c8e6c6bd141901ec3ca7a0028",
+      "changes": [
+        {"line": 383, "was": "(double)ReportStep/86400.0", "now": "(double)ReportStep* (1.0 / 86400.0)", "how": "constant"},
+        {"line": 388, "was": "z*(double)ReportStep/86400.0", "now": "z*(double)ReportStep* (1.0 / 86400.0)", "how": "constant"},
+        {"line": 619, "was": "SysResults[SYS_EVAP] /= totalArea", "now": "SysResults[SYS_EVAP] *= (1.0f / ( totalArea))", "how": "reciprocal"},
+        {"line": 620, "was": "SysResults[SYS_RAINFALL] /= totalArea", "now": "SysResults[SYS_RAINFALL] *= (1.0f / ( totalArea))", "how": "reciprocal"},
+        {"line": 621, "was": "SysResults[SYS_SNOWDEPTH] /= totalArea", "now": "SysResults[SYS_SNOWDEPTH] *= (1.0f / ( totalArea))", "how": "reciprocal"},
+        {"line": 622, "was": "SysResults[SYS_INFIL] /= totalArea", "now": "SysResults[SYS_INFIL] *= (1.0f / ( totalArea))", "how": "reciprocal"}
+      ],
+      "edits": [[21405, 0, "))"], [21393, 2, "*= (1.0f / ("], [21357, 0, "))"], [21345, 2, "*= (1.0f / ("], [21309, 0, "))"], [21297, 2, "*= (1.0f / ("], [21261, 0, "))"], [21249, 2, "*= (1.0f / ("], [13904, 0, ")"], [13896, 1, "* (1.0 / "], [13711, 0, ")"], [13703, 1, "* (1.0 / "]]
+    },
+    "project.c": {
+      "before": "e3c05dacbe0bc7c64382ea871117ceb3f9507f87060989fdf0393a45b124b38e",
+      "after": "f99dd3ab48f634ec20c8152b67d4f755c427f6dafe5e85a83c12a611115b8ece",
+      "changes": [
+        {"line": 720, "was": "MinSlope /= 100.0", "now": "MinSlope *= (1.0 / ( 100.0))", "how": "constant"},
+        {"line": 744, "was": "SysFlowTol /= 100.0", "now": "SysFlowTol *= (1.0 / ( 100.0))", "how": "constant"},
+        {"line": 753, "was": "LatFlowTol /= 100.0", "now": "LatFlowTol *= (1.0 / ( 100.0))", "how": "constant"}
+      ],
+      "edits": [[23875, 0, "))"], [23867, 2, "*= (1.0 / ("], [23628, 0, "))"], [23620, 2, "*= (1.0 / ("], [22950, 0, "))"], [22942, 2, "*= (1.0 / ("]]
+    },
+    "qualrout.c": {
+      "before": "4344ab9f2f1171e5a4b2e55448b7d6cb50669a5569d5ecab6adb6518d244f46a",
+      "after": "7271693795bc9abd772f3a7c98716a7493df8cdbe51d3870e4c8bae14309f7cc",
+      "changes": [
+        {"line": 120, "was": "(Node[j].oldVolume + Node[j].newVolume) / 2.0", "now": "(Node[j].oldVolume + Node[j].newVolume) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 237, "was": "Node[j].newQual[p] /= qNode", "now": "Node[j].newQual[p] *= (1.0 / ( qNode))", "how": "reciprocal"}
+      ],
+      "edits": [[7791, 0, "))"], [7783, 2, "*= (1.0 / ("], [4265, 0, ")"], [4260, 1, "* (1.0 / "]]
+    },
+    "rain.c": {
+      "before": "e7af51924cc01ec8d1f37d40dc8f7dbff9836489f7cb2b7f2e9c2943de1e2a8f",
+      "after": "cc51e68e02dc5b66c2be1a6c12b832b4c6970dfad246c2498672acd394ec16d9",
+      "changes": [
+        {"line": 849, "was": "(float)v / 100.0f", "now": "(float)v * (1.0 / 100.0f)", "how": "constant"},
+        {"line": 971, "was": "(double)v / 10.0", "now": "(double)v * (1.0 / 10.0)", "how": "constant"},
+        {"line": 971, "was": "(double)v / 10.0 / MMperINCH", "now": "(double)v / 10.0 * (1.0 / MMperINCH)", "how": "constant"},
+        {"line": 1031, "was": "x * Interval / 3600.0f", "now": "x * Interval * (1.0f / 3600.0f)", "how": "constant"},
+        {"line": 1110, "was": "(float)v / (float)n / 100.0f", "now": "(float)v / (float)n * (1.0 / 100.0f)", "how": "constant"}
+      ],
+      "edits": [[36289, 0, ")"], [36281, 1, "* (1.0 / "], [33652, 0, ")"], [33643, 1, "* (1.0f / "], [31808, 0, ")"], [31797, 1, "* (1.0 / "], [31796, 0, ")"], [31790, 1, "* (1.0 / "], [27948, 0, ")"], [27940, 1, "* (1.0 / "]]
+    },
+    "rdii.c": {
+      "before": "3b3ba209de73ca1590137269d96251a0397b18d23fffac54b433a509f58844ca",
+      "after": "8b6553a97631f96b406f40e5beb567ed1936bf394edb0590e302e1c4532a1131",
+      "changes": [
+        {"line": 761, "was": "TotalDuration / 1000.0", "now": "TotalDuration * (1.0 / 1000.0)", "how": "constant"},
+        {"line": 768, "was": "elapsedTime / SECperDAY", "now": "elapsedTime * (1.0 / SECperDAY)", "how": "constant"},
+        {"line": 1200, "was": "Gage[g].rainfall * (double)rainInterval / 3600.0", "now": "Gage[g].rainfall * (double)rainInterval * (1.0 / 3600.0)", "how": "constant"},
+        {"line": 1267, "was": "dt / 86400.", "now": "dt * (1.0 / 86400.)", "how": "constant"},
+        {"line": 1467, "was": "UHGroup[i].rdii * Node[j].rdiiInflow->area / UCF(RAINFALL)", "now": "UHGroup[i].rdii * Node[j].rdiiInflow->area * (1.0 / UCF(RAINFALL))", "how": "reciprocal"}
+      ],
+      "edits": [[47932, 0, ")"], [47917, 1, "* (1.0 / "], [41202, 0, ")"], [41194, 1, "* (1.0 / "], [38807, 0, ")"], [38799, 1, "* (1.0 / "], [25212, 0, ")"], [25201, 1, "* (1.0 / "], [24929, 0, ")"], [24921, 1, "* (1.0 / "]]
+    },
+    "report.c": {
+      "before": "0237998af9a36a6e397ca7a3c07d333a0c78188a668bcf82ed4b0d000c0f3efb",
+      "after": "e0b9fac8169525e493dcdb0c12a9f08cac70344fc68612df1a286251e77fb307",
+      "changes": [
+        {"line": 203, "was": "elapsedTime /= SECperDAY", "now": "elapsedTime *= (1.0 / ( SECperDAY))", "how": "constant"},
+        {"line": 528, "was": "totals->rainfall / totalArea", "now": "totals->rainfall * (1.0 / totalArea)", "how": "reciprocal"},
+        {"line": 534, "was": "totals->runon / totalArea", "now": "totals->runon * (1.0 / totalArea)", "how": "reciprocal"},
+        {"line": 539, "was": "totals->evap / totalArea", "now": "totals->evap * (1.0 / totalArea)", "how": "reciprocal"},
+        {"line": 543, "was": "totals->infil / totalArea", "now": "totals->infil * (1.0 / totalArea)", "how": "reciprocal"},
+        {"line": 547, "was": "totals->runoff / totalArea", "now": "totals->runoff * (1.0 / totalArea)", "how": "reciprocal"},
+        {"line": 553, "was": "totals->drains / totalArea", "now": "totals->drains * (1.0 / totalArea)", "how": "reciprocal"},
+        {"line": 560, "was": "totals->snowRemoved / totalArea", "now": "totals->snowRemoved * (1.0 / totalArea)", "how": "reciprocal"},
+        {"line": 563, "was": "totals->finalSnowCover / totalArea", "now": "totals->finalSnowCover * (1.0 / totalArea)", "how": "reciprocal"},
+        {"line": 568, "was": "totals->finalStorage / totalArea", "now": "totals->finalStorage * (1.0 / totalArea)", "how": "reciprocal"},
+        {"line": 704, "was": "totals->initStorage / gwArea", "now": "totals->initStorage * (1.0 / gwArea)", "how": "reciprocal"},
+        {"line": 708, "was": "totals->infil / gwArea", "now": "totals->infil * (1.0 / gwArea)", "how": "reciprocal"},
+        {"line": 712, "was": "totals->upperEvap / gwArea", "now": "totals->upperEvap * (1.0 / gwArea)", "how": "reciprocal"},
+        {"line": 716, "was": "totals->lowerEvap / gwArea", "now": "totals->lowerEvap * (1.0 / gwArea)", "how": "reciprocal"},
+        {"line": 720, "was": "totals->lowerPerc / gwArea", "now": "totals->lowerPerc * (1.0 / gwArea)", "how": "reciprocal"},
+        {"line": 724, "was": "totals->gwater / gwArea", "now": "totals->gwater * (1.0 / gwArea)", "how": "reciprocal"},
+        {"line": 728, "was": "totals->finalStorage / gwArea", "now": "totals->finalStorage * (1.0 / gwArea)", "how": "reciprocal"},
+        {"line": 1064, "was": "timeStepStats->routingTime / timeStepCount", "now": "timeStepStats->routingTime * (1.0 / timeStepCount)", "how": "reciprocal"},
+        {"line": 1072, "was": "timeStepStats->trialsCount / timeStepCount", "now": "timeStepStats->trialsCount * (1.0 / timeStepCount)", "how": "reciprocal"},
+        {"line": 1075, "was": "100.0 * (double)NonConvergeCount / timeStepCount", "now": "100.0 * (double)NonConvergeCount * (1.0 / timeStepCount)", "how": "reciprocal"},
+        {"line": 1105, "was": "100.0 * (double)(timeStepStats->timeStepCounts[i]) / totalSteps", "now": "100.0 * (double)(timeStepStats->timeStepCounts[i]) * (1.0 / totalSteps)", "how": "reciprocal"},
+        {"line": 1170, "was": "SubcatchResults[SUBCATCH_EVAP]/24.0", "now": "SubcatchResults[SUBCATCH_EVAP]* (1.0 / 24.0)", "how": "constant"}
+      ],
+      "edits": [[39553, 0, ")"], [39548, 1, "* (1.0 / "], [37374, 0, ")"], [37362, 1, "* (1.0 / "], [36347, 0, ")"], [36332, 1, "* (1.0 / "], [36212, 0, ")"], [36197, 1, "* (1.0 / "], [35865, 0, ")"], [35850, 1, "* (1.0 / "], [24975, 0, ")"], [24967, 1, "* (1.0 / "], [24780, 0, ")"], [24772, 1, "* (1.0 / "], [24597, 0, ")"], [24589, 1, "* (1.0 / "], [24408, 0, ")"], [24400, 1, "* (1.0 / "], [24219, 0, ")"], [24211, 1, "* (1.0 / "], [24030, 0, ")"], [24022, 1, "* (1.0 / "], [23849, 0, ")"], [23841, 1, "* (1.0 / "], [19565, 0, ")"], [19554, 1, "* (1.0 / "], [19361, 0, ")"], [19350, 1, "* (1.0 / "], [19156, 0, ")"], [19145, 1, "* (1.0 / "], [18910, 0, ")"], [18899, 1, "* (1.0 / "], [18682, 0, ")"], [18671, 1, "* (1.0 / "], [18496, 0, ")"], [18485, 1, "* (1.0 / "], [18312, 0, ")"], [18301, 1, "* (1.0 / "], [18124, 0, ")"], [18113, 1, "* (1.0 / "], [17899, 0, ")"], [17888, 1, "* (1.0 / "], [6851, 0, "))"], [6839, 2, "*= (1.0 / ("]]
+    },
+    "roadway.c": {
+      "before": "799adbfa4d37ce217b9de3105ae33f0acf968975c8f7475c869897a85b1748bb",
+      "after": "6cc50250588173c060057760b2e9523394afc486da86be6672c6b54549e4efd9",
+      "changes": [
+        {"line": 110, "was": "cD / 0.552", "now": "cD * (1.0 / 0.552)", "how": "constant"}
+      ],
+      "edits": [[4533, 0, ")"], [4526, 1, "* (1.0 / "]]
+    },
+    "routing.c": {
+      "before": "34ca4468fbbad460ea7ead8b97e43cb3b0f831bb91f48b4b0187b7141ef2f3f3",
+      "after": "78b6f4c10d592534b0676745ab0c2cb43401507566b782d185ad37a994f70c04",
+      "changes": [
+        {"line": 173, "was": "(nextTime - NewRoutingTime) / 1000.0", "now": "(nextTime - NewRoutingTime) * (1.0 / 1000.0)", "how": "constant"},
+        {"line": 195, "was": "(nextRuleTime - NewRoutingTime) / 1000.0", "now": "(nextRuleTime - NewRoutingTime) * (1.0 / 1000.0)", "how": "constant"},
+        {"line": 220, "was": "routingStep/2.", "now": "routingStep* (1.0 / 2.)", "how": "constant"},
+        {"line": 264, "was": "routingStep / 2.", "now": "routingStep * (1.0 / 2.)", "how": "constant"},
+        {"line": 282, "was": "routingStep / SECperDAY", "now": "routingStep * (1.0 / SECperDAY)", "how": "constant"},
+        {"line": 836, "was": "evapLoss/tStep", "now": "evapLoss* (1.0 / tStep)", "how": "reciprocal"},
+        {"line": 836, "was": "exfilLoss/tStep", "now": "exfilLoss* (1.0 / tStep)", "how": "reciprocal"}
+      ],
+      "edits": [[26900, 0, ")"], [26894, 1, "* (1.0 / "], [26883, 0, ")"], [26877, 1, "* (1.0 / "], [10141, 0, ")"], [10130, 1, "* (1.0 / "], [9515, 0, ")"], [9511, 1, "* (1.0 / "], [7875, 0, ")"], [7872, 1, "* (1.0 / "], [6976, 0, ")"], [6968, 1, "* (1.0 / "], [6282, 0, ")"], [6274, 1, "* (1.0 / "]]
+    },
+    "runoff.c": {
+      "before": "3d8f55d0575a165178c48d0ed321ac05b983a2f09d75c31fb5edde9b809d335e",
+      "after": "d393d85cdba54748fe6006402861e4a1d69dead62a603b84b5a9d10c4ff53a90",
+      "changes": [
+        {"line": 173, "was": "(NewRunoffTime - OldRunoffTime) / 1000.0", "now": "(NewRunoffTime - OldRunoffTime) * (1.0 / 1000.0)", "how": "constant"},
+        {"line": 231, "was": "(TotalDuration - OldRunoffTime) / 1000.0", "now": "(TotalDuration - OldRunoffTime) * (1.0 / 1000.0)", "how": "constant"},
+        {"line": 452, "was": "SubcatchResults[SUBCATCH_EVAP] / UCF(RAINFALL)", "now": "SubcatchResults[SUBCATCH_EVAP] * (1.0 / UCF(RAINFALL))", "how": "reciprocal"},
+        {"line": 454, "was": "SubcatchResults[SUBCATCH_INFIL] / UCF(RAINFALL)", "now": "SubcatchResults[SUBCATCH_INFIL] * (1.0 / UCF(RAINFALL))", "how": "reciprocal"},
+        {"line": 456, "was": "SubcatchResults[SUBCATCH_RUNOFF] / UCF(FLOW)", "now": "SubcatchResults[SUBCATCH_RUNOFF] * (1.0 / UCF(FLOW))", "how": "reciprocal"},
+        {"line": 461, "was": "SubcatchResults[SUBCATCH_GW_FLOW] / UCF(FLOW)", "now": "SubcatchResults[SUBCATCH_GW_FLOW] * (1.0 / UCF(FLOW))", "how": "reciprocal"},
+        {"line": 512, "was": "Outfall[i].vRouted/tStep", "now": "Outfall[i].vRouted* (1.0 / tStep)", "how": "reciprocal"},
+        {"line": 523, "was": "w / tStep", "now": "w * (1.0 / tStep)", "how": "reciprocal"}
+      ],
+      "edits": [[18277, 0, ")"], [18270, 1, "* (1.0 / "], [17728, 0, ")"], [17722, 1, "* (1.0 / "], [16086, 0, ")"], [16075, 1, "* (1.0 / "], [15944, 0, ")"], [15898, 1, "* (1.0 / "], [15828, 0, ")"], [15778, 1, "* (1.0 / "], [15709, 0, ")"], [15659, 1, "* (1.0 / "], [8218, 0, ")"], [8210, 1, "* (1.0 / "], [6387, 0, ")"], [6379, 1, "* (1.0 / "]]
+    },
+    "shape.c": {
+      "before": "170f633e555fc6b8e0aa62732a88d84ea759d03145be84b42336f7dbb9577c34",
+      "after": "2d26b9c2e20f13e86b4ab29f8457e39831d5b564f6f8b2c20821fdc8c17cb1fd",
+      "changes": [
+        {"line": 236, "was": "shape->areaTbl[i] /= aFull", "now": "shape->areaTbl[i] *= (1.0 / ( aFull))", "how": "reciprocal"},
+        {"line": 237, "was": "shape->hradTbl[i] /= rFull", "now": "shape->hradTbl[i] *= (1.0 / ( rFull))", "how": "reciprocal"},
+        {"line": 238, "was": "shape->widthTbl[i] /= wMax", "now": "shape->widthTbl[i] *= (1.0 / ( wMax))", "how": "reciprocal"},
+        {"line": 348, "was": "(wMax - wMin) / 2.0", "now": "(wMax - wMin) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 366, "was": "fabs(w - w1) / 2.0", "now": "fabs(w - w1) * (1.0 / 2.0)", "how": "constant"}
+      ],
+      "edits": [[11380, 0, ")"], [11375, 1, "* (1.0 / "], [10718, 0, ")"], [10713, 1, "* (1.0 / "], [7167, 0, "))"], [7160, 2, "*= (1.0 / ("], [7131, 0, "))"], [7123, 2, "*= (1.0 / ("], [7095, 0, "))"], [7087, 2, "*= (1.0 / ("]]
+    },
+    "snow.c": {
+      "before": "55d7c98f82b9b0a0fbfa0b681208cd9a871c7e34721e5a327f432ec274bd2f2e",
+      "after": "6918d4df28cfa570bc0d40f5e45dc77502c2c4f0e5194c426d02888415117b63",
+      "changes": [
+        {"line": 305, "was": "x[0] * UCF(TEMPERATURE) / UCF(RAINFALL)", "now": "x[0] * UCF(TEMPERATURE) * (1.0 / UCF(RAINFALL))", "how": "reciprocal"},
+        {"line": 306, "was": "x[1] * UCF(TEMPERATURE) / UCF(RAINFALL)", "now": "x[1] * UCF(TEMPERATURE) * (1.0 / UCF(RAINFALL))", "how": "reciprocal"},
+        {"line": 317, "was": "x[4] / UCF(RAINDEPTH)", "now": "x[4] * (1.0 / UCF(RAINDEPTH))", "how": "reciprocal"},
+        {"line": 319, "was": "x[5] / UCF(RAINDEPTH)", "now": "x[5] * (1.0 / UCF(RAINDEPTH))", "how": "reciprocal"},
+        {"line": 326, "was": "x[6] / UCF(RAINDEPTH)", "now": "x[6] * (1.0 / UCF(RAINDEPTH))", "how": "reciprocal"},
+        {"line": 494, "was": "(snowpack->wsnow[i] + snowpack->fw[i]) / tStep", "now": "(snowpack->wsnow[i] + snowpack->fw[i]) * (1.0 / tStep)", "how": "reciprocal"},
+        {"line": 593, "was": "(snowpack->wsnow[i] - snowfall*tStep) / si", "now": "(snowpack->wsnow[i] - snowfall*tStep) * (1.0 / si)", "how": "reciprocal"},
+        {"line": 596, "was": "(0.75*snowfall*tStep) / si", "now": "(0.75*snowfall*tStep) * (1.0 / si)", "how": "reciprocal"},
+        {"line": 610, "was": "snowpack->wsnow[i] / si", "now": "snowpack->wsnow[i] * (1.0 / si)", "how": "reciprocal"},
+        {"line": 669, "was": "(asc2 - asc1) / 0.1", "now": "(asc2 - asc1) * (1.0 / 0.1)", "how": "constant"},
+        {"line": 739, "was": "smelt / 43200.0", "now": "smelt * (1.0 / 43200.0)", "how": "constant"},
+        {"line": 773, "was": "tStep / (6.0*3600.0)", "now": "tStep * (1.0 / (6.0*3600.0))", "how": "reciprocal"},
+        {"line": 789, "was": "snowpack->wsnow[i] * 0.007 / 12.0", "now": "snowpack->wsnow[i] * 0.007 * (1.0 / 12.0)", "how": "constant"}
+      ],
+      "edits": [[27364, 0, ")"], [27358, 1, "* (1.0 / "], [26881, 0, ")"], [26867, 1, "* (1.0 / "], [25600, 0, ")"], [25591, 1, "* (1.0 / "], [23192, 0, ")"], [23187, 1, "* (1.0 / "], [21245, 0, ")"], [21241, 1, "* (1.0 / "], [20904, 0, ")"], [20900, 1, "* (1.0 / "], [20785, 0, ")"], [20781, 1, "* (1.0 / "], [17455, 0, ")"], [17448, 1, "* (1.0 / "], [11191, 0, ")"], [11175, 1, "* (1.0 / "], [10898, 0, ")"], [10882, 1, "* (1.0 / "], [10801, 0, ")"], [10785, 1, "* (1.0 / "], [10423, 0, ")"], [10408, 1, "* (1.0 / "], [10347, 0, ")"], [10332, 1, "* (1.0 / "]]
+    },
+    "stats.c": {
+      "before": "7aacab9b1603296e5715a43a3fbd7f3d18c5254f3ab0298b0f2f59bd0d2973b0",
+      "after": "72a3d44926661e783f76792ac4e71beae029f8bab64f26e2a21a49ab42d6a1b9",
+      "changes": [
+        {"line": 303, "was": "(logMaxTimeStep - logMinTimeStep) / (double)(TIMELEVELS-1)", "now": "(logMaxTimeStep - logMinTimeStep) * (1.0 / (double)(TIMELEVELS-1))", "how": "reciprocal"},
+        {"line": 694, "was": "link_getPower(j)*tStep/3600.0", "now": "link_getPower(j)*tStep* (1.0 / 3600.0)", "how": "constant"},
+        {"line": 818, "was": "NodeStats[j].nonConvergedCount / stepCount", "now": "NodeStats[j].nonConvergedCount * (1.0 / stepCount)", "how": "reciprocal"},
+        {"line": 827, "was": "NodeStats[j].timeCourantCritical / stepCount", "now": "NodeStats[j].timeCourantCritical * (1.0 / stepCount)", "how": "reciprocal"},
+        {"line": 834, "was": "LinkStats[j].timeCourantCritical / stepCount", "now": "LinkStats[j].timeCourantCritical * (1.0 / stepCount)", "how": "reciprocal"}
+      ],
+      "edits": [[29155, 0, ")"], [29144, 1, "* (1.0 / "], [28928, 0, ")"], [28917, 1, "* (1.0 / "], [28621, 0, ")"], [28610, 1, "* (1.0 / "], [24288, 0, ")"], [24281, 1, "* (1.0 / "], [11729, 0, ")"], [11705, 1, "* (1.0 / "]]
+    },
+    "statsrpt.c": {
+      "before": "7a7b58f620a9ba3dd6acf57a1464f2d7b6833d7f19a1c1bb173f92f17dc96b4b",
+      "after": "6bd9aa746514808cf8cecb48b5777b97243c96c176b137d9f8f4e5bcf8547153",
+      "changes": [
+        {"line": 164, "was": "x/a", "now": "x* (1.0 / a)", "how": "reciprocal"},
+        {"line": 166, "was": "x/a", "now": "x* (1.0 / a)", "how": "reciprocal"},
+        {"line": 168, "was": "x/a", "now": "x* (1.0 / a)", "how": "reciprocal"},
+        {"line": 170, "was": "x/a", "now": "x* (1.0 / a)", "how": "reciprocal"},
+        {"line": 172, "was": "x/a", "now": "x* (1.0 / a)", "how": "reciprocal"},
+        {"line": 174, "was": "x/a", "now": "x* (1.0 / a)", "how": "reciprocal"},
+        {"line": 176, "was": "x/a", "now": "x* (1.0 / a)", "how": "reciprocal"},
+        {"line": 194, "was": "NewRunoffTime / 1000.", "now": "NewRunoffTime * (1.0 / 1000.)", "how": "constant"},
+        {"line": 233, "was": "Subcatch[j].groundwater->stats.avgUpperMoist / totalSeconds", "now": "Subcatch[j].groundwater->stats.avgUpperMoist * (1.0 / totalSeconds)", "how": "reciprocal"},
+        {"line": 234, "was": "Subcatch[j].groundwater->stats.avgWaterTable * UCF(LENGTH) / totalSeconds", "now": "Subcatch[j].groundwater->stats.avgWaterTable * UCF(LENGTH) * (1.0 / totalSeconds)", "how": "reciprocal"},
+        {"line": 418, "was": "NodeStats[j].timeSurcharged / 3600.0", "now": "NodeStats[j].timeSurcharged * (1.0 / 3600.0)", "how": "constant"},
+        {"line": 465, "was": "NodeStats[j].timeFlooded / 3600.0", "now": "NodeStats[j].timeFlooded * (1.0 / 3600.0)", "how": "constant"},
+        {"line": 498, "was": "NodeStats[j].maxPondedVol / 1000.0", "now": "NodeStats[j].maxPondedVol * (1.0 / 1000.0)", "how": "constant"},
+        {"line": 550, "was": "avgVol / Node[j].fullVolume", "now": "avgVol * (1.0 / Node[j].fullVolume)", "how": "reciprocal"},
+        {"line": 551, "was": "maxVol / Node[j].fullVolume", "now": "maxVol * (1.0 / Node[j].fullVolume)", "how": "reciprocal"},
+        {"line": 557, "was": "StorageStats[k].evapLosses / NodeInflow[j]", "now": "StorageStats[k].evapLosses * (1.0 / NodeInflow[j])", "how": "reciprocal"},
+        {"line": 558, "was": "StorageStats[k].exfilLosses / NodeInflow[j]", "now": "StorageStats[k].exfilLosses * (1.0 / NodeInflow[j])", "how": "reciprocal"},
+        {"line": 562, "was": "avgVol*UCF(VOLUME)/1000.0", "now": "avgVol*UCF(VOLUME)* (1.0 / 1000.0)", "how": "constant"},
+        {"line": 563, "was": "maxVol*UCF(VOLUME)/1000.0", "now": "maxVol*UCF(VOLUME)* (1.0 / 1000.0)", "how": "constant"},
+        {"line": 639, "was": "100.*flowCount/(double)ReportStepCount", "now": "100.*flowCount* (1.0 / (double)ReportStepCount)", "how": "reciprocal"},
+        {"line": 810, "was": "LinkStats[j].timeInFlowClass[i] /= totalSeconds", "now": "LinkStats[j].timeInFlowClass[i] *= (1.0 / ( totalSeconds))", "how": "reciprocal"},
+        {"line": 813, "was": "LinkStats[j].timeNormalFlow / totalSeconds", "now": "LinkStats[j].timeNormalFlow * (1.0 / totalSeconds)", "how": "reciprocal"},
+        {"line": 814, "was": "LinkStats[j].timeInletControl / totalSeconds", "now": "LinkStats[j].timeInletControl * (1.0 / totalSeconds)", "how": "reciprocal"},
+        {"line": 835, "was": "LinkStats[j].timeSurcharged / 3600.0", "now": "LinkStats[j].timeSurcharged * (1.0 / 3600.0)", "how": "constant"},
+        {"line": 836, "was": "LinkStats[j].timeFullUpstream / 3600.0", "now": "LinkStats[j].timeFullUpstream * (1.0 / 3600.0)", "how": "constant"},
+        {"line": 837, "was": "LinkStats[j].timeFullDnstream / 3600.0", "now": "LinkStats[j].timeFullDnstream * (1.0 / 3600.0)", "how": "constant"},
+        {"line": 838, "was": "LinkStats[j].timeFullFlow / 3600.0", "now": "LinkStats[j].timeFullFlow * (1.0 / 3600.0)", "how": "constant"},
+        {"line": 840, "was": "LinkStats[j].timeCapacityLimited / 3600.0", "now": "LinkStats[j].timeCapacityLimited * (1.0 / 3600.0)", "how": "constant"},
+        {"line": 906, "was": "pctOffCurve1 / PumpStats[k].utilized", "now": "pctOffCurve1 * (1.0 / PumpStats[k].utilized)", "how": "reciprocal"},
+        {"line": 907, "was": "pctOffCurve2 / PumpStats[k].utilized", "now": "pctOffCurve2 * (1.0 / PumpStats[k].utilized)", "how": "reciprocal"}
+      ],
+      "edits": [[35468, 0, ")"], [35445, 1, "* (1.0 / "], [35395, 0, ")"], [35372, 1, "* (1.0 / "], [32510, 0, ")"], [32502, 1, "* (1.0 / "], [32394, 0, ")"], [32386, 1, "* (1.0 / "], [32343, 0, ")"], [32335, 1, "* (1.0 / "], [32288, 0, ")"], [32280, 1, "* (1.0 / "], [32233, 0, ")"], [32225, 1, "* (1.0 / "], [31711, 0, ")"], [31697, 1, "* (1.0 / "], [31626, 0, ")"], [31612, 1, "* (1.0 / "], [31435, 0, "))"], [31420, 2, "*= (1.0 / ("], [25057, 0, ")"], [25033, 1, "* (1.0 / "], [22298, 0, ")"], [22291, 1, "* (1.0 / "], [22218, 0, ")"], [22211, 1, "* (1.0 / "], [22075, 0, ")"], [22060, 1, "* (1.0 / "], [21992, 0, ")"], [21977, 1, "* (1.0 / "], [21781, 0, ")"], [21761, 1, "* (1.0 / "], [21716, 0, ")"], [21696, 1, "* (1.0 / "], [19756, 0, ")"], [19707, 1, "* (1.0 / "], [17863, 0, ")"], [17855, 1, "* (1.0 / "], [16078, 0, ")"], [16070, 1, "* (1.0 / "], [9186, 0, ")"], [9157, 1, "* (1.0 / "], [9081, 0, ")"], [9067, 1, "* (1.0 / "], [7147, 0, ")"], [7140, 1, "* (1.0 / "], [6593, 0, ")"], [6591, 1, "* (1.0 / "], [6495, 0, ")"], [6493, 1, "* (1.0 / "], [6393, 0, ")"], [6391, 1, "* (1.0 / "], [6289, 0, ")"], [6287, 1, "* (1.0 / "], [6191, 0, ")"], [6189, 1, "* (1.0 / "], [6095, 0, ")"], [6093, 1, "* (1.0 / "], [5997, 0, ")"], [5995, 1, "* (1.0 / "]]
+    },
+    "street.c": {
+      "before": "41852d02d7762480e4afe7addb8250c0758603d4857488ee421fc9a19aca3cc0",
+      "after": "a79f0b1cdca128ed1a59d23a3c2777413af1351c82f48acee99bc9b54b5a8732",
+      "changes": [
+        {"line": 125, "was": "x[1] / UCF(LENGTH)", "now": "x[1] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 126, "was": "x[2] / UCF(LENGTH)", "now": "x[2] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 127, "was": "x[3] / 100.0", "now": "x[3] * (1.0 / 100.0)", "how": "constant"},
+        {"line": 129, "was": "x[5] / UCF(LENGTH)", "now": "x[5] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 130, "was": "x[6] / UCF(LENGTH)", "now": "x[6] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 132, "was": "x[8] / UCF(LENGTH)", "now": "x[8] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 133, "was": "x[9] / 100.0", "now": "x[9] * (1.0 / 100.0)", "how": "constant"}
+      ],
+      "edits": [[4304, 0, ")"], [4297, 1, "* (1.0 / "], [4266, 0, ")"], [4253, 1, "* (1.0 / "], [4195, 0, ")"], [4182, 1, "* (1.0 / "], [4149, 0, ")"], [4136, 1, "* (1.0 / "], [4068, 0, ")"], [4061, 1, "* (1.0 / "], [4034, 0, ")"], [4021, 1, "* (1.0 / "], [3989, 0, ")"], [3976, 1, "* (1.0 / "]]
+    },
+    "subcatch.c": {
+      "before": "9bc546ea65ea8cc9eb8e563ec2129df2f37818727ebcb83280f16b58ded7f250",
+      "after": "6320e44c20f8f6846abada10a7bc00c47d2290296688323d53cb9f5c606cf1c6",
+      "changes": [
+        {"line": 177, "was": "MIN(x[4], 100.0) / 100.0", "now": "MIN(x[4], 100.0) * (1.0 / 100.0)", "how": "constant"},
+        {"line": 179, "was": "x[6] / 100.0", "now": "x[6] * (1.0 / 100.0)", "how": "constant"},
+        {"line": 236, "was": "x[6] /= 100.0", "now": "x[6] *= (1.0 / ( 100.0))", "how": "constant"},
+        {"line": 245, "was": "x[2] / UCF(RAINDEPTH)", "now": "x[2] * (1.0 / UCF(RAINDEPTH))", "how": "reciprocal"},
+        {"line": 246, "was": "x[3] / UCF(RAINDEPTH)", "now": "x[3] * (1.0 / UCF(RAINDEPTH))", "how": "reciprocal"},
+        {"line": 248, "was": "Subcatch[j].fracImperv * x[4] / 100.0", "now": "Subcatch[j].fracImperv * x[4] * (1.0 / 100.0)", "how": "constant"},
+        {"line": 249, "was": "x[4] / 100.0", "now": "x[4] * (1.0 / 100.0)", "how": "constant"},
+        {"line": 317, "was": "f/100.0", "now": "f* (1.0 / 100.0)", "how": "constant"},
+        {"line": 721, "was": "Vevap / tStep", "now": "Vevap * (1.0 / tStep)", "how": "reciprocal"},
+        {"line": 721, "was": "Vevap / tStep / area", "now": "Vevap / tStep * (1.0 / area)", "how": "reciprocal"},
+        {"line": 722, "was": "(Vinfil + VlidInfil) / tStep", "now": "(Vinfil + VlidInfil) * (1.0 / tStep)", "how": "reciprocal"},
+        {"line": 722, "was": "(Vinfil + VlidInfil) / tStep / area", "now": "(Vinfil + VlidInfil) / tStep * (1.0 / area)", "how": "reciprocal"},
+        {"line": 729, "was": "vOutflow / tStep", "now": "vOutflow * (1.0 / tStep)", "how": "reciprocal"},
+        {"line": 737, "was": "VlidDrain/tStep", "now": "VlidDrain* (1.0 / tStep)", "how": "reciprocal"},
+        {"line": 753, "was": "runoff / area", "now": "runoff * (1.0 / area)", "how": "reciprocal"},
+        {"line": 938, "was": "subarea->depth / tStep", "now": "subarea->depth * (1.0 / tStep)", "how": "reciprocal"}
+      ],
+      "edits": [[33965, 0, ")"], [33958, 1, "* (1.0 / "], [27753, 0, ")"], [27747, 1, "* (1.0 / "], [27179, 0, ")"], [27173, 1, "* (1.0 / "], [26820, 0, ")"], [26813, 1, "* (1.0 / "], [26503, 0, ")"], [26497, 1, "* (1.0 / "], [26496, 0, ")"], [26489, 1, "* (1.0 / "], [26438, 0, ")"], [26432, 1, "* (1.0 / "], [26431, 0, ")"], [26424, 1, "* (1.0 / "], [12510, 0, ")"], [12504, 1, "* (1.0 / "], [10127, 0, ")"], [10120, 1, "* (1.0 / "], [10039, 0, ")"], [10032, 1, "* (1.0 / "], [9957, 0, ")"], [9941, 1, "* (1.0 / "], [9892, 0, ")"], [9876, 1, "* (1.0 / "], [9588, 0, "))"], [9580, 2, "*= (1.0 / ("], [7788, 0, ")"], [7781, 1, "* (1.0 / "], [7694, 0, ")"], [7687, 1, "* (1.0 / "]]
+    },
+    "surfqual.c": {
+      "before": "d7c9776f56e2fcf36a0f7a7862614ed37290fd35934e7385673f9fe9a30cb43e",
+      "after": "a220912ae6fa79831322aa1285306549303d6c6a368aabb50b61e9024d13c56f",
+      "changes": [
+        {"line": 286, "was": "cOut / LperFT3", "now": "cOut * (1.0 / LperFT3)", "how": "constant"}
+      ],
+      "edits": [[11627, 0, ")"], [11618, 1, "* (1.0 / "]]
+    },
+    "swmm5.c": {
+      "before": "fac69d9d4438ae17043889b683747305229740caed2e60e2ff9f0a1186ee06ac",
+      "after": "b48c46f7ba8d666e401f494ad20b578772e4a530509b15719ea5fcc804b56f09",
+      "changes": [
+        {"line": 447, "was": "NewRoutingTime / MSECperDAY", "now": "NewRoutingTime * (1.0 / MSECperDAY)", "how": "constant"},
+        {"line": 505, "was": "NewRoutingTime / MSECperDAY", "now": "NewRoutingTime * (1.0 / MSECperDAY)", "how": "constant"},
+        {"line": 543, "was": "(RoutingDuration - NewRoutingTime) / 1000.0", "now": "(RoutingDuration - NewRoutingTime) * (1.0 / 1000.0)", "how": "constant"},
+        {"line": 1551, "was": "(elapsedMsec+1)/1000.0", "now": "(elapsedMsec+1)* (1.0 / 1000.0)", "how": "constant"},
+        {"line": 1709, "was": "elapsedTime / 1000.0", "now": "elapsedTime * (1.0 / 1000.0)", "how": "constant"},
+        {"line": 1709, "was": "elapsedTime / 1000.0 / 3600.0", "now": "elapsedTime / 1000.0 * (1.0 / 3600.0)", "how": "constant"}
+      ],
+      "edits": [[53508, 0, ")"], [53500, 1, "* (1.0 / "], [53499, 0, ")"], [53491, 1, "* (1.0 / "], [48608, 0, ")"], [48601, 1, "* (1.0 / "], [18078, 0, ")"], [18070, 1, "* (1.0 / "], [16939, 0, ")"], [16927, 1, "* (1.0 / "], [15123, 0, ")"], [15111, 1, "* (1.0 / "]]
+    },
+    "table.c": {
+      "before": "5a9a7485445cdb5a1ab34d1aea219ba5f0e50730cfebd31949b60f5db9b5972e",
+      "after": "7e642e0eb7a9a2464d7ed84ed5d77b83f793aeaafafddaa94cf123424e1b1188",
+      "changes": [
+        {"line": 61, "was": "(y1 + y2) / 2.", "now": "(y1 + y2) * (1.0 / 2.)", "how": "constant"},
+        {"line": 174, "was": "t /= 24.0", "now": "t *= (1.0 / ( 24.0))", "how": "constant"},
+        {"line": 609, "was": "(a1/x1) * x * x / 2.0", "now": "(a1/x1) * x * x * (1.0 / 2.0)", "how": "constant"},
+        {"line": 620, "was": "(a1 + a) / 2.0", "now": "(a1 + a) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 627, "was": "(a1 + entry->y) / 2.0", "now": "(a1 + entry->y) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 641, "was": "a1 * a1 / s / 2.0", "now": "a1 * a1 / s * (1.0 / 2.0)", "how": "constant"},
+        {"line": 644, "was": "(a1 + a) / 2.0", "now": "(a1 + a) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 668, "was": "a1 * d1 / 2.0", "now": "a1 * d1 * (1.0 / 2.0)", "how": "constant"},
+        {"line": 683, "was": "(a1 + a2) / 2.0", "now": "(a1 + a2) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 885, "was": "t /= 24.0", "now": "t *= (1.0 / ( 24.0))", "how": "constant"}
+      ],
+      "edits": [[26301, 0, "))"], [26294, 2, "*= (1.0 / ("], [19994, 0, ")"], [19989, 1, "* (1.0 / "], [19626, 0, ")"], [19621, 1, "* (1.0 / "], [18950, 0, ")"], [18945, 1, "* (1.0 / "], [18845, 0, ")"], [18840, 1, "* (1.0 / "], [18505, 0, ")"], [18500, 1, "* (1.0 / "], [18275, 0, ")"], [18270, 1, "* (1.0 / "], [17911, 0, ")"], [17906, 1, "* (1.0 / "], [6245, 0, "))"], [6238, 2, "*= (1.0 / ("], [2393, 0, ")"], [2389, 1, "* (1.0 / "]]
+    },
+    "transect.c": {
+      "before": "ed1789f82c90fdda58d94173e8ee8555831a19f1ae24ae3f0fe115d6b6e3f7ce",
+      "after": "49d3542612f6da0758114fa5a9d1e1bf11198e255f1bf72b6f5ce439fd331873",
+      "changes": [
+        {"line": 345, "was": "x[3] / UCF(LENGTH)", "now": "x[3] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 346, "was": "x[4] / UCF(LENGTH)", "now": "x[4] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 353, "was": "x[9] / UCF(LENGTH)", "now": "x[9] * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 374, "was": "x * Xfactor / UCF(LENGTH)", "now": "x * Xfactor * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 377, "was": "(y + Yfactor) / UCF(LENGTH)", "now": "(y + Yfactor) * (1.0 / UCF(LENGTH))", "how": "reciprocal"},
+        {"line": 463, "was": "qSum * Nchannel / 1.49", "now": "qSum * Nchannel * (1.0 / 1.49)", "how": "constant"},
+        {"line": 503, "was": "width * ( (y - yhi) + (y - ylo) ) / 2.0", "now": "width * ( (y - yhi) + (y - ylo) ) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 511, "was": "width * (yhi - ylo) / 2.0", "now": "width * (yhi - ylo) * (1.0 / 2.0)", "how": "constant"}
+      ],
+      "edits": [[17085, 0, ")"], [17080, 1, "* (1.0 / "], [16859, 0, ")"], [16854, 1, "* (1.0 / "], [15578, 0, ")"], [15572, 1, "* (1.0 / "], [12715, 0, ")"], [12702, 1, "* (1.0 / "], [12600, 0, ")"], [12587, 1, "* (1.0 / "], [11933, 0, ")"], [11920, 1, "* (1.0 / "], [11483, 0, ")"], [11470, 1, "* (1.0 / "], [11407, 0, ")"], [11394, 1, "* (1.0 / "]]
+    },
+    "treatmnt.c": {
+      "before": "d02328fcbbc9ef952209191cdebc46f59526723bb82e62aae8d3017dca739ee2",
+      "after": "84f0d48744bf02acc750857ee1be63cee776e9a93db6994750c49c70f9b6aaa9",
+      "changes": [
+        {"line": 195, "was": "wIn[p]/qIn", "now": "wIn[p]* (1.0 / qIn)", "how": "reciprocal"},
+        {"line": 361, "was": "Storage[Node[J].subIndex].hrt / 3600.0", "now": "Storage[Node[J].subIndex].hrt * (1.0 / 3600.0)", "how": "constant"},
+        {"line": 372, "was": "(Node[J].oldDepth + Node[J].newDepth) / 2.0", "now": "(Node[J].oldDepth + Node[J].newDepth) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 378, "was": "(a1 + a2) / 2.0", "now": "(a1 + a2) * (1.0 / 2.0)", "how": "constant"}
+      ],
+      "edits": [[12783, 0, ")"], [12778, 1, "* (1.0 / "], [12537, 0, ")"], [12532, 1, "* (1.0 / "], [12206, 0, ")"], [12198, 1, "* (1.0 / "], [6673, 0, ")"], [6669, 1, "* (1.0 / "]]
+    },
+    "xsect.c": {
+      "before": "fd7e09e7cf59778f13e8c5242f9f5c94a92e0f7c5caf67756f9984e309b92c3a",
+      "after": "a419a00cabf90655f655f44dc1bd1ba8600fbdceb1d551583bd75ca61a36c94a",
+      "changes": [
+        {"line": 269, "was": "p[0]/ucf", "now": "p[0]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 279, "was": "p[1]/ucf", "now": "p[1]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 367, "was": "p[0]/ucf", "now": "p[0]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 368, "was": "p[1]/ucf", "now": "p[1]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 370, "was": "xsect->aFull / (2.0 * (xsect->yFull + xsect->wMax))", "now": "xsect->aFull * (1.0 / (2.0 * (xsect->yFull + xsect->wMax)))", "how": "reciprocal"},
+        {"line": 379, "was": "p[0]/ucf", "now": "p[0]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 380, "was": "p[1]/ucf", "now": "p[1]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 393, "was": "p[0]/ucf", "now": "p[0]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 394, "was": "p[1]/ucf", "now": "p[1]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 395, "was": "p[2]/ucf", "now": "p[2]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 399, "was": "xsect->yBot * xsect->wMax / 2.0", "now": "xsect->yBot * xsect->wMax * (1.0 / 2.0)", "how": "constant"},
+        {"line": 402, "was": "xsect->wMax / xsect->yBot / 2.0", "now": "xsect->wMax / xsect->yBot * (1.0 / 2.0)", "how": "constant"},
+        {"line": 407, "was": "xsect->yBot / 2.0", "now": "xsect->yBot * (1.0 / 2.0)", "how": "constant"},
+        {"line": 417, "was": "p[1]/2.0", "now": "p[1]* (1.0 / 2.0)", "how": "constant"},
+        {"line": 417, "was": "p[1]/2.0", "now": "p[1]* (1.0 / 2.0)", "how": "constant"},
+        {"line": 418, "was": "p[0]/ucf", "now": "p[0]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 419, "was": "p[1]/ucf", "now": "p[1]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 420, "was": "p[2]/ucf", "now": "p[2]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 423, "was": "xsect->wMax / 2.0", "now": "xsect->wMax * (1.0 / 2.0)", "how": "constant"},
+        {"line": 426, "was": "xsect->rBot * xsect->rBot / 2.0", "now": "xsect->rBot * xsect->rBot * (1.0 / 2.0)", "how": "constant"},
+        {"line": 431, "was": "xsect->rBot/2.0", "now": "xsect->rBot* (1.0 / 2.0)", "how": "constant"},
+        {"line": 434, "was": "theta/2.0", "now": "theta* (1.0 / 2.0)", "how": "constant"},
+        {"line": 448, "was": "p[1]/2.0", "now": "p[1]* (1.0 / 2.0)", "how": "constant"},
+        {"line": 448, "was": "p[1]/2.0", "now": "p[1]* (1.0 / 2.0)", "how": "constant"},
+        {"line": 449, "was": "p[0]/ucf", "now": "p[0]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 450, "was": "p[1]/ucf", "now": "p[1]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 453, "was": "p[2]/ucf", "now": "p[2]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 456, "was": "xsect->wMax / 2.0", "now": "xsect->wMax * (1.0 / 2.0)", "how": "constant"},
+        {"line": 460, "was": "theta/2.0", "now": "theta* (1.0 / 2.0)", "how": "constant"},
+        {"line": 465, "was": "xsect->rBot * xsect->rBot / 2.0", "now": "xsect->rBot * xsect->rBot * (1.0 / 2.0)", "how": "constant"},
+        {"line": 483, "was": "p[0]/ucf", "now": "p[0]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 487, "was": "p[1]/ucf", "now": "p[1]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 490, "was": "( p[2] + p[3] )/2.0", "now": "( p[2] + p[3] )* (1.0 / 2.0)", "how": "constant"},
+        {"line": 507, "was": "p[0]/ucf", "now": "p[0]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 508, "was": "p[1]/ucf", "now": "p[1]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 512, "was": "xsect->wMax / xsect->yFull / 2.", "now": "xsect->wMax / xsect->yFull * (1.0 / 2.)", "how": "constant"},
+        {"line": 525, "was": "p[0]/ucf", "now": "p[0]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 526, "was": "p[1]/ucf", "now": "p[1]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 530, "was": "xsect->wMax / 2.0", "now": "xsect->wMax * (1.0 / 2.0)", "how": "constant"},
+        {"line": 540, "was": "p[0]/ucf", "now": "p[0]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 541, "was": "p[1]/ucf", "now": "p[1]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 544, "was": "xsect->wMax / (xsect->sBot + 1)", "now": "xsect->wMax * (1.0 / (xsect->sBot + 1))", "how": "reciprocal"},
+        {"line": 546, "was": "xsect->yFull * xsect->wMax / (xsect->sBot+1)", "now": "xsect->yFull * xsect->wMax * (1.0 / (xsect->sBot+1))", "how": "reciprocal"},
+        {"line": 559, "was": "MinorAxis_Ellipse[index]/12.", "now": "MinorAxis_Ellipse[index]* (1.0 / 12.)", "how": "constant"},
+        {"line": 560, "was": "MajorAxis_Ellipse[index]/12.", "now": "MajorAxis_Ellipse[index]* (1.0 / 12.)", "how": "constant"},
+        {"line": 567, "was": "p[0]/ucf", "now": "p[0]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 571, "was": "p[1]/ucf", "now": "p[1]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 587, "was": "MajorAxis_Ellipse[index]/12.", "now": "MajorAxis_Ellipse[index]* (1.0 / 12.)", "how": "constant"},
+        {"line": 588, "was": "MinorAxis_Ellipse[index]/12.", "now": "MinorAxis_Ellipse[index]* (1.0 / 12.)", "how": "constant"},
+        {"line": 598, "was": "p[0]/ucf", "now": "p[0]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 599, "was": "p[1]/ucf", "now": "p[1]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 615, "was": "Yfull_Arch[index]/12.", "now": "Yfull_Arch[index]* (1.0 / 12.)", "how": "constant"},
+        {"line": 616, "was": "Wmax_Arch[index]/12.", "now": "Wmax_Arch[index]* (1.0 / 12.)", "how": "constant"},
+        {"line": 623, "was": "p[0]/ucf", "now": "p[0]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 624, "was": "p[1]/ucf", "now": "p[1]* (1.0 / ucf)", "how": "reciprocal"},
+        {"line": 695, "was": "yFull * (double)iMax / (double)(N_SHAPE_TBL-1)", "now": "yFull * (double)iMax * (1.0 / (double)(N_SHAPE_TBL-1))", "how": "reciprocal"},
+        {"line": 1157, "was": "s / xsect->sFull", "now": "s * (1.0 / xsect->sFull)", "how": "reciprocal"},
+        {"line": 1265, "was": "SQR(q) / GRAVITY", "now": "SQR(q) * (1.0 / GRAVITY)", "how": "constant"},
+        {"line": 1306, "was": "xsect->aFull / (PI / 4.0 * SQR(xsect->yFull))", "now": "xsect->aFull * ((1.0 / (PI / 4.0)) / SQR(xsect->yFull))", "how": "by hand: 1 / (constant * x) is computed as (1 / constant) / x"},
+        {"line": 1436, "was": "a / xsect->aFull", "now": "a * (1.0 / xsect->aFull)", "how": "reciprocal"},
+        {"line": 1441, "was": "alpha / delta", "now": "alpha * ((double)nItems-1)", "how": "by hand: delta is 1 / (nItems - 1): dividing by it is computed as multiplying by nItems - 1"},
+        {"line": 1445, "was": "(table[i+1] - table[i]) / delta", "now": "(table[i+1] - table[i]) * ((double)nItems-1)", "how": "by hand: same"},
+        {"line": 1448, "was": "dSdA * xsect->sFull / xsect->aFull", "now": "dSdA * xsect->sFull * (1.0 / xsect->aFull)", "how": "reciprocal"},
+        {"line": 1488, "was": "x / delta", "now": "x * ((double)nItems-1)", "how": "by hand: same"},
+        {"line": 1496, "was": "(table[i+1] - table[i]) / delta", "now": "(table[i+1] - table[i]) * ((double)nItems-1)", "how": "by hand: same"},
+        {"line": 1502, "was": "table[i]/2.0", "now": "table[i]* (1.0 / 2.0)", "how": "constant"},
+        {"line": 1502, "was": "table[i+2]/2.0", "now": "table[i+2]* (1.0 / 2.0)", "how": "constant"},
+        {"line": 1650, "was": "xsect->yFull / 25.", "now": "xsect->yFull * (1.0 / 25.)", "how": "constant"},
+        {"line": 1763, "was": "(xsect->sFull - xsect->sMax) * (a/xsect->aFull - alfMax) / (1.0 - alfMax)", "now": "(xsect->sFull - xsect->sMax) * (a/xsect->aFull - alfMax) * (1.0 / (1.0 - alfMax))", "how": "reciprocal"},
+        {"line": 1780, "was": "(xsect->sFull - xsect->sMax) /", "now": "(xsect->sFull - xsect->sMax) *", "how": "by hand: 1 / (constant * x) is computed as (1 / constant) / x"},
+        {"line": 1781, "was": "((1.0 - alfMax) * xsect->aFull)", "now": "((1.0 / (1.0 - alfMax)) / xsect->aFull)", "how": "by hand: same"},
+        {"line": 1800, "was": "(a/xsect->aFull - RECT_ALFMAX) / (1.0 - RECT_ALFMAX)", "now": "(a/xsect->aFull - RECT_ALFMAX) * (1.0 / (1.0 - RECT_ALFMAX))", "how": "reciprocal"},
+        {"line": 1862, "was": "alf / (1.0 - RECT_TRIANG_ALFMAX)", "now": "alf * (1.0 / (1.0 - RECT_TRIANG_ALFMAX))", "how": "reciprocal"},
+        {"line": 1873, "was": "(xsect->sFull - xsect->sMax) * (a/xsect->aFull - alfMax) / (1.0 - alfMax)", "now": "(xsect->sFull - xsect->sMax) * (a/xsect->aFull - alfMax) * (1.0 / (1.0 - alfMax))", "how": "reciprocal"},
+        {"line": 1888, "was": "(xsect->sFull - xsect->sMax) / ((1.0 - alfMax) * xsect->aFull)", "now": "(xsect->sFull - xsect->sMax) * ((1.0 / (1.0 - alfMax)) / xsect->aFull)", "how": "by hand: same"},
+        {"line": 1913, "was": "y * xsect->sBot / (2. * xsect->rBot)", "now": "y * xsect->sBot * (1.0 / (2. * xsect->rBot))", "how": "reciprocal"},
+        {"line": 1923, "was": "alf / (1.0 - RECT_TRIANG_ALFMAX)", "now": "alf * (1.0 / (1.0 - RECT_TRIANG_ALFMAX))", "how": "reciprocal"},
+        {"line": 1962, "was": "xsect->wMax/2.0", "now": "xsect->wMax* (1.0 / 2.0)", "how": "constant"},
+        {"line": 1967, "was": "arg / (1.0 - RECT_ROUND_ALFMAX)", "now": "arg * (1.0 / (1.0 - RECT_ROUND_ALFMAX))", "how": "reciprocal"},
+        {"line": 1988, "was": "(xsect->sFull - xsect->sMax) * (a / xsect->aFull - alfMax) / (1.0 - alfMax)", "now": "(xsect->sFull - xsect->sMax) * (a / xsect->aFull - alfMax) * (1.0 / (1.0 - alfMax))", "how": "reciprocal"},
+        {"line": 2022, "was": "(xsect->sFull - xsect->sMax) /", "now": "(xsect->sFull - xsect->sMax) *", "how": "by hand: same"},
+        {"line": 2023, "was": "((1.0 - alfMax) * xsect->aFull)", "now": "((1.0 / (1.0 - alfMax)) / xsect->aFull)", "how": "by hand: same"},
+        {"line": 2136, "was": "2.0 * a / xsect->wMax", "now": "2.0 * a * (1.0 / xsect->wMax)", "how": "reciprocal"},
+        {"line": 2188, "was": "( sqrt( xsect->yBot*xsect->yBot + 4.*xsect->sBot*a ) - xsect->yBot )/(2. * xsect->sBot)", "now": "( sqrt( xsect->yBot*xsect->yBot + 4.*xsect->sBot*a ) - xsect->yBot )* (1.0 / (2. * xsect->sBot))", "how": "reciprocal"},
+        {"line": 2260, "was": "(y * xsect->sBot) / (2. * xsect->rBot)", "now": "(y * xsect->sBot) * (1.0 / (2. * xsect->rBot))", "how": "reciprocal"},
+        {"line": 2326, "was": "(xsect->sBot + 1.0) * xsect->rBot / 2.0", "now": "(xsect->sBot + 1.0) * xsect->rBot * (1.0 / 2.0)", "how": "constant"},
+        {"line": 2408, "was": "a / xsect->aFull", "now": "a * (1.0 / xsect->aFull)", "how": "reciprocal"},
+        {"line": 2415, "was": "theta * xsect->yFull / 2.0", "now": "theta * xsect->yFull * (1.0 / 2.0)", "how": "constant"},
+        {"line": 2512, "was": "a/r", "now": "a* (1.0 / r)", "how": "reciprocal"},
+        {"line": 2539, "was": "theta * theta / 16.0", "now": "theta * theta * (1.0 / 16.0)", "how": "constant"},
+        {"line": 2542, "was": "theta/2.", "now": "theta* (1.0 / 2.)", "how": "constant"},
+        {"line": 2542, "was": "(1.0 - cos(theta/2.)) / 2.0", "now": "(1.0 - cos(theta/2.)) * (1.0 / 2.0)", "how": "constant"},
+        {"line": 2553, "was": "pow(theta, 13./3.) / 124.4797", "now": "pow(theta, 13./3.) * (1.0 / 124.4797)", "how": "constant"},
+        {"line": 2556, "was": "pow((theta - sin(theta)), 5./3.) / (2.0 * PI)", "now": "pow((theta - sin(theta)), 5./3.) * (1.0 / (2.0 * PI))", "how": "reciprocal"},
+        {"line": 2556, "was": "pow((theta - sin(theta)), 5./3.) / (2.0 * PI) / pow(theta, 2./3.)", "now": "pow((theta - sin(theta)), 5./3.) / (2.0 * PI) * (1.0 / pow(theta, 2./3.))", "how": "reciprocal"},
+        {"line": 2567, "was": "theta*theta*theta / 37.6911", "now": "theta*theta*theta * (1.0 / 37.6911)", "how": "constant"},
+        {"line": 2570, "was": "(theta - sin(theta)) / (2.0 * PI)", "now": "(theta - sin(theta)) * (1.0 / (2.0 * PI))", "how": "reciprocal"},
+        {"line": 2578, "was": "5.08 * (alpha - 0.04) / 0.96", "now": "5.08 * (alpha - 0.04) * (1.0 / 0.96)", "how": "constant"},
+        {"line": 2598, "was": "1.12 * (psi - 0.90) / 0.176", "now": "1.12 * (psi - 0.90) * (1.0 / 0.176)", "how": "constant"},
+        {"line": 2599, "was": "1.03 * (psi - 0.5) / 0.4", "now": "1.03 * (psi - 0.5) * (1.0 / 0.4)", "how": "constant"},
+        {"line": 2600, "was": "1.94 * (psi - 0.015) / 0.485", "now": "1.94 * (psi - 0.015) * (1.0 / 0.485)", "how": "constant"},
+        {"line": 2612, "was": "ap * theta / t3", "now": "ap * theta * (1.0 / t3)", "how": "reciprocal"},
+        {"line": 2613, "was": "ap*(2./3.)/t3", "now": "ap*(2./3.)* (1.0 / t3)", "how": "reciprocal"}
+      ],
+      "edits": [[83336, 0, ")"], [83333, 1, "* (1.0 / "], [83284, 0, ")"], [83280, 1, "* (1.0 / "], [82902, 0, ")"], [82895, 1, "* (1.0 / "], [82832, 0, ")"], [82827, 1, "* (1.0 / "], [82765, 0, ")"], [82758, 1, "* (1.0 / "], [82169, 0, ")"], [82163, 1, "* (1.0 / "], [82011, 0, ")"], [81999, 1, "* (1.0 / "], [81927, 0, ")"], [81918, 1, "* (1.0 / "], [81686, 0, ")"], [81667, 1, "* (1.0 / "], [81666, 0, ")"], [81654, 1, "* (1.0 / "], [81566, 0, ")"], [81556, 1, "* (1.0 / "], [81315, 0, ")"], [81310, 1, "* (1.0 / "], [81307, 0, ")"], [81304, 1, "* (1.0 / "], [81233, 0, ")"], [81227, 1, "* (1.0 / "], [80423, 0, ")"], [80421, 1, "* (1.0 / "], [77932, 0, ")"], [77927, 1, "* (1.0 / "], [77690, 0, ")"], [77676, 1, "* (1.0 / "], [75586, 0, ")"], [75581, 1, "* (1.0 / "], [73927, 0, ")"], [73907, 1, "* (1.0 / "], [71979, 0, ")"], [71960, 1, "* (1.0 / "], [70370, 0, ")"], [70357, 1, "* (1.0 / "], [66758, 31, "((1.0 / (1.0 - alfMax)) / xsect->aFull)"], [66712, 30, "(xsect->sFull - xsect->sMax) *"], [65823, 0, ")"], [65807, 1, "* (1.0 / "], [65223, 0, ")"], [65196, 1, "* (1.0 / "], [65015, 0, ")"], [65011, 1, "* (1.0 / "], [63770, 0, ")"], [63742, 1, "* (1.0 / "], [63432, 0, ")"], [63412, 1, "* (1.0 / "], [62445, 62, "(xsect->sFull - xsect->sMax) * ((1.0 / (1.0 - alfMax)) / xsect->aFull)"], [62048, 0, ")"], [62032, 1, "* (1.0 / "], [61666, 0, ")"], [61638, 1, "* (1.0 / "], [59832, 0, ")"], [59811, 1, "* (1.0 / "], [59139, 31, "((1.0 / (1.0 - alfMax)) / xsect->aFull)"], [59093, 30, "(xsect->sFull - xsect->sMax) *"], [58705, 0, ")"], [58689, 1, "* (1.0 / "], [55260, 0, ")"], [55255, 1, "* (1.0 / "], [50268, 0, ")"], [50264, 1, "* (1.0 / "], [50238, 0, ")"], [50234, 1, "* (1.0 / "], [50045, 31, "(table[i+1] - table[i]) * ((double)nItems-1)"], [49807, 9, "x * ((double)nItems-1)"], [48489, 0, ")"], [48475, 1, "* (1.0 / "], [48362, 31, "(table[i+1] - table[i]) * ((double)nItems-1)"], [48238, 13, "alpha * ((double)nItems-1)"], [48105, 0, ")"], [48091, 1, "* (1.0 / "], [44153, 45, "xsect->aFull * ((1.0 / (PI / 4.0)) / SQR(xsect->yFull))"], [42857, 0, ")"], [42848, 1, "* (1.0 / "], [39832, 0, ")"], [39818, 1, "* (1.0 / "], [26090, 0, ")"], [26065, 1, "* (1.0 / "], [23899, 0, ")"], [23895, 1, "* (1.0 / "], [23862, 0, ")"], [23858, 1, "* (1.0 / "], [23568, 0, ")"], [23564, 1, "* (1.0 / "], [23489, 0, ")"], [23485, 1, "* (1.0 / "], [22877, 0, ")"], [22873, 1, "* (1.0 / "], [22841, 0, ")"], [22837, 1, "* (1.0 / "], [22548, 0, ")"], [22544, 1, "* (1.0 / "], [22491, 0, ")"], [22487, 1, "* (1.0 / "], [21855, 0, ")"], [21851, 1, "* (1.0 / "], [21734, 0, ")"], [21730, 1, "* (1.0 / "], [21526, 0, ")"], [21522, 1, "* (1.0 / "], [21469, 0, ")"], [21465, 1, "* (1.0 / "], [20942, 0, ")"], [20925, 1, "* (1.0 / "], [20817, 0, ")"], [20798, 1, "* (1.0 / "], [20689, 0, ")"], [20685, 1, "* (1.0 / "], [20656, 0, ")"], [20652, 1, "* (1.0 / "], [20288, 0, ")"], [20283, 1, "* (1.0 / "], [20134, 0, ")"], [20130, 1, "* (1.0 / "], [20101, 0, ")"], [20097, 1, "* (1.0 / "], [19632, 0, ")"], [19628, 1, "* (1.0 / "], [19503, 0, ")"], [19499, 1, "* (1.0 / "], [19470, 0, ")"], [19466, 1, "* (1.0 / "], [18800, 0, ")"], [18796, 1, "* (1.0 / "], [18715, 0, ")"], [18711, 1, "* (1.0 / "], [18617, 0, ")"], [18613, 1, "* (1.0 / "], [17937, 0, ")"], [17910, 1, "* (1.0 / "], [17716, 0, ")"], [17712, 1, "* (1.0 / "], [17575, 0, ")"], [17570, 1, "* (1.0 / "], [17491, 0, ")"], [17487, 1, "* (1.0 / "], [17420, 0, ")"], [17416, 1, "* (1.0 / "], [17387, 0, ")"], [17383, 1, "* (1.0 / "], [17354, 0, ")"], [17350, 1, "* (1.0 / "], [17336, 0, ")"], [17332, 1, "* (1.0 / "], [16730, 0, ")"], [16726, 1, "* (1.0 / "], [16622, 0, ")"], [16618, 1, "* (1.0 / "], [16448, 0, ")"], [16420, 1, "* (1.0 / "], [16314, 0, ")"], [16309, 1, "* (1.0 / "], [16230, 0, ")"], [16226, 1, "* (1.0 / "], [16197, 0, ")"], [16193, 1, "* (1.0 / "], [16164, 0, ")"], [16160, 1, "* (1.0 / "], [16131, 0, ")"], [16127, 1, "* (1.0 / "], [16113, 0, ")"], [16109, 1, "* (1.0 / "], [15666, 0, ")"], [15661, 1, "* (1.0 / "], [15476, 0, ")"], [15471, 1, "* (1.0 / "], [15378, 0, ")"], [15373, 1, "* (1.0 / "], [15245, 0, ")"], [15241, 1, "* (1.0 / "], [15212, 0, ")"], [15208, 1, "* (1.0 / "], [15179, 0, ")"], [15175, 1, "* (1.0 / "], [14648, 0, ")"], [14644, 1, "* (1.0 / "], [14615, 0, ")"], [14611, 1, "* (1.0 / "], [14286, 0, ")"], [14248, 1, "* (1.0 / "], [14159, 0, ")"], [14155, 1, "* (1.0 / "], [14126, 0, ")"], [14122, 1, "* (1.0 / "], [10766, 0, ")"], [10762, 1, "* (1.0 / "], [10375, 0, ")"], [10371, 1, "* (1.0 / "]]
+    }
+  }
+}

@@ -34,10 +34,8 @@ function expectSameNumbers(result: RunResult, name: string): void {
   const [ours, theirs] = [numbersOf(result.output as ArrayBuffer), numbersOf(bytesOf(name).buffer)];
   expect(ours.head).toEqual(theirs.head);
   expect(ours.dates).toEqual(theirs.dates);
-  expect(ours.values).toHaveLength(theirs.values.length);
-  // Seven digits is what a 4-byte number holds; the last one depends on the compiler.
-  const worst = Math.max(...theirs.values.map((value, i) => Math.abs((ours.values[i] as number) - value) / Math.max(Math.abs(value), 1e-6)));
-  expect(worst).toBeLessThan(1e-6);
+  // Every number, to its last bit: the engine is built to round as EPA's program does (engine/epa-arithmetic.json).
+  expect(ours.values).toEqual(theirs.values);
 }
 
 describe('the engine', () => {

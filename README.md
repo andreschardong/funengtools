@@ -78,10 +78,13 @@ the chart; it is set by either slider, by Play or by a click in the chart.
   an index made once for each state of the model: reading the fields of 4,000 pipes takes a third of a second.
 - Two runs are compared part by part (`src/swmm/results/compare.ts`), and `src/swmm/app/versus.ts` puts it in words. A
   difference under 1% is left out, because SWMM's own tolerances move a number that far.
-- The engine is EPA's C code, unchanged, compiled to WebAssembly and run in a worker (`engine/`, `src/swmm/engine/`).
-- On 34 test models it stops at the same errors and gives the same warnings as EPA's Windows program. Most results match
-  to the last digit that SWMM saves. On five models the two compilers drift apart as the run goes on, by up to 2% of a
-  peak, and on one large, unstable model a few pipes differ by up to 19% for moments. `engine/README.md` has the numbers.
+- The engine is EPA's C code compiled to WebAssembly and run in a worker (`engine/`, `src/swmm/engine/`). EPA's Windows
+  build computes 550 of SWMM's divisions as multiplications; `engine/epa-arithmetic.json` lists them, read from the
+  listing of Microsoft's compiler, and the build writes them into its copy of the source so that the engine rounds alike.
+- On 34 test models it stops at the same errors and gives the same warnings as EPA's Windows program. On 22 of the 32
+  with results every saved number is the same to the last bit, and on four more a few differ in the last digit. The
+  other six do not settle: EPA's own program changes their reports when one pipe is made a millionth of a millionth
+  longer. `engine/README.md` has the numbers.
 - This page is its own site, with its own Worker, so that only its scripts may compile WebAssembly.
 
 ## Canadian weather data, ready to use

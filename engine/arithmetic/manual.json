@@ -1,0 +1,72 @@
+[
+ {
+  "file": "xsect.c",
+  "line": 1306,
+  "old": "xsect->aFull / (PI / 4.0 * SQR(xsect->yFull))",
+  "new": "xsect->aFull * ((1.0 / (PI / 4.0)) / SQR(xsect->yFull))",
+  "why": "1 / (constant * x) is computed as (1 / constant) / x"
+ },
+ {
+  "file": "xsect.c",
+  "line": 1441,
+  "old": "alpha / delta",
+  "new": "alpha * ((double)nItems-1)",
+  "why": "delta is 1 / (nItems - 1): dividing by it is computed as multiplying by nItems - 1"
+ },
+ {
+  "file": "xsect.c",
+  "line": 1445,
+  "old": "(table[i+1] - table[i]) / delta",
+  "new": "(table[i+1] - table[i]) * ((double)nItems-1)",
+  "why": "same"
+ },
+ {
+  "file": "xsect.c",
+  "line": 1488,
+  "old": "x / delta",
+  "new": "x * ((double)nItems-1)",
+  "why": "same"
+ },
+ {
+  "file": "xsect.c",
+  "line": 1496,
+  "old": "(table[i+1] - table[i]) / delta",
+  "new": "(table[i+1] - table[i]) * ((double)nItems-1)",
+  "why": "same"
+ },
+ {
+  "file": "xsect.c",
+  "line": 1780,
+  "old": "(xsect->sFull - xsect->sMax) /",
+  "new": "(xsect->sFull - xsect->sMax) *",
+  "why": "1 / (constant * x) is computed as (1 / constant) / x"
+ },
+ {
+  "file": "xsect.c",
+  "line": 1781,
+  "old": "((1.0 - alfMax) * xsect->aFull)",
+  "new": "((1.0 / (1.0 - alfMax)) / xsect->aFull)",
+  "why": "same"
+ },
+ {
+  "file": "xsect.c",
+  "line": 1888,
+  "old": "(xsect->sFull - xsect->sMax) / ((1.0 - alfMax) * xsect->aFull)",
+  "new": "(xsect->sFull - xsect->sMax) * ((1.0 / (1.0 - alfMax)) / xsect->aFull)",
+  "why": "same"
+ },
+ {
+  "file": "xsect.c",
+  "line": 2022,
+  "old": "(xsect->sFull - xsect->sMax) /",
+  "new": "(xsect->sFull - xsect->sMax) *",
+  "why": "same"
+ },
+ {
+  "file": "xsect.c",
+  "line": 2023,
+  "old": "((1.0 - alfMax) * xsect->aFull)",
+  "new": "((1.0 / (1.0 - alfMax)) / xsect->aFull)",
+  "why": "same"
+ }
+]
