@@ -3,6 +3,7 @@
 // the same at every time of it.
 import { hasElevationOffsets, key, numberOf, rowsOf } from '../../compare/model';
 import type { Model, Section } from '../../compare/model';
+import { slopeFor } from '../edit/slopes';
 import type { Output } from '../results/read';
 import type { Report } from '../results/report';
 import type { Summary } from '../results/summary';
@@ -176,7 +177,7 @@ export function ofModel(model: Model, measure: Measure): Map<string, number> {
       };
       for (const row of rowsOf(model, 'CONDUITS')) {
         const [up, down, length] = [inverts.get(key(row[1] ?? '')), inverts.get(key(row[2] ?? '')), numberOf(row[3])];
-        if (up !== undefined && down !== undefined && length !== null && length > 0) put(row[0], ((end(up, row[5]) - end(down, row[6])) / length) * 100);
+        if (up !== undefined && down !== undefined && length !== null && length > 0) put(row[0], slopeFor(end(up, row[5]) - end(down, row[6]), length) * 100);
       }
     }
   } else if (measure.of === 'node') {

@@ -9,6 +9,7 @@ import type { Kind, Ref } from './objects';
 import { patternsOf, seriesFor, tablesOf } from './named';
 import { aquifersOf, flowFormulas, groundwaterOf, groundwaterValue, setGroundwater } from './groundwater';
 import { airOf, packOf, setPack, snowpacksOf } from './snow';
+import { slopeFor } from './slopes';
 import type { GroundwaterField } from './groundwater';
 import { coverOf, landusesOf, loadOf, massOf, pollutantsOf, setCover, setLoad } from './quality';
 import { addTransect, transectsOf } from './transects';
@@ -749,7 +750,8 @@ export function factsOf(doc: Doc, ref: Ref): [string, string][] {
     return hasElevationOffsets(model) ? (offset === undefined || offset === '*' ? invert : Math.max(value, invert)) : invert + value;
   };
   const fall = end(up, row?.[5]) - end(down, row?.[6]);
-  const slope = fall / length;
+  // SWMM's slope (link.c): the length of a pipe is its length along the slope.
+  const slope = slopeFor(fall, length);
   const facts: [string, string][] = [['Slope', slope === 0 ? 'flat' : `${slope < 0 ? '−' : ''}${short(Math.abs(slope) * 100)}%${slope < 0 ? ', uphill' : ''}`]];
   const shape = rowOf(model, 'XSECTIONS', ref.id);
   const diameter = numberOf(shape?.[2]);

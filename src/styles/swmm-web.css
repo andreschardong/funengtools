@@ -436,8 +436,8 @@ span.clause-join { padding-left: 2px; line-height: 38px; }
 /* A tool of a part: a number and the button that uses it, set off from the fields above. */
 .props > .pipe-tool { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .pipe-tool > .buttons { grid-column: 1 / -1; margin-top: 4px; }
-#tool-problem:empty { display: none; }
-#tool-problem { color: var(--bad); font-weight: 650; }
+#tool-problem:empty, #slope-problem:empty { display: none; }
+#tool-problem, #slope-problem { color: var(--bad); font-weight: 650; }
 .props .counts { margin-top: 12px; }
 .props .buttons { margin-top: 18px; }
 .props .button { min-height: 42px; padding: 0 14px; }

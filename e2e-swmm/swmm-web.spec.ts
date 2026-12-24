@@ -3191,6 +3191,52 @@ test('splits a pipe at a distance, makes the two one again, and takes lengths fr
   await expect(note(page)).toHaveText('Their lengths are those of the map already.');
 });
 
+test('gives a pipe a slope, by its end or by the node at its end, and says what else moved', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  const want = page.locator('#slope-to');
+  const said = page.locator('#slope-problem');
+  await page.selectOption('#find', { label: 'P3' });
+  await expect(page.locator('#props-title')).toHaveText('Pipe P3');
+  // P3 falls 0.6 m in 100 m, and its end sits on the bottom of MH4: it cannot go lower by itself.
+  await expect(want).toHaveValue('0.6');
+  await want.fill('1');
+  await page.click('#slope-end');
+  await expect(said).toHaveText('At 1% P3 would end 0.4 m below the bottom of MH4. Move MH4 with it, or ask for less.');
+  await want.fill('minus one');
+  await page.click('#slope-end');
+  await expect(said).toHaveText('It needs a number.');
+
+  // Less slope: the end goes up in MH4, and nothing else changes.
+  await want.fill('0.3');
+  await page.click('#slope-end');
+  await expect(note(page)).toHaveText('P3 falls 0.3% now. It ends at 101.7, 0.3 m over the bottom of MH4.');
+  await expect(field(page, 'Above the node at the end')).toHaveValue('0.3');
+  await expect(page.locator('#props .facts')).toContainText('0.3%');
+  await expect(want).toHaveValue('0.3');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+
+  // More slope by the node: MH4 goes down, keeps its rim, and the pipe that leaves it now runs uphill.
+  await want.fill('1');
+  await page.click('#slope-node');
+  await expect(note(page)).toHaveText('P3 falls 1% now: MH4 went down 0.7 m, to 100.7, and its rim stayed where it was. P4 runs uphill now, by 0.1%, P6 falls 1.3% now.');
+  await expect(page.locator('#props .facts')).toContainText('1%');
+  await expect(page.locator('#tab-audit')).toHaveText('Audit (1)');
+  await page.selectOption('#find', { label: 'MH4' });
+  await expect(field(page, 'Invert elevation')).toHaveValue('100.7');
+  await expect(field(page, 'Depth to the rim')).toHaveValue('3.5');
+  await expect(page.locator('#props .facts')).toContainText('104.2 m');
+  await expect(page.locator('#slope-problem')).toHaveCount(0);
+  // SWMM runs it, and the audit's uphill pipe is the one that the note named.
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await tab(page, 'audit');
+  await expect(page.locator('#audit section[data-kind="uphill"] li span')).toHaveText(['P4 starts at 100.7 and ends at 100.8, 0.1 m higher.']);
+  // Undo gives the file its own words back, the zero at the end too.
+  await page.click('#undo');
+  await page.selectOption('#find', { label: 'MH4' });
+  await expect(field(page, 'Invert elevation')).toHaveValue('101.40');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
 test('audits the model: what SWMM will warn of before it runs, the part on the map, what stops it and what a run adds', { tag: '@engines' }, async ({ page }) => {
   await open(page);
   await tab(page, 'audit');

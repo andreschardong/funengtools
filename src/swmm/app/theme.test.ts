@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseModel } from '../../compare/model';
+import { slopeFor } from '../edit/slopes';
 import { readOutput } from '../results/read';
 import { readReport } from '../results/report';
 import { summarize } from '../results/summary';
@@ -104,16 +105,18 @@ describe('the numbers of the model', () => {
 
   it('works out the slope of a pipe from its nodes and its offsets, in percent', () => {
     const slopes = ofModel(model, the('link', 'slope'));
-    expect(slopes.get('P1')).toBeCloseTo((101 - 100.6) / 60 * 100, 10);
+    // SWMM's slope: the length of a pipe is its length along the slope, so 0.4 m in 60 m is a hair more than 0.6667%.
+    expect(slopes.get('P1')).toBeCloseTo(slopeFor(101 - 100.6, 60) * 100, 10);
+    expect(slopes.get('P1')).toBeCloseTo(0.66668, 5);
     // It ends 0.2 m above the bottom of the pond.
-    expect(slopes.get('P2')).toBeCloseTo((100.6 - 99.6) / 45 * 100, 10);
-    expect(slopes.get('P3')).toBeCloseTo(1, 10);
+    expect(slopes.get('P2')).toBeCloseTo(slopeFor(100.6 - 99.6, 45) * 100, 10);
+    expect(slopes.get('P3')).toBeCloseTo(slopeFor(0.7, 70) * 100, 10);
     expect(slopes.size).toBe(3);
   });
 
   it('takes an offset that is an elevation as the invert of the pipe', () => {
     const lifted = parseModel(textOf('pond.inp').replace('[OPTIONS]', '[OPTIONS]\nLINK_OFFSETS ELEVATION').replace(/^P2 .*$/m, 'P2        Fossé_2  Pond     45  0.013  *  99.6'));
-    expect(ofModel(lifted, the('link', 'slope')).get('P2')).toBeCloseTo((100.6 - 99.6) / 45 * 100, 10);
+    expect(ofModel(lifted, the('link', 'slope')).get('P2')).toBeCloseTo(slopeFor(100.6 - 99.6, 45) * 100, 10);
   });
 
   it('reads the inverts of all nodes, and the rim of those that have one', () => {

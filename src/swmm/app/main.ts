@@ -14,6 +14,7 @@ import type { Doc } from '../edit/doc';
 import { NAMES, factsOf, fieldsOf, modelFields } from '../edit/fields';
 import { addArea, addGage, addLink, addNode, areaOf, familyOf, find, lengthOf, measure, nameProblem, namesOf, perArea, place, remove, removeMany, rename, reverse, rowOf, sameRef, setCell, setOutline, troubleOf, write } from '../edit/objects';
 import { joinPipes, joinable, measurePipes, splitPipe } from '../edit/pipes';
+import { setSlope, slopeOf } from '../edit/slopes';
 import type { Family, Kind, Ref } from '../edit/objects';
 import { CRASHED } from '../engine/result';
 import { runModel } from '../engine/run';
@@ -2870,6 +2871,33 @@ function showPanel(): void {
         h('p', { class: 'field-hint', id: 'split-hint' }, 'Its two halves fall as the pipe does now, and its ground lies between the ground of the two ends.'),
         h('p', { class: 'buttons' }, cut),
         refused));
+    }
+    // A slope for the pipe. Its start stays; its end goes up or down in its node, or the node goes with it.
+    const slopeNow = pipeRow && pipeRow.length >= 7 ? slopeOf(modelNow(), ref.id) : null;
+    if (pipeRow && slopeNow !== null) {
+      const [from, to] = [pipeRow[1] as string, pipeRow[2] as string];
+      const said = h('p', { id: 'slope-problem', class: 'field-problem', role: 'alert' });
+      const want = h('input', { id: 'slope-to', type: 'text', inputmode: 'decimal', value: write(Math.max(slopeNow, 0), 3), autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'slope-hint' });
+      const give = (by: 'end' | 'node'): void => {
+        if (!project) return;
+        const wanted = numberOf(want.value.trim().replace(',', '.'));
+        const made = wanted === null ? { problem: 'It needs a number.' } : setSlope(project.doc, ref.id, wanted, by);
+        if ('problem' in made) {
+          said.textContent = made.problem;
+          return;
+        }
+        apply(made.doc, made.notes.join(' '));
+      };
+      const byEnd = h('button', { id: 'slope-end', class: 'button is-quiet', type: 'button' }, 'Move its end');
+      const byNode = h('button', { id: 'slope-node', class: 'button is-quiet', type: 'button' }, `Move ${to}`);
+      byEnd.addEventListener('click', () => give('end'));
+      byNode.addEventListener('click', () => give('node'));
+      bottom.push(h('div', { class: 'field pipe-tool' },
+        h('label', { for: 'slope-to' }, 'A slope for it'),
+        h('div', { class: 'field-box' }, want, h('span', { class: 'unit' }, '%')),
+        h('p', { class: 'field-hint', id: 'slope-hint' }, `Its start at ${from} stays where it is. Moving its end changes this pipe alone. Moving ${to} keeps the rim of ${to} and changes every pipe that meets there.`),
+        h('p', { class: 'buttons' }, byEnd, byNode),
+        said));
     }
     // A junction between two pipes can go, and the two are one pipe.
     const join = ref.kind === 'junction' && joinable(modelNow(), ref.id) ? h('button', { id: 'join-pipes', class: 'button is-quiet', type: 'button' }, 'Make its two pipes one') : null;
