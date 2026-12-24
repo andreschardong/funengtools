@@ -105,6 +105,22 @@ const rulesWith = (doc: Doc, kind: TableKind, name: string): string[] => {
   })).map((rule) => rule.name);
 };
 
+/**
+ * The time series that can be picked for a use. SWMM stops when the series of a rain gauge is used by anything else
+ * (ERR_RAIN_GAGE_TSERIES in gage.c), so a gauge is offered the series that nothing else uses, and anything else the
+ * series that no gauge reads.
+ */
+export function seriesFor(doc: Doc, use: 'rain' | 'other'): string[] {
+  const model = modelOf(doc);
+  if (use === 'other') {
+    const rain = new Set(rowsOf(model, 'RAINGAGES').filter((row) => begins(row[4], 'TIMESERIES')).map((row) => key(row[5] ?? '')));
+    return seriesNames(model).filter((name) => !rain.has(key(name)));
+  }
+  const others = new Set<string>();
+  for (const { section, at } of PLACES.series) if (section !== 'RAINGAGES') for (const row of rowsOf(model, section)) for (const i of at(row)) others.add(key(row[i] ?? ''));
+  return seriesNames(model).filter((name) => !others.has(key(name)) && rulesWith(doc, 'series', name).length === 0);
+}
+
 /** What a table is used for, in words: "the rain of Gauge", "the pump P1", "the rule Gate". */
 export function usesOf(doc: Doc, kind: TableKind, name: string): string[] {
   const model = modelOf(doc);

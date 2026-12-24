@@ -2481,3 +2481,62 @@ test('edits the time series, the curves and the patterns of a model in one place
   await expect(page.locator('#rule-add')).toBeVisible();
   await expect(page.locator('#table-add')).toBeHidden();
 });
+
+test('brings water in at a node: a flow that follows a time series, and a steady flow with a pattern', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  const out = page.locator('#tiles .tile').nth(2);
+  const series = field(page, 'Inflow that changes');
+  const name = page.locator('#tables [data-field="name"]');
+  const uses = page.locator('.table-uses');
+  await expect(out).toContainText('3,380 m³ left in all');
+  await page.selectOption('#find', { label: 'MH1' });
+  await expect(page.locator('#props-title')).toHaveText('Junction MH1');
+  // The example has the series of its rain gauge and no other, and SWMM keeps rain apart: there is nothing to pick yet.
+  await expect(series).toHaveValue('');
+  await expect(series.locator('option')).toHaveText(['None']);
+  await expect(page.locator('#props')).toContainText('The series of a rain gauge cannot.');
+
+  // A series of flow is made in the Data tab: twenty litres a second, all through the run.
+  await tab(page, 'data');
+  await page.click('#table-add');
+  await name.fill('Sewage');
+  await name.press('Enter');
+  await page.locator('#table-numbers').fill('0:00 20\n6:00 20');
+  await name.focus();
+  await expect(uses).toContainText('Nothing in the model uses it yet');
+  // The node takes it by its name, and more water leaves at the outfall.
+  await expect(series.locator('option')).toHaveText(['None', 'Sewage']);
+  await series.selectOption('Sewage');
+  await expect(out).not.toContainText('3,380 m³ left in all');
+  await expect(uses).toHaveText('It is the inflow at MH1.');
+  await expect(page.locator('.table-figure figcaption')).toHaveText('Inflow in L/s by time');
+  const once = await out.textContent();
+  await expect(field(page, 'Multiplied by')).toHaveValue('1.0');
+  await type(page, 'Multiplied by', '2');
+  await expect(out).not.toHaveText(once ?? '');
+  // A series that is used stays, and the page says what uses it.
+  await page.getByRole('button', { name: 'Remove the time series Sewage' }).click();
+  await expect(page.locator('#tables .table-problem')).toHaveText('Sewage is the inflow at MH1. Give that another time series first.');
+  // The rain gauge is not offered the series of an inflow, and the inflow not the storm.
+  await expect(series.locator('option')).toHaveText(['None', 'Sewage']);
+
+  // A steady inflow can follow a pattern, once the model has one.
+  await type(page, 'Steady inflow', '5');
+  await expect(field(page, 'Its pattern by the hour')).toHaveCount(0);
+  await page.selectOption('#data-show', 'pattern');
+  await page.click('#table-add');
+  await expect(name).toHaveValue('Pattern1');
+  await expect(field(page, 'Its pattern by the hour').locator('option')).toHaveText(['None', 'Pattern1']);
+  await field(page, 'Its pattern by the hour').selectOption('Pattern1');
+  await expect(uses).toHaveText('It is the dry-weather flow at MH1.');
+  await expect(field(page, 'Its pattern by the hour')).toHaveValue('Pattern1');
+  // SWMM runs with all of it.
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(verdict(page)).toContainText('flood');
+  // None again takes the line of the inflow out of the file, and the series is free to go.
+  await series.selectOption('');
+  await expect(field(page, 'Multiplied by')).toHaveCount(0);
+  await page.selectOption('#data-show', 'series');
+  await page.selectOption('#table-pick', 'Sewage');
+  await expect(uses).toContainText('Nothing in the model uses it yet');
+});

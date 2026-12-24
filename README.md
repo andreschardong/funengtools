@@ -100,6 +100,13 @@ name through the page it runs as before, because the name goes to every line tha
 table that is still used is not removed, and the page says what uses it. The times of a series and the first numbers of
 a curve go up (`table_validate` in `table.c`), which the forms of a rain gauge and of a pond now refuse as well.
 
+The form of a junction, a pond or a divider has the water that comes in by itself (`comingIn` in
+`src/swmm/edit/fields.ts`): the steady inflow of [DWF] with a menu for each kind of pattern that the model has, and an
+inflow that follows a time series ([INFLOWS]) with what each reading is multiplied by. SWMM stops when the series of a
+rain gauge is used by anything else (`gage_validate` in `gage.c`), so `seriesFor` offers a gauge the series that
+nothing else uses, and an inflow or an outfall the series that no gauge reads. The table of all parts has the same
+fields as columns.
+
 Control rules have a form (`src/swmm/edit/rules.ts`, `src/swmm/app/rules.ts`): the Data tab shows each rule as its
 conditions, what it does and what it does otherwise, with a menu for the kind of thing, its name, what is asked of it
 and the comparison. The rules are read the way SWMM 5.2 reads them (`controls.c`: a word is a keyword when it begins

@@ -6,6 +6,7 @@ import { addRows, changeRows, modelOf, once, replaceRows, setTitle, titleOf } fr
 import type { Doc } from './doc';
 import { HOME, addStorm, cell, familyOf, find, lastRowOf, methodOf, named, namesOf, optionText, place, rowOf, setCell, setOption, template, write } from './objects';
 import type { Kind, Ref } from './objects';
+import { patternsOf, seriesFor } from './named';
 import { curveOf, curvesOf, freeName, plain, seriesNames, seriesOf, setCurve, setSeries } from './tables';
 import type { Outcome } from './tables';
 
@@ -175,24 +176,73 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
 
   const curveNames = (type: (name: string) => boolean): string[] => curvesOf(model).filter((curve) => type(curve.type)).map((curve) => curve.name);
 
-  switch (ref.kind) {
-    case 'junction': {
-      const flows = once(model, 'steady', () => {
-        const found = new Map<string, Row>();
-        for (const row of rowsOf(model, 'DWF')) if (row[0] !== undefined && key(row[1] ?? '') === 'FLOW' && !found.has(key(row[0]))) found.set(key(row[0]), row);
-        return found;
-      });
-      const dwf = flows.get(key(id));
-      const steady: Field = {
-        id: 'dwf', label: 'Steady inflow', type: 'number', value: dwf?.[2] ?? '', unit: unit.flow, hint: 'A flow that comes in all through the run, such as sewage. Leave it empty for none.',
+  /** The water that comes in at a node by itself: a steady flow with its patterns, and a flow that follows a time series. */
+  const comingIn = (): Group => {
+    const isFlow = (row: Row): boolean => named(id)(row) && key(row[1] ?? '') === 'FLOW';
+    const flowsOf = (section: 'DWF' | 'INFLOWS'): Map<string, Row> => once(model, `flows:${section}`, () => {
+      const found = new Map<string, Row>();
+      for (const row of rowsOf(model, section)) if (row[0] !== undefined && key(row[1] ?? '') === 'FLOW' && !found.has(key(row[0]))) found.set(key(row[0]), row);
+      return found;
+    });
+    const dwf = flowsOf('DWF').get(key(id));
+    const fields: Field[] = [{
+      id: 'dwf', label: 'Steady inflow', type: 'number', value: dwf?.[2] ?? '', unit: unit.flow, hint: 'A flow that comes in all through the run, such as sewage. Leave it empty for none.',
+      set: (now, typed) => {
+        if (typed.trim() === '') return changeRows(now, 'DWF', (row) => (isFlow(row) ? null : undefined));
+        const read = typedNumber(typed);
+        if ('problem' in read) return read;
+        return replaceRows(now, 'DWF', isFlow, [[id, 'FLOW', read.word, ...(dwf?.slice(3) ?? [])]]);
+      },
+    }];
+    if (dwf) {
+      // SWMM takes up to four patterns for a steady inflow, in any order, and each pattern says of what kind it is.
+      const patterns = patternsOf(model);
+      for (const [type, label] of [['HOURLY', 'Its pattern by the hour'], ['DAILY', 'Its pattern by the day of the week'], ['MONTHLY', 'Its pattern by the month'], ['WEEKEND', 'Its pattern by the hour, at weekends']] as const) {
+        const own = patterns.filter((pattern) => pattern.type === type);
+        if (own.length === 0) continue;
+        const isOwn = (word: string): boolean => own.some((pattern) => key(pattern.name) === key(word));
+        fields.push({
+          id: `dwf-${type.toLowerCase()}`, label, type: 'choice', ...chosen(dwf.slice(3).find(isOwn) ?? '', [['', 'None'], ...own.map(({ name }) => [name, name] as const)], false),
+          set: (now, value) => {
+            const row = rowsOf(modelOf(now), 'DWF').find(isFlow);
+            return row === undefined ? now : replaceRows(now, 'DWF', isFlow, [[id, 'FLOW', row[2] ?? '0', ...row.slice(3).filter((word) => word !== '' && !isOwn(word)), ...(value === '' ? [] : [value])]]);
+          },
+        });
+      }
+    }
+    const inflow = flowsOf('INFLOWS').get(key(id));
+    const series = inflow?.[2] ?? '';
+    const offered = seriesFor(doc, 'other');
+    // The series of a rain gauge is not offered: SWMM stops when anything else uses one.
+    const isRain = series !== '' && !offered.some((name) => key(name) === key(series)) && seriesNames(model).some((name) => key(name) === key(series));
+    fields.push({
+      id: 'inflow-series', label: 'Inflow that changes', type: 'choice',
+      ...chosen(series, [['', 'None'], ...(isRain ? [[series, `${series}, which a rain gauge reads`] as const] : []), ...offered.map((name) => [name, name] as const)], false),
+      hint: isRain ? 'SWMM stops when the series of a rain gauge is an inflow as well. Pick another, or make one in the Data tab.'
+        : offered.length === 0 ? 'A time series of flow, made in the Data tab, comes in here. The series of a rain gauge cannot.' : `A time series of flow in ${unit.flow}, from the Data tab.`,
+      set: (now, value) => {
+        const row = rowsOf(modelOf(now), 'INFLOWS').find(isFlow);
+        // Without a series, a line stays only for the steady part that it may carry.
+        if (value === '' && (numberOf(row?.[6]) ?? 0) === 0) return changeRows(now, 'INFLOWS', (old) => (isFlow(old) ? null : undefined));
+        return replaceRows(now, 'INFLOWS', isFlow, [[id, 'FLOW', value, ...(row && row.length > 3 ? row.slice(3) : ['FLOW', '1.0', '1.0'])]]);
+      },
+    });
+    if (series !== '') {
+      fields.push({
+        id: 'inflow-scale', label: 'Multiplied by', type: 'number', value: inflow?.[5] ?? '1.0', hint: 'Every reading of the series is multiplied by this.',
         set: (now, typed) => {
-          const isFlow = (row: Row): boolean => named(id)(row) && key(row[1] ?? '') === 'FLOW';
-          if (typed.trim() === '') return changeRows(now, 'DWF', (row) => (isFlow(row) ? null : undefined));
           const read = typedNumber(typed);
           if ('problem' in read) return read;
-          return replaceRows(now, 'DWF', isFlow, [[id, 'FLOW', read.word, ...(dwf?.slice(3) ?? [])]]);
+          const row = rowsOf(modelOf(now), 'INFLOWS').find(isFlow);
+          return row === undefined ? now : replaceRows(now, 'INFLOWS', isFlow, [[id, 'FLOW', row[2] ?? '', row[3] ?? 'FLOW', row[4] ?? '1.0', read.word, ...row.slice(6)]]);
         },
-      };
+      });
+    }
+    return { title: 'Water that comes in', fields };
+  };
+
+  switch (ref.kind) {
+    case 'junction': {
       return [{
         title: 'Heights', fields: [
           number('Invert elevation', home, 1, { unit: unit.length }),
@@ -201,7 +251,7 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
           number('Head it can take above the rim', home, 4, { unit: unit.length, check: notBelow(0), hint: 'For a bolted or sealed cover.' }),
           number('Area that floods', home, 5, { unit: unit.plan, check: notBelow(0), hint: 'Used only when the model lets water pond.' }),
         ],
-      }, { title: 'Water that comes in', fields: [steady] }, onMap];
+      }, comingIn(), onMap];
     }
     case 'outfall': {
       const outfall = readOutfall(rowOf(model, home, id));
@@ -212,7 +262,7 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
         number('Invert elevation', home, 1, { unit: unit.length }),
         {
           id: 'outfall-type', label: 'Water at the outfall', type: 'choice', ...chosen(outfall.type, types, true),
-          set: (now, value) => set((old) => ({ ...old, type: value, data: value === 'FIXED' ? old.elevation : value === 'TIDAL' ? tides[0] ?? '' : value === 'TIMESERIES' ? seriesNames(model)[0] ?? '' : '' }))(now),
+          set: (now, value) => set((old) => ({ ...old, type: value, data: value === 'FIXED' ? old.elevation : value === 'TIDAL' ? tides[0] ?? '' : value === 'TIMESERIES' ? seriesFor(doc, 'other')[0] ?? '' : '' }))(now),
         },
       ];
       if (outfall.type === 'FIXED') {
@@ -221,7 +271,7 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
           return 'problem' in read ? read : set((old) => ({ ...old, data: read.word }))(now);
         } });
       } else if (outfall.type === 'TIDAL' || outfall.type === 'TIMESERIES') {
-        const names = outfall.type === 'TIDAL' ? tides : seriesNames(model);
+        const names = outfall.type === 'TIDAL' ? tides : seriesFor(doc, 'other');
         fields.push({ id: 'outfall-data', label: outfall.type === 'TIDAL' ? 'Tide curve' : 'Time series', type: 'choice', ...chosen(outfall.data, names.map((name) => [name, name]), false), set: (now, value) => set((old) => ({ ...old, data: value }))(now) });
       }
       fields.push({ id: 'outfall-gate', label: 'Flap gate', type: 'choice', ...chosen(outfall.gated, YES_NO, true), hint: 'A gate that keeps the river out of the sewer.', set: (now, value) => set((old) => ({ ...old, gated: value }))(now) });
@@ -283,10 +333,10 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
           return 'problem' in share ? share : set((old) => ({ ...old, tail: [old.tail[0] ?? '0', share.word, ...old.tail.slice(2)] }))(now);
         },
       });
-      return [{ title: 'The basin', fields }, onMap];
+      return [{ title: 'The basin', fields }, comingIn(), onMap];
     }
     case 'divider':
-      return [{ title: 'Heights', fields: [number('Invert elevation', home, 1, { unit: unit.length })] }, onMap];
+      return [{ title: 'Heights', fields: [number('Invert elevation', home, 1, { unit: unit.length })] }, comingIn(), onMap];
     case 'conduit':
       return [
         { title: 'Between', fields: ends() },
@@ -439,6 +489,7 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
       const fromFile = key(row?.[4] ?? '') === 'FILE';
       const series = row?.[5] ?? '';
       const names = seriesNames(model);
+      const forRain = new Set(seriesFor(doc, 'rain').map(key));
       const fields: Field[] = [
         choice('The readings are', home, 1, [['INTENSITY', `Intensity, in ${unit.rate}`], ['VOLUME', `Rain in each interval, in ${unit.depth}`], ['CUMULATIVE', `Rain so far, in ${unit.depth}`]]),
         {
@@ -449,7 +500,8 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
       if (fromFile) fields.push({ id: 'gage-file', label: 'It reads the file', type: 'text', value: series, hint: 'Drop the file in together with the model.', set: (now, typed) => (typed.trim() === '' ? { problem: 'It needs the name of a file.' } : setCell(now, home, id, 5, typed.trim())) });
       else {
         fields.push({
-          id: 'gage-series', label: 'Rain', type: 'choice', ...chosen(series, [...names.map((name) => [name, name] as const), ['\n', 'A new storm to fill in']], false),
+          // The series that something else uses are not offered: SWMM stops when a rain gauge reads one of them.
+          id: 'gage-series', label: 'Rain', type: 'choice', ...chosen(series, [...names.filter((name) => key(name) === key(series) || forRain.has(key(name))).map((name) => [name, name] as const), ['\n', 'A new storm to fill in']], false),
           set: (now, value) => {
             if (value !== '\n') return setCell(now, home, id, 5, value);
             const made = addStorm(now);
