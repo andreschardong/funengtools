@@ -3592,3 +3592,120 @@ test('stops a sizing when asked, and changes nothing', { tag: '@engines' }, asyn
   // The page's own run of the model goes on to its end.
   await expect(page.locator('#running')).toBeHidden({ timeout: 90_000 });
 });
+
+test('looks closer at a stretch of the run in the chart: by the keyboard, by its buttons, by a pull of the mouse, and back', { tag: '@engines' }, async ({ page }, testInfo) => {
+  await open(page);
+  await tab(page, 'chart');
+  const chart = page.locator('#chart');
+  await chart.scrollIntoViewIfNeeded();
+  const reading = page.locator('#reading');
+  const [closer, wider, earlier, later, whole] = ['closer', 'wider', 'earlier', 'later', 'whole'].map((id) => page.locator(`#chart-${id}`)) as [Locator, Locator, Locator, Locator, Locator];
+  const alone = async (): Promise<void> => {
+    await expect(closer).toBeEnabled();
+    for (const button of [wider, earlier, later, whole]) await expect(button).toBeDisabled();
+    await expect(reading).not.toContainText('The chart shows');
+  };
+  // The pointer at a share of the chart's width, or off the chart. The page may have scrolled since the last time.
+  const over = async (share: number): Promise<void> => {
+    const box = (await chart.boundingBox())!;
+    await page.mouse.move(box.x + 2 + (box.width - 4) * share, box.y + box.height / 2);
+  };
+  const off = async (): Promise<void> => {
+    const box = (await chart.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y - 30);
+  };
+  // The whole run at first: there is nothing wider and nowhere to go.
+  await alone();
+
+  // The example reports every two minutes, from 00:02 to 06:00. Plus looks closer about the time that is read: the
+  // last one here, so the second half of the run is left.
+  await chart.locator('svg').focus();
+  await page.keyboard.press('End');
+  await expect(reading).toContainText('06:00');
+  await page.keyboard.press('+');
+  await page.keyboard.press('Escape');
+  await expect(reading).toContainText('The chart shows Jul 1, 03:00 to 06:00.');
+  await expect(later).toBeDisabled();
+  for (const button of [closer, wider, earlier, whole]) await expect(button).toBeEnabled();
+  // The picture is of that stretch: the pointer reads its first time at the left edge and its last at the right one,
+  // and the middle of the stretch between them.
+  await over(0);
+  await expect(reading).toContainText('Jul 1, 03:00');
+  await over(1);
+  await expect(reading).toContainText('Jul 1, 06:00');
+  await over(0.56);
+  await expect(reading).toHaveText(/^Jul 1, 04:[2-5]\d:/);
+  await off();
+
+  // Earlier by half of it, and later again. A button that can do no more hands the keyboard on.
+  await earlier.click();
+  await off();
+  await expect(reading).toContainText('The chart shows Jul 1, 01:30 to 04:30.');
+  await expect(later).toBeEnabled();
+  await later.focus();
+  await page.keyboard.press('Enter');
+  await expect(reading).toContainText('The chart shows Jul 1, 03:00 to 06:00.');
+  await expect(later).toBeDisabled();
+  await expect(earlier).toBeFocused();
+  // Twice as much is the whole run again.
+  await wider.focus();
+  await page.keyboard.press('Enter');
+  await alone();
+  await expect(closer).toBeFocused();
+
+  // From the first time, twice closer; the stretch follows the time that the arrows read; 0 is all of it.
+  await chart.locator('svg').focus();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('+');
+  await page.keyboard.press('+');
+  await page.keyboard.press('ArrowRight');
+  await expect(reading).toContainText('Jul 1, 00:04');
+  await page.keyboard.press('Escape');
+  await expect(reading).toContainText('The chart shows Jul 1, 00:02 to 01:32.');
+  await page.keyboard.press('End');
+  await expect(reading).toContainText('Jul 1, 06:00');
+  await page.keyboard.press('Escape');
+  await expect(reading).toContainText('The chart shows Jul 1, 04:30 to 06:00.');
+  // Another run of the same model keeps the closer look: that is what it is for.
+  await page.selectOption('#find', { label: 'MH1' });
+  await type(page, 'Depth to the rim', '2.6');
+  await expect(page.locator('#loaded')).toContainText('kept in this browser');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await tab(page, 'chart');
+  await expect(reading).toContainText('The chart shows Jul 1, 04:30 to 06:00.');
+  await chart.locator('svg').focus();
+  await page.keyboard.press('0');
+  await alone();
+
+  // A pull of the mouse across the chart takes the stretch under it, and is no click on a time.
+  await chart.scrollIntoViewIfNeeded();
+  const at = (await chart.boundingBox())!;
+  await page.mouse.move(at.x + at.width * 0.3, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at.x + at.width * 0.45, at.y + at.height / 2, { steps: 4 });
+  await expect(chart.locator('svg .band')).not.toHaveAttribute('width', '0');
+  await page.mouse.move(at.x + at.width * 0.6, at.y + at.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await page.mouse.move(at.x + at.width / 2, at.y - 30);
+  await expect(reading).toHaveText(/The chart shows Jul 1, 0[12]:\d\d to 0[34]:\d\d\./);
+  await expect(whole).toBeEnabled();
+  await expect(chart.locator('svg .band')).toHaveAttribute('width', '0');
+  // Twice the mouse button is the whole run.
+  await chart.dblclick();
+  await page.mouse.move(at.x + at.width / 2, at.y - 30);
+  await alone();
+  // Ctrl and the wheel look closer about the time under the pointer. A phone has no wheel.
+  if (testInfo.project.name !== 'iphone') {
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -120);
+    await page.keyboard.up('Control');
+    await expect(whole).toBeEnabled();
+    await page.mouse.move(at.x + at.width / 2, at.y - 30);
+    await expect(reading).toHaveText(/The chart shows Jul 1, 01:\d\d to 04:\d\d\./);
+    await whole.click();
+    await alone();
+  }
+  // Nothing runs off the page with the buttons there.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});

@@ -678,6 +678,9 @@ span.clause-join { padding-left: 2px; line-height: 38px; }
 .chart .dot.is-before.is-water { stroke: var(--wet); }
 .chart svg:focus-visible { outline-offset: 2px; }
 .reading-line { min-height: 3.1em; font-size: 1rem; font-variant-numeric: tabular-nums; }
+/* The buttons of the closer look: under the chart on a phone, in its corner on the desk, as the map has its own. */
+.chart-tools { display: inline-flex; margin-top: 6px; border: 2px solid var(--ink); border-radius: 8px; overflow: hidden; background: var(--paper); }
+.chart .band { fill: var(--ink); fill-opacity: 0.12; stroke: none; pointer-events: none; }
 @media (min-width: 960px) {
   .chart { min-height: 330px; }
   .reading-line { min-height: 1.6em; }
@@ -868,6 +871,10 @@ pre { margin: 12px 0 0; max-height: 70vh; overflow: auto; padding: 14px; border:
   .chart-part > .legend { grid-area: legend; margin-top: 8px; gap: 2px 14px; font-size: 0.9375rem; }
   .chart-part > .chart { grid-area: chart; min-height: 0; margin-top: 4px; overflow: hidden; }
   .chart-part > .reading-line { grid-area: reading; min-height: 2.7em; font-size: 0.9375rem; line-height: 1.35; }
+  /* In the row of the first strip's title, where the paper is empty: they take no height from the picture. */
+  .chart-part > .chart-tools { grid-area: chart; align-self: start; justify-self: end; z-index: 1; margin-top: 5px; border-width: 1.5px; border-radius: 6px; }
+  .chart-tools .tool-button { min-width: 30px; min-height: 24px; padding: 0 6px; border-left-width: 1.5px; font-size: 1rem; }
+  .chart-tools .tool-button.is-word { font-size: 0.875rem; }
   .chart-part > .beside { grid-area: beside; }
   .chart-part > #fit-part { grid-area: fit; }
   .chart-part > .measured-part { grid-area: measured; }

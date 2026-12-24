@@ -32,6 +32,8 @@ import type { Summary } from '../results/summary';
 import { toSI, volumePerSecond } from '../results/units';
 import type { FlowUnit } from '../results/units';
 import { draw } from './chart';
+import { between, canCloser, shifted, showing, zoomed } from './span';
+import type { Span } from './span';
 import type { Drawn, Line, Strip } from './chart';
 import { EXAMPLE, EXAMPLE_NAME } from './example';
 import { LayerError, around, cornersOfPicture, drawingMatrix, drawingOf, laid as carried, layerFileOf, pictureMatrix, readDxf, readGeoJson, readShapefile, readWorld, stemOf, worldOver } from './layers';
@@ -223,6 +225,9 @@ let map: DrawnMap | null = null;
 let chart: Drawn | null = null;
 let strips: Strip[] = [];
 let cursor = -1;
+/** A closer look at a stretch of the run in the chart, or the whole run. It stays while the runs have the same report times. */
+let stretch: Span | null = null;
+let stretchOf = '';
 /** The run of pipes that is drawn from the side, kept while the model still has it. */
 let wanted: { from: string; edges: Edge[] } | null = null;
 let profile: Profile | null = null;
@@ -1533,12 +1538,41 @@ function drawChart(): void {
   const { output } = done;
   const width = Math.max(Math.floor(box.clientWidth), 260);
   const focused = box.contains(document.activeElement);
-  chart = draw({ strips, periods: output.periods, time: (period) => output.time(period), label: `${byId('chart-title').textContent}: ${strips.map(({ title }) => title).join(' and ')} at every report time. The numbers are in SWMM’s report below.`, number: (value) => digits(value, 3) }, width, wide.matches ? Math.max(Math.floor(box.clientHeight), 170) : (innerWidth >= 700 ? 330 : 230) + Math.max(strips.length - 2, 0) * 130);
+  // A closer look belongs to the report times that it was taken of: another run of the same times keeps it.
+  const times = `${output.periods} ${output.periods ? output.time(0) : 0} ${output.reportStep}`;
+  if (times !== stretchOf) [stretch, stretchOf] = [null, times];
+  chart = draw({ strips, periods: output.periods, time: (period) => output.time(period), label: `${byId('chart-title').textContent}: ${strips.map(({ title }) => title).join(' and ')} at every report time. The numbers are in SWMM’s report below.`, number: (value) => digits(value, 3) }, width, wide.matches ? Math.max(Math.floor(box.clientHeight), 170) : (innerWidth >= 700 ? 330 : 230) + Math.max(strips.length - 2, 0) * 130, stretch);
   box.replaceChildren(chart.svg);
   if (focused) chart.svg.focus();
   showRaised();
+  showSpan();
   point(cursor);
   markChart();
+}
+
+/** The buttons of the closer look: what each can still do. */
+function showSpan(): void {
+  const periods = outcome?.done?.output.periods ?? 0;
+  byId<HTMLButtonElement>('chart-closer').disabled = !canCloser(stretch, periods);
+  byId<HTMLButtonElement>('chart-wider').disabled = stretch === null;
+  byId<HTMLButtonElement>('chart-earlier').disabled = stretch === null || stretch.from <= 0;
+  byId<HTMLButtonElement>('chart-later').disabled = stretch === null || stretch.to >= periods - 1;
+  byId<HTMLButtonElement>('chart-whole').disabled = stretch === null;
+}
+
+/** Another stretch of the run in the chart, or the whole run again. */
+function showStretch(next: Span | null): void {
+  if (next === stretch || (next && stretch && next.from === stretch.from && next.to === stretch.to)) return;
+  stretch = next;
+  drawChart();
+}
+
+/** The period that a closer or a wider look is about: the one under the pointer, the one that the pictures show, or the middle. */
+function stretchAbout(): number {
+  const periods = outcome?.done?.output.periods ?? 0;
+  const [from, to] = stretch ? [stretch.from, stretch.to] : [0, Math.max(periods - 1, 0)];
+  const within = (period: number): boolean => period >= from && period <= to;
+  return within(cursor) ? cursor : ran(outcome) && (profile !== null || (mapTimed && fresh())) && within(shownTime) ? shownTime : (from + to) / 2;
 }
 
 /** The dotted line in the chart: the time of the other pictures, while one of them shows a time. */
@@ -1551,7 +1585,12 @@ function point(period: number): void {
   cursor = period;
   if (!done || !chart) return;
   chart.point(period);
-  const idle = `${touch.matches ? 'Touch' : 'Move over'} the chart to read a value.${profile !== null || mapTimed ? ` A ${touch.matches ? 'tap' : 'click'} shows that time in the pictures: the dotted line.` : ''}`;
+  // A closer look says what it is of, in fewer words than the whole run has room for.
+  const [first, end] = stretch ? [moment.format(done.output.time(stretch.from)), moment.format(done.output.time(stretch.to))] : ['', ''];
+  const day = first.slice(0, first.lastIndexOf(', ') + 2);
+  const idle = stretch
+    ? `The chart shows ${first} to ${day !== '' && end.startsWith(day) ? end.slice(day.length) : end}. ${touch.matches ? 'Touch' : 'Move over'} it to read a value.`
+    : `${touch.matches ? 'Touch' : 'Move over'} the chart to read a value.${profile !== null || mapTimed ? ` A ${touch.matches ? 'tap' : 'click'} shows that time in the pictures: the dotted line.` : ''}`;
   if (sharing) {
     for (const { head, value, values, whole, unit, name, timed } of sharedRows) {
       const now = period < 0 ? NaN : values[period] as number;
@@ -1578,19 +1617,69 @@ function point(period: number): void {
 
 function watchChart(): void {
   const box = byId('chart');
+  // A mouse that is pressed and pulled across the chart takes a stretch of time for a closer look. A finger reads
+  // values as it goes, as before: the buttons are for it.
+  let pull: { pointer: number; x: number; from: number; far: boolean } | null = null;
+  let pulled = false;
   const follow = (event: PointerEvent): void => {
-    if (chart) point(chart.indexAt(event.clientX));
+    if (!chart) return;
+    const at = chart.indexAt(event.clientX);
+    point(at);
+    if (!pull || pull.pointer !== event.pointerId) return;
+    if (Math.abs(event.clientX - pull.x) > 6) pull.far = true;
+    if (pull.far) chart.band(pull.from, at);
   };
   box.addEventListener('pointermove', follow);
-  box.addEventListener('pointerdown', follow);
+  box.addEventListener('pointerdown', (event) => {
+    follow(event);
+    if (!chart || event.pointerType === 'touch' || event.button !== 0) return;
+    pull = { pointer: event.pointerId, x: event.clientX, from: chart.indexAt(event.clientX), far: false };
+    box.setPointerCapture(event.pointerId);
+  });
+  const letGo = (event: PointerEvent, take: boolean): void => {
+    if (!pull || pull.pointer !== event.pointerId) return;
+    const { from, far } = pull;
+    pull = null;
+    if (box.hasPointerCapture(event.pointerId)) box.releasePointerCapture(event.pointerId);
+    chart?.band(-1, -1);
+    if (!far) return;
+    // The click that ends the pull is not a click on a time.
+    pulled = true;
+    setTimeout(() => { pulled = false; });
+    const periods = outcome?.done?.output.periods ?? 0;
+    if (take && chart) showStretch(between(from, chart.indexAt(event.clientX), periods));
+  };
+  box.addEventListener('pointerup', (event) => letGo(event, true));
+  box.addEventListener('pointercancel', (event) => letGo(event, false));
   box.addEventListener('pointerleave', (event) => {
-    if (event.pointerType === 'mouse') point(-1);
+    if (event.pointerType === 'mouse' && !pull) point(-1);
   });
   box.addEventListener('click', (event) => {
-    if (!chart || !ran(outcome)) return;
+    if (!chart || !ran(outcome) || pulled) return;
     stopPlaying();
     setTime(chart.indexAt(event.clientX));
   });
+  box.addEventListener('dblclick', () => showStretch(null));
+  // A wheel scrolls the page, as everywhere. With Ctrl, or as a pinch on a touchpad, it zooms the time under the pointer.
+  box.addEventListener('wheel', (event) => {
+    const periods = outcome?.done?.output.periods ?? 0;
+    if (!chart || !event.ctrlKey || periods < 2) return;
+    event.preventDefault();
+    showStretch(zoomed(stretch, periods, chart.indexAt(event.clientX), event.deltaY < 0 ? 0.5 : 2));
+  }, { passive: false });
+  const press = (id: string, next: () => Span | null, then: string): void => {
+    byId(id).addEventListener('click', () => {
+      showStretch(next());
+      // A button that has done all it can hands the keyboard to one that can do something.
+      if (byId<HTMLButtonElement>(id).disabled) byId(then).focus();
+    });
+  };
+  const periodsNow = (): number => outcome?.done?.output.periods ?? 0;
+  press('chart-closer', () => zoomed(stretch, periodsNow(), stretchAbout(), 0.5), 'chart-wider');
+  press('chart-wider', () => zoomed(stretch, periodsNow(), stretchAbout(), 2), 'chart-closer');
+  press('chart-earlier', () => (stretch ? shifted(stretch, periodsNow(), -0.5) : null), 'chart-later');
+  press('chart-later', () => (stretch ? shifted(stretch, periodsNow(), 0.5) : null), 'chart-earlier');
+  press('chart-whole', () => null, 'chart-closer');
   box.addEventListener('keydown', (event) => {
     const done = outcome?.done;
     if (done && cursor >= 0 && (event.key === 'Enter' || event.key === ' ')) {
@@ -1599,11 +1688,22 @@ function watchChart(): void {
       setTime(cursor);
       return;
     }
+    // Plus and minus look closer and wider, about the time that is being read; 0 is the whole run again.
+    if (done && ['+', '=', '-', '0'].includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      showStretch(event.key === '0' ? null : zoomed(stretch, done.output.periods, stretchAbout(), event.key === '-' ? 2 : 0.5));
+      return;
+    }
     if (!done || !['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape'].includes(event.key)) return;
     event.preventDefault();
     const last = done.output.periods - 1;
     const jump = event.shiftKey ? 10 : 1;
-    point(event.key === 'Escape' ? -1 : event.key === 'Home' ? 0 : event.key === 'End' ? last : Math.min(Math.max((cursor < 0 ? 0 : cursor) + (event.key === 'ArrowLeft' ? -jump : jump), 0), last));
+    // In a closer look the arrows start from its first time, and Home and End are the ends of the run all the same.
+    const start = cursor < 0 || (stretch !== null && (cursor < stretch.from || cursor > stretch.to)) ? (stretch?.from ?? 0) - (event.key === 'ArrowRight' ? jump : 0) : cursor;
+    const next = event.key === 'Escape' ? -1 : event.key === 'Home' ? 0 : event.key === 'End' ? last : Math.min(Math.max(start + (event.key === 'ArrowLeft' ? -jump : jump), 0), last);
+    // The closer look goes with the time that is read.
+    if (stretch && next >= 0) showStretch(showing(stretch, done.output.periods, next));
+    point(next);
   });
 }
 

@@ -1,6 +1,7 @@
 // What one part of the model does through the run: strips one above the other, each with its own units, on one row of
 // report times. Two measures never share an axis.
 import { s } from '../../shared/dom';
+import type { Span } from './span';
 
 /** The three of one part, and the eight that tell several parts apart. */
 export type Tone = 'ink' | 'second' | 'water' | `s${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`;
@@ -49,13 +50,15 @@ export interface Drawn {
   mark: (period: number) => void;
   /** Makes the line with this mark stand out from the others, so that it is found without its colour; null puts all back. */
   raise: (mark: string | null) => void;
+  /** Shades the stretch between two periods, as a drag across the chart takes it; -1 takes the shade away. */
+  band: (from: number, to: number) => void;
 }
 
 const RIGHT = 12;
 const AXIS = 26;
 const MINUTE = 60_000;
 const DAY = 1440 * MINUTE;
-const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 7200, 14_400, 43_200, 86_400, 172_800, 525_600].map((minutes) => minutes * MINUTE);
+const STEPS = [...[1, 2, 5, 10, 15, 30].map((short) => short * 1000), ...[1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 7200, 14_400, 43_200, 86_400, 172_800, 525_600].map((minutes) => minutes * MINUTE)];
 
 /** Round steps of 1, 2 or 5 that give about `count` lines. */
 export function stepOf(top: number, count: number): number {
@@ -65,33 +68,38 @@ export function stepOf(top: number, count: number): number {
 }
 
 const clock = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const seconds = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', month: 'short', day: 'numeric' });
 const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', month: 'short', year: 'numeric' });
 
 /** Round times that fit on the axis, with the day wherever it changes. */
 export function ticksOf(start: number, end: number, room: number): { time: number; label: string }[] {
-  const span = Math.max(end - start, MINUTE);
+  const span = Math.max(end - start, 1000);
   const step = STEPS.find((size) => span / size <= room) ?? STEPS.at(-1) as number;
   const ticks: { time: number; label: string }[] = [];
   let lastDay = '';
   for (let time = Math.ceil(start / step) * step; time <= end; time += step) {
     const today = day.format(time);
-    const label = step >= 30 * DAY ? month.format(time) : step >= DAY ? today : today === lastDay || lastDay === '' ? clock.format(time) : today;
+    const label = step >= 30 * DAY ? month.format(time) : step >= DAY ? today : today === lastDay || lastDay === '' ? (step < MINUTE ? seconds : clock).format(time) : today;
     lastDay = today;
     ticks.push({ time, label });
   }
   return ticks;
 }
 
-/** A height under 300 gives the small chart of a phone. */
-export function draw({ strips, periods, time, label, number }: Plot, width: number, height: number): Drawn {
+/** A height under 300 gives the small chart of a phone. `span` is a closer look: the periods from one to another, and no others. */
+export function draw({ strips, periods, time, label, number }: Plot, width: number, height: number, span: Span | null = null): Drawn {
   const compact = height < 300;
   const left = compact ? 48 : 60;
   const inner = Math.max(width - left - RIGHT, 10);
-  const last = Math.max(periods - 1, 1);
-  const xOf = (period: number): number => left + (period / last) * inner;
+  // The first and the last period on the paper.
+  const from = span ? Math.min(Math.max(Math.round(span.from), 0), Math.max(periods - 2, 0)) : 0;
+  const to = span ? Math.min(Math.max(Math.round(span.to), from + 1), Math.max(periods - 1, 0)) : Math.max(periods - 1, 0);
+  const last = Math.max(to - from, 1);
+  const count = to - from + 1;
+  const xOf = (period: number): number => left + ((period - from) / last) * inner;
   const fix = (value: number): string => value.toFixed(1);
-  const [start, end] = [time(0), time(periods - 1)];
+  const [start, end] = [time(from), time(to)];
   /** A time of the run on the paper. The report times are a step apart, so this is where `xOf` puts them. */
   const xAt = (at: number): number => left + ((at - start) / Math.max(end - start, 1)) * inner;
   const within = ({ times, values }: Points, i: number): boolean => (times[i] as number) >= start && (times[i] as number) <= end && !Number.isNaN(values[i] as number);
@@ -107,7 +115,7 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
   const each = Math.max(free / others, 40);
 
   // With more periods than pixels, each pixel shows the lowest and the highest of its periods, so that no peak is lost.
-  const perPixel = Math.max(1, Math.floor(periods / inner));
+  const perPixel = Math.max(1, Math.floor(count / inner));
   const pathOf = (values: ArrayLike<number>, y: (value: number) => number): string => {
     let d = '';
     let pen = false;
@@ -115,9 +123,9 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
       d += `${pen ? 'L' : 'M'}${fix(xOf(i))} ${fix(y(values[i] as number))}`;
       pen = true;
     };
-    for (let i = 0; i < periods; i += perPixel) {
+    for (let i = from; i <= to; i += perPixel) {
       let [min, max] = [-1, -1];
-      for (let j = i; j < Math.min(i + perPixel, periods); j += 1) {
+      for (let j = i; j < Math.min(i + perPixel, to + 1); j += 1) {
         if (Number.isNaN(values[j] as number)) continue;
         if (min < 0 || (values[j] as number) < (values[min] as number)) min = j;
         if (max < 0 || (values[j] as number) > (values[max] as number)) max = j;
@@ -141,7 +149,8 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
     const boxHeight = strip.hanging ? rainHeight : each;
     bottom = boxTop + boxHeight;
     let peak = strip.level?.value ?? 0;
-    for (const { values } of strip.lines) for (let i = 0; i < periods; i += 1) if ((values[i] as number) > peak) peak = values[i] as number;
+    // The scale is for what is on the paper: a closer look at a quiet hour shows the quiet hour.
+    for (const { values } of strip.lines) for (let i = from; i <= to; i += 1) if ((values[i] as number) > peak) peak = values[i] as number;
     for (const points of strip.points ?? []) for (let i = 0; i < points.times.length; i += 1) if (within(points, i) && (points.values[i] as number) > peak) peak = points.values[i] as number;
     if (!(peak > 0)) peak = 1;
     const step = stepOf(peak, strip.hanging || compact ? 2 : 4);
@@ -166,19 +175,20 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
     }
     for (const { values, look, tone, mark } of strip.lines) {
       if (look === 'bars') {
-        const wide = Math.max(inner / periods - 1, 1);
+        const wide = Math.max(inner / count - 1, 1);
         let d = '';
-        for (let i = 0; i < periods; i += perPixel) {
+        for (let i = from; i <= to; i += perPixel) {
           let value = 0;
-          for (let j = i; j < Math.min(i + perPixel, periods); j += 1) value = Math.max(value, values[j] as number);
-          // A period ends at its time, so its bar is before it.
-          if (value > 0) d += `M${fix(xOf(i) - wide)} ${fix(y(0))}h${fix(wide)}V${fix(y(value))}h${fix(-wide)}z`;
+          for (let j = i; j < Math.min(i + perPixel, to + 1); j += 1) value = Math.max(value, values[j] as number);
+          // A period ends at its time, so its bar is before it. The first bar of a closer look ends at the axis.
+          const room = from > 0 ? Math.min(wide, xOf(i) - left) : wide;
+          if (value > 0 && room > 0) d += `M${fix(xOf(i) - room)} ${fix(y(0))}h${fix(room)}V${fix(y(value))}h${fix(-room)}z`;
         }
         svg.append(s('path', { class: `bars is-${tone}`, d }));
         continue;
       }
       const d = pathOf(values, y);
-      if (look === 'area') svg.append(s('path', { class: `area is-${tone}`, d: `${d}L${fix(xOf(periods - 1))} ${fix(y(0))}L${fix(xOf(0))} ${fix(y(0))}z` }));
+      if (look === 'area') svg.append(s('path', { class: `area is-${tone}`, d: `${d}L${fix(xOf(to))} ${fix(y(0))}L${fix(xOf(from))} ${fix(y(0))}z` }));
       const path = s('path', { class: look === 'dashes' ? `line is-${tone} is-before` : `line is-${tone}`, d });
       const circle = s('circle', { class: look === 'dashes' ? `dot is-${tone} is-before` : `dot is-${tone}`, r: 0 });
       svg.append(path);
@@ -211,17 +221,24 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
   }
   const moment = s('path', { class: 'moment', d: '' });
   const cursor = s('path', { class: 'cursor', d: '' });
-  svg.append(moment, cursor, ...dots.map(({ circle }) => circle));
+  const band = s('rect', { class: 'band', x: left, y: TITLE, width: 0, height: Math.max(bottom - TITLE, 0) });
+  svg.append(band, moment, cursor, ...dots.map(({ circle }) => circle));
+  const seen = (period: number): boolean => period >= from && period <= to;
 
   return {
     svg,
     indexAt: (clientX) => {
       const box = svg.getBoundingClientRect();
       const x = ((clientX - box.left) / Math.max(box.width, 1)) * width;
-      return Math.min(Math.max(Math.round(((x - left) / inner) * last), 0), periods - 1);
+      return Math.min(Math.max(from + Math.round(((x - left) / inner) * last), from), to);
     },
     mark: (period) => {
-      moment.setAttribute('d', period < 0 || period >= periods ? '' : `M${fix(xOf(period))} ${TITLE}V${bottom}`);
+      moment.setAttribute('d', seen(period) ? `M${fix(xOf(period))} ${TITLE}V${bottom}` : '');
+    },
+    band: (one, other) => {
+      const [low, high] = [Math.min(one, other), Math.max(one, other)];
+      band.setAttribute('x', fix(xOf(Math.max(low, from))));
+      band.setAttribute('width', one < 0 || other < 0 ? '0' : fix(Math.max(xOf(Math.min(high, to)) - xOf(Math.max(low, from)), 0)));
     },
     raise: (mark) => {
       const found = mark !== null && marked.some((one) => one.mark === mark);
@@ -236,9 +253,9 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
       }
     },
     point: (period) => {
-      cursor.setAttribute('d', period < 0 ? '' : `M${fix(xOf(period))} ${TITLE}V${bottom}`);
+      cursor.setAttribute('d', seen(period) ? `M${fix(xOf(period))} ${TITLE}V${bottom}` : '');
       for (const { circle, values, y } of dots) {
-        const there = period >= 0 && !Number.isNaN(values[period] as number);
+        const there = seen(period) && !Number.isNaN(values[period] as number);
         circle.setAttribute('r', there ? '4.5' : '0');
         if (!there) continue;
         circle.setAttribute('cx', fix(xOf(period)));

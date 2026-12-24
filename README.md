@@ -142,6 +142,14 @@ and green, in light and dark, and a colour stays with its part while the part is
 number of the whole run, or of the time under the pointer; a name makes its line stand out. The page names the parts
 that have no line and says why.
 
+The chart can show a stretch of the run and no more (`span.ts` has the arithmetic, `chart.ts` draws it). Its buttons
+halve and double the time on the paper, move it earlier and later, and bring the whole run back; a pull of the mouse
+across the chart takes the stretch under it, Ctrl with the wheel looks closer about the time under the pointer, and
+with the keyboard in the chart `+`, `-` and `0` do the same while the stretch follows the time that the arrow keys
+read. The scale of each strip is for what is on the paper, a look gets no closer than three report steps, and the axis
+ticks by seconds where the steps are that short. The stretch belongs to the report times of a run, so it stays when
+the model runs again and goes when another model, or other dates, take its place.
+
 Measured values go beside the computed ones (`measured.ts`). "Add measured values" in the chart reads the calibration
 files of EPA SWMM (user's manual, section 11.5: a part's name on a line of its own, then the date or the whole days
 since the start of the run, the time and the value on each line; a semicolon starts a comment), and plain tables of
