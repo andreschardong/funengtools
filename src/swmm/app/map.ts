@@ -2,6 +2,8 @@
 // paths, so a large model draws as fast as a small one, and a click is found by distance and not by one listener a pipe.
 import { key } from '../../compare/model';
 import { s } from '../../shared/dom';
+import { bendHandles, cornerHandles, handleAt } from '../edit/handles';
+import type { Handle } from '../edit/handles';
 import { familyOf, middleOf } from '../edit/objects';
 import type { Ref } from '../edit/objects';
 import { among, marksOf } from './group';
@@ -53,8 +55,8 @@ export interface DrawnMap {
   svg: SVGSVGElement;
   /** What is under a place on the screen. */
   pick: (clientX: number, clientY: number, only?: 'node') => Ref | null;
-  /** The corner of the selected outline under a place on the screen. */
-  corner: (clientX: number, clientY: number) => number | null;
+  /** What can be taken hold of on the selected link or outline under a place on the screen: a bend, a corner, a place for a new one, the middle of an outline. */
+  handle: (clientX: number, clientY: number) => Handle | null;
   /** A place on the screen in the units of the model, and back. */
   at: (clientX: number, clientY: number) => Point;
   screen: (place: Point) => { clientX: number; clientY: number };
@@ -286,7 +288,20 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
   if (node) svg.append(s('path', { class: 'chosen', d: ringOf(on(node.at), 13) }));
   if (gauge) svg.append(s('path', { class: 'chosen', d: ringOf({ x: on(gauge.at).x, y: on(gauge.at).y + 1 }, 14) }));
   if (link) svg.append(s('path', { class: 'chosen is-line', d: lineOf(link.path) }));
-  if (area) svg.append(s('path', { class: 'chosen is-area', d: `${lineOf(area.outline)}z` }), s('path', { class: 'corners', d: area.outline.map((corner) => boxOf(on(corner), 5)).join('') }));
+  if (area) svg.append(s('path', { class: 'chosen is-area', d: `${lineOf(area.outline)}z` }));
+  // What can be taken hold of: bends and corners as boxes, a small ring on every stretch that has room for a new one,
+  // and in the middle of an outline a ring with a cross that takes all of it along.
+  const all = link ? bendHandles(link.path, 30 / scale) : area ? cornerHandles(area.outline, 30 / scale) : [];
+  // The ring in the middle of an outline is left out where it would lie on another handle: closer in, there is room for it.
+  const handles = all.filter((one) => one.kind !== 'whole' || !all.some((other) => other !== one && Math.hypot(other.at.x - one.at.x, other.at.y - one.at.y) * scale < 13));
+  const shapesOf = (kind: Handle['kind'], shape: (at: Point) => string): string => handles.filter((handle) => handle.kind === kind).map(({ at }) => shape(on(at))).join('');
+  if (handles.length) {
+    svg.append(
+      s('path', { class: 'corners is-fresh', d: shapesOf('fresh', (at) => ringOf(at, 3.5)) }),
+      s('path', { class: 'corners', d: shapesOf('point', (at) => boxOf(at, 5)) }),
+      s('path', { class: 'corners is-whole', d: shapesOf('whole', (at) => `${ringOf(at, 9)}M${fix(at.x - 5)} ${fix(at.y)}h10M${fix(at.x)} ${fix(at.y - 5)}v10`) }),
+    );
+  }
 
   // Several parts taken together: one path of rings, one of lines and one of outlines, however many they are.
   if (scene.group?.length) {
@@ -346,7 +361,8 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
   if (node) name(node.id, node.at, 20, 'map-name', 'node', order.node.get(node));
   if (gauge) name(gauge.id, gauge.at, 22);
   if (link) name(link.id, middle(link.path), 9, 'map-name', 'link', order.link.get(link));
-  if (area) name(area.id, middleOf(area.outline), -5, 'map-name', 'area', order.area.get(area));
+  // The name of the selected outline stands over the handle in its middle, where it has one.
+  if (area) name(area.id, middleOf(area.outline), handles.some(({ kind }) => kind === 'whole') ? 15 : -5, 'map-name', 'area', order.area.get(area));
   for (const { id, at } of wet.slice(-NAMED).reverse()) if (!(node && is(id))) name(id, at, puddle + 6);
   const inView = network.nodes.filter(({ at }) => seen(on(at)));
   const room = inView.length <= NAMES;
@@ -422,16 +438,11 @@ export function drawMap(scene: Scene, view: View, width: number, height: number)
       const { x, y } = on(place);
       return { clientX: frame.left + (x / width) * frame.width, clientY: frame.top + (y / height) * frame.height };
     },
-    corner: (clientX, clientY) => {
-      if (!area) return null;
+    handle: (clientX, clientY) => {
+      if (handles.length === 0) return null;
       const [px, py] = local(clientX, clientY);
-      let [best, near] = [-1, 14];
-      area.outline.forEach((corner, i) => {
-        const { x, y } = on(corner);
-        const far = Math.hypot(px - x, py - y);
-        if (far < near) [near, best] = [far, i];
-      });
-      return best < 0 ? null : best;
+      // Fourteen pixels of reach, in the units of the model.
+      return handleAt(handles, { x: view.x + (px - width / 2) / scale, y: view.y - (py - height / 2) / scale }, 14 / scale);
     },
     pick: (clientX, clientY, only) => {
       const [px, py] = local(clientX, clientY);

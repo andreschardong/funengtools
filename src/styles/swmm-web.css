@@ -585,6 +585,8 @@ span.clause-join { padding-left: 2px; line-height: 38px; }
 .map .arrows { stroke: var(--pipe); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .map .gauges { fill: var(--wet); stroke: var(--paper); stroke-width: 1.5; }
 .map .corners { fill: var(--paper); stroke: var(--ink); stroke-width: 2; }
+.map .corners.is-fresh { stroke-width: 1.5; }
+.map .corners.is-whole { stroke-linecap: round; }
 .map .draft { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 6 5; }
 .map .cross { stroke: var(--ink); stroke-width: 2; }
 .map .scale { stroke: var(--muted); stroke-width: 1.5; }

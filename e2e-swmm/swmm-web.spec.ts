@@ -3237,6 +3237,136 @@ test('gives a pipe a slope, by its end or by the node at its end, and says what 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
+/**
+ * Where the handles of the selected link or outline are on the screen, from the paths that draw them: its bends or
+ * corners, the places for new ones, and the middle of an outline.
+ */
+async function handlesOn(page: Page, kind: 'point' | 'fresh' | 'whole'): Promise<{ x: number; y: number }[]> {
+  await page.locator('#map').scrollIntoViewIfNeeded();
+  return page.evaluate((wanted) => {
+    const svg = document.querySelector<SVGSVGElement>('#map > svg')!;
+    // Each handle starts with a move to its left edge. The middle of an outline has the two strokes of a cross besides.
+    const [look, dx, dy, every] = wanted === 'fresh' ? ['.corners.is-fresh', 3.5, 0, 1] as const : wanted === 'whole' ? ['.corners.is-whole', 9, 0, 3] as const : ['.corners:not(.is-fresh):not(.is-whole)', 5, 5, 1] as const;
+    const frame = svg.getBoundingClientRect();
+    const box = svg.viewBox.baseVal;
+    return [...(svg.querySelector(look)?.getAttribute('d') ?? '').matchAll(/M(-?[\d.]+) (-?[\d.]+)/g)].filter((_, i) => i % every === 0)
+      .map(([, x, y]) => ({ x: frame.left + ((Number(x) + dx - box.x) / box.width) * frame.width, y: frame.top + ((Number(y) + dy - box.y) / box.height) * frame.height }));
+  }, kind);
+}
+/** Takes hold of a place on the screen and lets go of it somewhere else. */
+async function pull(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 3 });
+  await page.mouse.move(to.x, to.y, { steps: 3 });
+  await page.mouse.up();
+}
+/** The rows of a part in a section of the model that the browser keeps, as numbers. */
+async function keptRows(page: Page, section: string, id: string): Promise<number[][]> {
+  const text = await page.evaluate(() => (JSON.parse(localStorage.getItem('swmm-web.model') ?? '{}') as { text?: string }).text ?? '');
+  return (new RegExp(`\\[${section}\\]([\\s\\S]*?)(?:\\n\\[|$)`).exec(text)?.[1] ?? '').split('\n').map((line) => line.trim().split(/\s+/)).filter(([name]) => name === id).map((row) => row.slice(1).map(Number));
+}
+
+test('bends a pipe on the map and straightens it, and gives an outline a corner more, a corner less and another place', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  await page.selectOption('#find', { label: 'P9' });
+  await expect(page.locator('#props-title')).toHaveText('Pipe P9');
+  await expect(note(page)).toContainText('Drag a square to move a bend, a small ring to make one. A bend left on the straight line goes.');
+  // A straight pipe has no bend, and one place for one: its middle.
+  expect(await handlesOn(page, 'point')).toHaveLength(0);
+  const [middle] = await handlesOn(page, 'fresh') as [{ x: number; y: number }];
+  expect(await handlesOn(page, 'fresh')).toHaveLength(1);
+  await expect(page.locator('#straighten')).toHaveCount(0);
+  expect(await keptRows(page, 'VERTICES', 'P9')).toEqual([]);
+
+  // Pulled out of the line, the middle is a bend. The file has it, and the pipe is longer than the 100 m between its ends.
+  await pull(page, middle, { x: middle.x + 60, y: middle.y - 10 });
+  await expect(note(page)).toHaveText('P9 has a bend more. Its length was measured again.');
+  expect(await handlesOn(page, 'point')).toHaveLength(1);
+  expect(await handlesOn(page, 'fresh')).toHaveLength(2);
+  await expect.poll(async () => (await keptRows(page, 'VERTICES', 'P9')).length).toBe(1);
+  const bent = Number(await field(page, 'Length').inputValue());
+  expect(bent).toBeGreaterThan(100);
+
+  // A bend that is pulled elsewhere is still a bend.
+  const [bend] = await handlesOn(page, 'point') as [{ x: number; y: number }];
+  await pull(page, bend, { x: bend.x + 20, y: bend.y });
+  await expect(note(page)).toHaveText('A bend of P9 moved. Its length was measured again.');
+  expect(Number(await field(page, 'Length').inputValue())).toBeGreaterThan(bent);
+  // Left on the straight line between the two manholes, it bends nothing, and goes.
+  const [again] = await handlesOn(page, 'point') as [{ x: number; y: number }];
+  await pull(page, again, { x: middle.x + 2, y: middle.y + 1 });
+  await expect(note(page)).toHaveText('P9 has a bend less: it lay on the straight line between its neighbours. Its length was measured again.');
+  expect(await handlesOn(page, 'point')).toHaveLength(0);
+  await expect(field(page, 'Length')).toHaveValue('100');
+  await expect.poll(async () => (await keptRows(page, 'VERTICES', 'P9')).length).toBe(0);
+  // A place for a bend that is let go on the line makes nothing, and the model is as it was.
+  await pull(page, middle, { x: middle.x, y: middle.y + 12 });
+  expect(await handlesOn(page, 'point')).toHaveLength(0);
+  await expect(note(page)).toHaveText('P9 has a bend less: it lay on the straight line between its neighbours. Its length was measured again.');
+
+  // Two bends, and the button that takes them both: the way without a mouse.
+  await pull(page, middle, { x: middle.x + 50, y: middle.y });
+  const [upper] = await handlesOn(page, 'fresh') as [{ x: number; y: number }];
+  await pull(page, upper, { x: upper.x + 40, y: upper.y - 20 });
+  expect(await handlesOn(page, 'point')).toHaveLength(2);
+  await page.locator('#straighten').focus();
+  await page.keyboard.press('Enter');
+  await expect(note(page)).toHaveText('Pipe P9 is straight now: 2 bends gone. Its length was measured again.');
+  await expect(page.locator('#straighten')).toHaveCount(0);
+  await expect(field(page, 'Length')).toHaveValue('100');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+
+  // An outline: its four corners, a place for a new one on its long sides, and its middle.
+  await page.selectOption('#find', { label: 'Shops' });
+  await expect(page.locator('#props-title')).toHaveText('Subcatchment Shops');
+  await expect(note(page)).toContainText('Drag a square to move a corner, a small ring to make one, the ring in the middle to move all of it.');
+  expect(await handlesOn(page, 'point')).toHaveLength(4);
+  expect(await handlesOn(page, 'whole')).toHaveLength(1);
+  const [side] = await handlesOn(page, 'fresh') as [{ x: number; y: number }];
+  const [centre] = await handlesOn(page, 'whole') as [{ x: number; y: number }];
+  // Pulled away from the middle of the outline, the side has a corner more, and the ground is larger.
+  const out = { x: side.x + Math.sign(side.x - centre.x) * 24, y: side.y + Math.sign(side.y - centre.y) * 24 };
+  await pull(page, side, out);
+  await expect(note(page)).toHaveText('Shops has a corner more. Its area was measured again.');
+  expect(await handlesOn(page, 'point')).toHaveLength(5);
+  await expect.poll(async () => (await keptRows(page, 'POLYGONS', 'Shops')).length).toBe(5);
+  const larger = Number(await field(page, 'Area').inputValue());
+  // Back on the line between its neighbours, the corner is none, and the ground is what four corners make it.
+  const corners = await handlesOn(page, 'point');
+  const made = corners.reduce((best, corner) => (Math.hypot(corner.x - out.x, corner.y - out.y) < Math.hypot(best.x - out.x, best.y - out.y) ? corner : best));
+  await pull(page, made, side);
+  await expect(note(page)).toHaveText('Shops has a corner less: it lay on the line between its neighbours. Its area was measured again.');
+  expect(await handlesOn(page, 'point')).toHaveLength(4);
+  const four = Number(await field(page, 'Area').inputValue());
+  expect(four).toBeLessThan(larger);
+
+  // The ring in its middle takes all of it along: every corner by as much, and the ground stays as large.
+  // The browser keeps the model a moment after a change: wait for the four corners before taking them as the start.
+  await expect.poll(async () => (await keptRows(page, 'POLYGONS', 'Shops')).length).toBe(4);
+  const before = await keptRows(page, 'POLYGONS', 'Shops');
+  const [hold] = await handlesOn(page, 'whole') as [{ x: number; y: number }];
+  await pull(page, hold, { x: hold.x - 40, y: hold.y + 20 });
+  await expect(note(page)).toHaveText('Shops moved, every corner by as much.');
+  await expect.poll(async () => (await keptRows(page, 'POLYGONS', 'Shops'))[0]?.[0]).not.toBe(before[0]?.[0]);
+  const after = await keptRows(page, 'POLYGONS', 'Shops');
+  const shifts = after.map(([x, y], i) => [(x as number) - (before[i]?.[0] as number), (y as number) - (before[i]?.[1] as number)]);
+  expect(shifts).toHaveLength(4);
+  // West on the map and south: less X, less Y. The same for every corner, to the rounding of a place on the map.
+  for (const [dx, dy] of shifts) {
+    expect(dx).toBeLessThan(0);
+    expect(dy).toBeLessThan(0);
+    expect(Math.abs((dx as number) - (shifts[0]?.[0] as number))).toBeLessThan(0.02);
+    expect(Math.abs((dy as number) - (shifts[0]?.[1] as number))).toBeLessThan(0.02);
+  }
+  await expect(field(page, 'Area')).toHaveValue(String(four));
+  // Undo puts it back where it was.
+  await page.click('#undo');
+  await expect.poll(async () => keptRows(page, 'POLYGONS', 'Shops')).toEqual(before);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
 test('audits the model: what SWMM will warn of before it runs, the part on the map, what stops it and what a run adds', { tag: '@engines' }, async ({ page }) => {
   await open(page);
   await tab(page, 'audit');

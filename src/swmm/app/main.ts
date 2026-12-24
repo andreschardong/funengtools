@@ -12,7 +12,9 @@ import { BLANK_NAME, blank } from '../edit/blank';
 import { modelOf, parseDoc, replaceRows, writeDoc } from '../edit/doc';
 import type { Doc } from '../edit/doc';
 import { NAMES, factsOf, fieldsOf, modelFields } from '../edit/fields';
-import { addArea, addGage, addLink, addNode, areaOf, familyOf, find, lengthOf, measure, nameProblem, namesOf, perArea, place, remove, removeMany, rename, reverse, rowOf, sameRef, setCell, setOutline, troubleOf, write } from '../edit/objects';
+import { addArea, addGage, addLink, addNode, areaOf, familyOf, find, lengthOf, measure, nameProblem, namesOf, perArea, place, remove, removeMany, rename, reverse, rowOf, sameRef, setBends, setCell, setOutline, troubleOf, write } from '../edit/objects';
+import { bendIsStraight, cornerIsStraight, pulled } from '../edit/handles';
+import type { Grip } from '../edit/handles';
 import { joinPipes, joinable, measurePipes, splitPipe } from '../edit/pipes';
 import { setSlope, slopeOf } from '../edit/slopes';
 import type { Family, Kind, Ref } from '../edit/objects';
@@ -193,8 +195,10 @@ let hover: Point | null = null;
 /** The cross of the arrow keys, which shows while the keyboard is on the map. */
 let cross: Point | null = null;
 let keyed = false;
-/** A node, a gauge or a corner on its way to a new place. */
-let moving: { ref: Ref; at: Point } | { area: string; corner: number; at: Point } | null = null;
+/** A bend of a link or a corner of an outline that is being pulled, or the whole of an outline: from where, and where to. */
+interface Pull { part: Ref; grip: Grip; from: Point; at: Point }
+/** A node, a gauge, a bend or a corner on its way to a new place. */
+let moving: { ref: Ref; at: Point } | Pull | null = null;
 /** Lengths and areas come from the map. */
 let measured = true;
 let message = '';
@@ -2061,9 +2065,10 @@ function shownNetwork(): Network {
   const network = networkNow();
   if (!moving) return network;
   const { at } = moving;
-  if ('area' in moving) {
-    const { area, corner } = moving;
-    return { ...network, areas: network.areas.map((own) => (key(own.id) === key(area) ? { ...own, outline: own.outline.with(corner, at) } : own)) };
+  if ('grip' in moving) {
+    const { part, grip, from } = moving;
+    if (part.kind === 'subcatchment') return { ...network, areas: network.areas.map((own) => (key(own.id) === key(part.id) ? { ...own, outline: pulled(own.outline, grip, at, from) } : own)) };
+    return { ...network, links: network.links.map((own) => (key(own.id) === key(part.id) ? { ...own, path: [own.path[0] as Point, ...pulled(own.path.slice(1, -1), grip, at), own.path.at(-1) as Point] } : own)) };
   }
   const id = key(moving.ref.id);
   if (moving.ref.kind === 'gage') return { ...network, gauges: network.gauges.map((gauge) => (key(gauge.id) === id ? { ...gauge, at } : gauge)) };
@@ -2072,6 +2077,45 @@ function shownNetwork(): Network {
     nodes: network.nodes.map((node) => (key(node.id) === id ? { ...node, at } : node)),
     links: network.links.map((link) => (key(link.from) === id || key(link.to) === id ? { ...link, path: [key(link.from) === id ? at : link.path[0] as Point, ...link.path.slice(1, -1), key(link.to) === id ? at : link.path.at(-1) as Point] } : link)),
   };
+}
+
+/** A bend or a corner was let go at a new place, or the whole of an outline was. */
+function reshape({ part, grip, from, at }: Pull): void {
+  if (!project || !map) return;
+  // Six pixels off the straight line still count as on it.
+  const reach = 6 * map.perPixel;
+  if (part.kind === 'subcatchment') {
+    const was = networkNow().areas.find(({ id }) => key(id) === key(part.id))?.outline;
+    if (!was) return;
+    const drawn = pulled(was, grip, at, from);
+    // A corner that is left on the line between its neighbours is no corner.
+    const gone = grip.kind !== 'whole' && cornerIsStraight(drawn, grip.index, reach);
+    if (gone && grip.kind === 'fresh') {
+      drawSoon();
+      return;
+    }
+    const outline = gone ? drawn.filter((_, i) => i !== grip.index) : drawn;
+    const shaped = setOutline(project.doc, part.id, outline, decimals());
+    const again = measured && grip.kind !== 'whole';
+    const said = grip.kind === 'whole' ? `${part.id} moved, every corner by as much.`
+      : gone ? `${part.id} has a corner less: it lay on the line between its neighbours.`
+        : grip.kind === 'fresh' ? `${part.id} has a corner more.` : `The outline of ${part.id} changed.`;
+    apply(again ? setCell(shaped, 'SUBCATCHMENTS', part.id, 3, write(areaOf(outline) / perArea(modelNow()), 4)) : shaped, `${said}${again ? ' Its area was measured again.' : ''}`);
+    return;
+  }
+  const path = networkNow().links.find(({ id }) => key(id) === key(part.id))?.path;
+  if (!path || path.length < 2) return;
+  const drawn = pulled(path.slice(1, -1), grip, at);
+  // A bend that is left on the straight line between its neighbours bends nothing.
+  const gone = bendIsStraight([path[0] as Point, ...drawn, path.at(-1) as Point], grip.index, reach);
+  if (gone && grip.kind === 'fresh') {
+    drawSoon();
+    return;
+  }
+  const bent = setBends(project.doc, part.id, gone ? drawn.filter((_, i) => i !== grip.index) : drawn, decimals());
+  const again = measured && part.kind === 'conduit';
+  const said = gone ? `${part.id} has a bend less: it lay on the straight line between its neighbours.` : grip.kind === 'fresh' ? `${part.id} has a bend more.` : `A bend of ${part.id} moved.`;
+  apply(again ? measurePipes(bent, [part.id]).doc : bent, `${said}${again ? ' Its length was measured again.' : ''}`);
 }
 
 /**
@@ -2417,7 +2461,10 @@ function select(ref: Ref | null, show = false): void {
 const HELP: Record<Tool, () => string> = {
   select: () => {
     const lost = project ? networkNow().unplaced : 0;
-    return `${lost ? `${count(lost, 'part')} of this model ${lost === 1 ? 'has' : 'have'} no place on the map: pick ${lost === 1 ? 'it' : 'them'} from the Show menu. ` : ''}${tap()} a part to see and change its numbers.${touch.matches ? ' Drag the one you picked to move it.' : ' Drag a node to move it.'}`;
+    // What the handles of the selected part do.
+    const held = !selected || group.length ? '' : familyOf(selected.kind) === 'link' ? ' Drag a square to move a bend, a small ring to make one. A bend left on the straight line goes.'
+      : selected.kind === 'subcatchment' ? ' Drag a square to move a corner, a small ring to make one, the ring in the middle to move all of it.' : '';
+    return `${lost ? `${count(lost, 'part')} of this model ${lost === 1 ? 'has' : 'have'} no place on the map: pick ${lost === 1 ? 'it' : 'them'} from the Show menu. ` : ''}${tap()} a part to see and change its numbers.${held || (touch.matches ? ' Drag the one you picked to move it.' : ' Drag a node to move it.')}`;
   },
   several: () => (group.length ? `${countsOf(group)} taken together. ${tap()} another part to add it, or one of them to let it go.`
     : `${tap()} the parts to take together, one after the other, or drag a box around them. A pipe belongs to a box that has both its ends.`),
@@ -2548,7 +2595,7 @@ function tapAt(clientX: number, clientY: number, more = false): void {
 function watchMap(): void {
   const box = byId('map');
   const down = new Map<number, { x: number; y: number }>();
-  type Gesture = { type: 'pan'; view: View } | { type: 'node'; ref: Ref } | { type: 'corner'; area: string; corner: number } | { type: 'pinch'; apart: number; scale: number } | { type: 'box' };
+  type Gesture = { type: 'pan'; view: View } | { type: 'node'; ref: Ref } | { type: 'handle'; part: Ref; grip: Grip; from: Point } | { type: 'pinch'; apart: number; scale: number } | { type: 'box' };
   /** The box that is being dragged around several parts. */
   const band = h('div', { class: 'band', 'aria-hidden': 'true' });
   const showBand = (fromX: number, fromY: number, toX: number, toY: number): void => {
@@ -2578,9 +2625,11 @@ function watchMap(): void {
       return;
     }
     if (tool !== 'select') return;
-    const corner = map.corner(event.clientX, event.clientY);
-    if (corner !== null && selected) {
-      gesture = { ...start, type: 'corner', area: selected.id, corner };
+    // The bends of the selected link and the corners of the selected outline come before what lies under them.
+    const handle = selected && group.length === 0 ? map.handle(event.clientX, event.clientY) : null;
+    // A node that lies under the middle of an outline is still the node to take hold of.
+    if (handle && selected && !(handle.kind === 'whole' && map.pick(event.clientX, event.clientY, 'node'))) {
+      gesture = { ...start, type: 'handle', part: selected, grip: { kind: handle.kind, index: handle.index }, from: handle.at };
       return;
     }
     const hit = map.pick(event.clientX, event.clientY);
@@ -2616,7 +2665,7 @@ function watchMap(): void {
       view = { ...gesture.view, x: gesture.view.x - dx / view.scale, y: gesture.view.y + dy / view.scale };
       whole = false;
     } else if (gesture.type === 'node') moving = { ref: gesture.ref, at: rounded(map.at(event.clientX, event.clientY)) };
-    else moving = { area: gesture.area, corner: gesture.corner, at: rounded(map.at(event.clientX, event.clientY)) };
+    else moving = { part: gesture.part, grip: gesture.grip, from: gesture.from, at: rounded(map.at(event.clientX, event.clientY)) };
     drawSoon();
   });
   const end = (event: PointerEvent): void => {
@@ -2643,13 +2692,8 @@ function watchMap(): void {
       const placed = place(project.doc, moved.ref, moved.at, decimals());
       selected = moved.ref;
       apply(measured && moved.ref.kind !== 'gage' ? measure(placed, moved.ref.id) : placed, `${NAMES[moved.ref.kind]} ${moved.ref.id} moved.${measured && moved.ref.kind !== 'gage' ? ' Its pipes were measured again.' : ''}`);
-    } else if (moved) {
-      const outline = networkNow().areas.find(({ id }) => key(id) === key(moved.area))?.outline.with(moved.corner, moved.at);
-      if (outline) {
-        const shaped = setOutline(project.doc, moved.area, outline, decimals());
-        apply(measured ? setCell(shaped, 'SUBCATCHMENTS', moved.area, 3, write(areaOf(outline) / perArea(modelNow()), 4)) : shaped, `The outline of ${moved.area} changed.${measured ? ' Its area was measured again.' : ''}`);
-      }
-    } else drawSoon();
+    } else if (moved) reshape(moved);
+    else drawSoon();
   };
   box.addEventListener('pointerup', end);
   box.addEventListener('pointercancel', end);
@@ -2842,6 +2886,15 @@ function showPanel(): void {
     turn?.addEventListener('click', () => {
       if (project) apply(reverse(project.doc, ref), `${NAMES[ref.kind]} ${ref.id} now goes the other way.`);
     });
+    // A link with bends can lose them all at once, which is the way to do it without a mouse.
+    const bendsNow = familyOf(ref.kind) === 'link' ? Math.max((networkNow().links.find(({ id }) => key(id) === key(ref.id))?.path.length ?? 2) - 2, 0) : 0;
+    const straight = bendsNow > 0 ? h('button', { id: 'straighten', class: 'button is-quiet', type: 'button' }, 'Straighten it') : null;
+    straight?.addEventListener('click', () => {
+      if (!project) return;
+      const bare = setBends(project.doc, ref.id, [], decimals());
+      const again = measured && ref.kind === 'conduit';
+      apply(again ? measurePipes(bare, [ref.id]).doc : bare, `${NAMES[ref.kind]} ${ref.id} is straight now: ${count(bendsNow, 'bend')} gone.${again ? ' Its length was measured again.' : ''}`);
+    });
     // Why a tool of the part did nothing, said where the tool is.
     const refused = h('p', { id: 'tool-problem', class: 'field-problem', role: 'alert' });
     // A pipe is made two, with a junction on its line at a distance from its start.
@@ -2914,7 +2967,7 @@ function showPanel(): void {
     const drop = h('button', { id: 'delete', class: 'button is-quiet', type: 'button' }, `Delete this ${lower(ref.kind)}`);
     drop.addEventListener('click', removeSelected);
     // What the split tool refuses is said under it; what the other buttons refuse, under them.
-    bottom.push(h('p', { class: 'buttons' }, turn, join, drop), refused.isConnected || refused.parentElement ? null : refused);
+    bottom.push(h('p', { class: 'buttons' }, turn, straight, join, drop), refused.isConnected || refused.parentElement ? null : refused);
     fillPanel(box, { title: `${NAMES[ref.kind]} ${ref.id}`, top, groups: fieldsOf(doc, ref), facts: factsOf(doc, ref), bottom }, () => (project as Project).doc, (next) => apply(next));
   } else {
     const fromMap = h('input', { id: 'measured', type: 'checkbox', checked: measured });
