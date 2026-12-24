@@ -259,3 +259,24 @@ export function atTime(measure: Measure, output: Output, names: readonly string[
     }
   };
 }
+
+/**
+ * One part through the whole run: its number at every report time, the same number that `atTime` gives the map. Null for
+ * a measure without a time, and for a part that has no such number: a pump is never "full", and an outfall has no rim.
+ */
+export function throughRun(measure: Measure, output: Output, name: string): Float32Array | null {
+  const { timed } = measure;
+  if (!timed) return null;
+  const kind = measure.of === 'area' ? 'subcatchment' : measure.of;
+  const parts: readonly { id: string }[] = kind === 'subcatchment' ? output.subcatchments : kind === 'node' ? output.nodes : output.links;
+  const index = parts.findIndex(({ id }) => key(id) === key(name));
+  if (index < 0) return null;
+  if (measure.id === 'filled' && output.links[index]?.type !== 'conduit') return null;
+  const node = measure.id === 'room' ? output.nodes[index] : undefined;
+  if (measure.id === 'room' && (!node || node.type === 'outfall' || !(node.maxDepth > 0))) return null;
+  const values = output.series(kind, index, timed.variable as never);
+  const rim = node ? node.invert + node.maxDepth : null;
+  const scale = measure.unit === 'percent' ? 100 : 1;
+  const sign = measure.id === 'flow' || measure.id === 'velocity';
+  return values.map((value) => (rim !== null ? Math.max(rim - value, 0) : (sign ? Math.abs(value) : value) * scale));
+}

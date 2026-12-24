@@ -8,6 +8,8 @@
   --link-1: #84b9f3; --link-2: #519ced; --link-3: #257de0; --link-4: #1b64be; --link-5: #0e3d7e;
   --node-1: var(--rarity-1); --node-2: var(--rarity-2); --node-3: var(--rarity-3); --node-4: var(--rarity-4); --node-5: var(--rarity-5);
   --area-1: #89d298; --area-2: #5cb572; --area-3: #2e944e; --area-4: #197037; --area-5: #114c24;
+  /* Several parts in one chart: eight hues in an order that keeps neighbours apart, also for eyes that mix red and green. */
+  --s1: #257de0; --s2: #e2601e; --s3: #00997b; --s4: #c08400; --s5: #e0559a; --s6: #008a17; --s7: #6a4ce2; --s8: #e03a3b;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -16,6 +18,7 @@
     /* In the dark much is light: the steps are others of the same hues, and not the same ones turned round. */
     --link-1: #1757ac; --link-2: #257de0; --link-3: #519ced; --link-4: #84b9f3; --link-5: #cce3fd;
     --area-1: #266739; --area-2: #318c4c; --area-3: #4eb068; --area-4: #79d28d; --area-5: #b4efbf;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
   }
 }
 
@@ -311,6 +314,22 @@
 .legend li { display: inline-flex; align-items: center; gap: 7px; }
 .legend li::before { content: ''; flex: none; width: 22px; height: 3px; border-radius: 2px; background: var(--ink); }
 .legend .is-second::before { background: var(--second); }
+.legend .is-head { flex-basis: 100%; color: var(--muted); }
+.legend .is-head::before { content: none; }
+.legend [class^='is-s'] { gap: 5px; font-variant-numeric: tabular-nums; }
+.legend [class^='is-s']::before { height: 4px; }
+.legend .is-s1::before { background: var(--s1); } .legend .is-s2::before { background: var(--s2); } .legend .is-s3::before { background: var(--s3); } .legend .is-s4::before { background: var(--s4); }
+.legend .is-s5::before { background: var(--s5); } .legend .is-s6::before { background: var(--s6); } .legend .is-s7::before { background: var(--s7); } .legend .is-s8::before { background: var(--s8); }
+/* Several parts in the chart: for each kind what is drawn of it, and under that each part's name with its number. */
+.shared { margin-top: 12px; display: grid; gap: 14px; }
+.shared-kind .legend { margin-top: 6px; }
+.shared-name { margin: 0; font-weight: 600; }
+.shared-note { margin: 0; }
+.shared-note:empty { display: none; }
+.line-pick { min-width: 28px; min-height: 28px; margin: 0; padding: 1px 5px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.line-pick:hover { background: var(--active); }
+.line-pick[aria-pressed='true'] { background: var(--ink); color: var(--paper); text-decoration: none; }
+.facts:empty { display: none; }
 .legend .is-water::before { height: 12px; width: 16px; border-radius: 2px; background: var(--wet); opacity: 0.75; }
 .legend .is-bars::before { height: 12px; width: 6px; border-radius: 0; background: var(--wet); }
 .legend .is-puddle::before { width: 16px; height: 16px; border-radius: 50%; background: var(--wet); box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--wet); margin-inline: 3px; }
@@ -470,7 +489,14 @@
 .chart .is-ink { stroke: var(--ink); }
 .chart .is-second { stroke: var(--second); }
 .chart .is-water { stroke: var(--wet); }
+.chart .is-s1 { stroke: var(--s1); } .chart .is-s2 { stroke: var(--s2); } .chart .is-s3 { stroke: var(--s3); } .chart .is-s4 { stroke: var(--s4); }
+.chart .is-s5 { stroke: var(--s5); } .chart .is-s6 { stroke: var(--s6); } .chart .is-s7 { stroke: var(--s7); } .chart .is-s8 { stroke: var(--s8); }
+.chart .dot.is-s1 { fill: var(--s1); } .chart .dot.is-s2 { fill: var(--s2); } .chart .dot.is-s3 { fill: var(--s3); } .chart .dot.is-s4 { fill: var(--s4); }
+.chart .dot.is-s5 { fill: var(--s5); } .chart .dot.is-s6 { fill: var(--s6); } .chart .dot.is-s7 { fill: var(--s7); } .chart .dot.is-s8 { fill: var(--s8); }
 .chart .line.is-before { stroke-width: 1.75; stroke-dasharray: 5 4; }
+.chart .line.is-up { stroke-width: 3.5; }
+.chart .line.is-down { opacity: 0.28; }
+.chart .dot.is-down { opacity: 0.4; }
 .chart .area { stroke: none; fill-opacity: 0.3; }
 .chart .area.is-water { fill: var(--wet); }
 .chart .area.is-ink { fill: var(--ink); fill-opacity: 0.1; }
@@ -669,6 +695,13 @@ pre { margin: 12px 0 0; max-height: 70vh; overflow: auto; padding: 14px; border:
   .chart-part > .chart { grid-area: chart; min-height: 0; margin-top: 4px; overflow: hidden; }
   .chart-part > .reading-line { grid-area: reading; min-height: 2.7em; font-size: 0.9375rem; line-height: 1.35; }
   .chart-part > .beside { grid-area: beside; }
+  /* Several parts: their names and numbers have the left, and the picture the whole height beside them. */
+  .chart-part > .shared { grid-area: facts; align-content: start; margin-top: 10px; gap: 12px; overflow: hidden auto; }
+  .chart-part.is-shared > .chart { min-height: calc(var(--strips, 1) * 130px + 30px); }
+  .chart-part > .shared .control.is-inline { grid-auto-flow: row; justify-items: start; gap: 3px; }
+  .chart-part > .shared .control.is-inline select { width: 100%; max-width: 100%; }
+  .chart-part > .shared .legend { flex-direction: column; gap: 0; font-size: 0.9375rem; }
+  .chart-part > .shared .legend .is-head { flex-basis: auto; }
 
   /* The pipes from the side: the picture and its time first, the words about it under them. */
   .pane > .profile-part { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(190px, 1fr) auto auto auto auto auto auto; grid-template-areas: 'head' 'when' 'side' 'reading' 'legend' 'least' 'lead' 'other' 'along'; }

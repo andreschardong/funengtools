@@ -2020,6 +2020,116 @@ test('takes several parts together: on the map, into the table, and away', { tag
   await expect(rings).toHaveCount(0);
 });
 
+test('draws several parts in one chart: a line and a colour for each, and its number beside its name', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  const title = page.locator('#chart-title');
+  const lines = page.locator('#chart svg path.line');
+  const strips = page.locator('#chart svg .axis-title');
+  const ofLinks = page.locator('#shared-link-lines li');
+  const ofNodes = page.locator('#shared-node-lines li');
+  const [first, second] = [await spot(page, 'MH1'), await spot(page, 'MH2')];
+  await page.locator('#find').selectOption('');
+  await expect(page.locator('#shared')).toBeHidden();
+
+  // A box around MH1 and MH2 takes them and the pipe between them. Their chart has a strip for each kind.
+  await page.locator('.draw-tool[data-tool="several"]').click();
+  const [fromX, fromY] = await onScreen(page, { x: first.x - 12, y: first.y - 12 });
+  const [toX, toY] = await onScreen(page, { x: second.x + 12, y: second.y + 12 });
+  await page.mouse.move(fromX, fromY);
+  await page.mouse.down();
+  await page.mouse.move(toX, toY, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator('#group-counts')).toHaveText('2 junctions and 1 pipe.');
+  await page.locator('#group-chart').click();
+  await expect(page.locator('#pick')).toBeFocused();
+  await expect(page.locator('#pick')).toHaveValue('group');
+  await expect(title).toHaveText('3 parts together');
+  await expect(strips).toHaveText(['Flow (L/s)', 'Depth of water (m)']);
+  await expect(lines).toHaveCount(3);
+  // Each name has SWMM's number of the whole run beside it, and the colour of its line before it.
+  await expect(ofLinks).toHaveText(['Peak flow:', /^P1 147 L\/s$/]);
+  await expect(ofNodes).toHaveText(['Deepest water:', /^MH1 2\.4 m$/, /^MH2 2\.5 m$/]);
+  await expect(ofNodes.nth(1)).toHaveClass('is-s1');
+  await expect(ofNodes.nth(2)).toHaveClass('is-s2');
+  await expect(page.locator('#chart svg path.line.is-s1')).toHaveCount(2);
+  await expect(page.locator('#chart svg path.line.is-s2')).toHaveCount(1);
+  await expect(page.locator('#shared-area-box')).toBeHidden();
+  await expect(page.locator('#shared-note')).toBeHidden();
+  await expect(page.locator('#facts')).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect((await new AxeBuilder({ page }).include('#chart-part').analyze()).violations.map(({ id }) => id)).toEqual([]);
+
+  // Something else of the nodes: the strip and the numbers follow, and the menu is still where the keyboard is.
+  await page.locator('#shared-node').focus();
+  await page.locator('#shared-node').selectOption('head');
+  await expect(page.locator('#shared-node')).toBeFocused();
+  await expect(strips).toHaveText(['Flow (L/s)', 'Water level (m)']);
+  await expect(ofNodes.first()).toHaveText('Highest water level:');
+  await expect(ofNodes.nth(1)).toHaveText(/^MH1 [\d.]+ m$/);
+
+  // A time of the run: the numbers beside the names are those of that time, and the words over them say what they are.
+  const peak = await ofLinks.nth(1).textContent();
+  await page.locator('#chart svg').focus();
+  await page.keyboard.press('Home');
+  await expect(page.locator('#reading')).toHaveText('Jul 1, 00:02: the numbers beside the names are of this time.');
+  await expect(ofLinks).toHaveText(['Flow:', /^P1 [\d.]+ L\/s$/]);
+  await expect(ofLinks.nth(1)).not.toHaveText(peak!);
+  await expect(ofNodes.first()).toHaveText('Water level:');
+  await page.keyboard.press('Escape');
+  await expect(ofLinks).toHaveText(['Peak flow:', peak!]);
+  await expect(page.locator('#reading')).toContainText('the chart to read a value');
+
+  // A name makes its line stand out, for eyes that cannot go by the colour. Once more puts it back.
+  const name = page.locator('#shared-node-lines .line-pick', { hasText: 'MH2' });
+  await name.click();
+  await expect(name).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#chart svg path.line.is-up')).toHaveCount(1);
+  await expect(page.locator('#chart svg path.line.is-up')).toHaveClass(/is-s2/);
+  await expect(page.locator('#chart svg path.line.is-down')).toHaveCount(2);
+  // It still does after the chart is drawn again.
+  await page.locator('#shared-node').selectOption('depth');
+  await expect(strips).toHaveText(['Flow (L/s)', 'Depth of water (m)']);
+  await expect(page.locator('#chart svg path.line.is-up')).toHaveClass(/is-s2/);
+  await page.locator('#shared-node-lines .line-pick', { hasText: 'MH2' }).click();
+  await expect(page.locator('#chart svg path.line.is-up, #chart svg path.line.is-down')).toHaveCount(0);
+
+  // A colour stays with its part: MH2 keeps the second when MH1 leaves, and MH1 has the first again when it is back.
+  await page.mouse.click(...(await onScreen(page, first)));
+  await expect(title).toHaveText('2 parts together');
+  await expect(ofNodes).toHaveText(['Deepest water:', /^MH2 /]);
+  await expect(ofNodes.nth(1)).toHaveClass('is-s2');
+  await page.mouse.click(...(await onScreen(page, first)));
+  await expect(ofNodes).toHaveText(['Deepest water:', /^MH2 /, /^MH1 /]);
+  await expect(ofNodes.nth(1)).toHaveClass('is-s2');
+  await expect(ofNodes.nth(2)).toHaveClass('is-s1');
+
+  // More parts than can be told apart: eight have a line, and the page names the others.
+  await page.locator('#props [data-table="conduit"]').click();
+  await page.locator('#sheet-only').uncheck();
+  await page.locator('#sheet-all').check();
+  await expect(page.locator('#sheet-ticked')).toHaveText('11 of 11 pipes ticked.');
+  await page.locator('#sheet-on-map').click();
+  await expect(page.locator('#group-counts')).toHaveText('11 pipes.');
+  await page.locator('#group-chart').click();
+  await expect(title).toHaveText('11 parts together');
+  await expect(strips).toHaveText(['Flow (L/s)']);
+  await expect(lines).toHaveCount(8);
+  await expect(page.locator('#shared-note')).toHaveText('P9, P10 and P11 have no line: eight links are as many as one chart keeps apart.');
+  await expect(page.locator('#shared-node-box')).toBeHidden();
+  // How full a pipe is has its line at 100%.
+  await page.locator('#shared-link').selectOption('filled');
+  await expect(strips).toHaveText(['How full (%)']);
+  await expect(page.locator('#chart svg .level-name')).toHaveText('full');
+  await expect(ofLinks.first()).toHaveText('Fullest in the run:');
+
+  // One part alone has its own chart again.
+  await page.locator('#find').selectOption({ label: 'MH1' });
+  await expect(title).toHaveText('Node MH1');
+  await expect(page.locator('#shared')).toBeHidden();
+  await expect(page.locator('#pick option[value="group"]')).toHaveCount(0);
+  await expect(page.locator('#facts')).toBeVisible();
+});
+
 test('lets only its scripts run the engine, and has a page for lost visitors', async ({ page, request }) => {
   const home = await request.get('/');
   expect(home.headers()['content-security-policy']).toContain("script-src 'self';");

@@ -5,7 +5,7 @@ import { parseModel } from '../../compare/model';
 import { readOutput } from '../results/read';
 import { readReport } from '../results/report';
 import { summarize } from '../results/summary';
-import { MEASURES, THEMED, TONES, atTime, classOf, classesOf, measureOf, ofModel, ofRun, tonesOf } from './theme';
+import { MEASURES, THEMED, TONES, atTime, classOf, classesOf, measureOf, ofModel, ofRun, throughRun, tonesOf } from './theme';
 import type { Measure, Themed } from './theme';
 
 const bytesOf = (name: string): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(new URL(`../engine/fixtures/${name}`, import.meta.url)));
@@ -173,6 +173,30 @@ describe('the numbers of one report time', () => {
   };
   const link = (id: string): number => output.links.findIndex((one) => one.id === id);
   const node = (id: string): number => output.nodes.findIndex((one) => one.id === id);
+
+  it('gives one part through the whole run the numbers that the map has of each time', () => {
+    const names = { link: output.links.map(({ id }) => id), node: output.nodes.map(({ id }) => id), area: output.subcatchments.map(({ id }) => id) };
+    let lines = 0;
+    for (const measure of MEASURES.filter(({ timed }) => timed)) {
+      const whole = names[measure.of].map((name) => throughRun(measure, output, name));
+      for (const period of [0, 7, 20, output.periods - 1]) {
+        const now = at(measure, names[measure.of], period);
+        whole.forEach((line, i) => {
+          // No line where the map has no number, and the same number where it has one.
+          if (line === null) expect(now[i]).toBeNaN();
+          else expect(line[period]).toBe(now[i]);
+        });
+      }
+      lines += whole.filter((line) => line !== null).length;
+      expect(whole.every((line) => line === null || line.length === output.periods)).toBe(true);
+    }
+    expect(lines).toBeGreaterThan(10);
+    expect(throughRun(the('link', 'flow'), output, 'nobody')).toBeNull();
+    expect(throughRun(the('link', 'slope'), output, 'P1')).toBeNull();
+    // A weir is never "full", and the flow of a pipe that runs backwards is still a flow.
+    expect(throughRun(the('link', 'filled'), output, 'W1')).toBeNull();
+    expect(Math.min(...(throughRun(the('link', 'flow'), output, 'P1') as Float32Array))).toBeGreaterThanOrEqual(0);
+  });
 
   it('has the flow without its sign and how full a pipe is in percent, in the order that is asked for', () => {
     const names = ['P3', 'W1', 'P1', 'nobody'];

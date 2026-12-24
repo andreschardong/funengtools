@@ -2,7 +2,8 @@
 // report times. Two measures never share an axis.
 import { s } from '../../shared/dom';
 
-export type Tone = 'ink' | 'second' | 'water';
+/** The three of one part, and the eight that tell several parts apart. */
+export type Tone = 'ink' | 'second' | 'water' | `s${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`;
 export interface Line {
   name: string;
   /** A value that is not a number is a time without one: the line stops there. */
@@ -10,6 +11,8 @@ export interface Line {
   /** Dashes are for the version that this one is compared with. */
   look: 'line' | 'area' | 'bars' | 'dashes';
   tone: Tone;
+  /** What `raise` knows the line by. */
+  mark?: string;
 }
 export interface Strip {
   /** With its units: "Flow (L/s)". */
@@ -36,6 +39,8 @@ export interface Drawn {
   point: (period: number) => void;
   /** Moves the dotted line of the time that the other pictures show; -1 takes it away. */
   mark: (period: number) => void;
+  /** Makes the line with this mark stand out from the others, so that it is found without its colour; null puts all back. */
+  raise: (mark: string | null) => void;
 }
 
 const RIGHT = 12;
@@ -116,6 +121,7 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
   };
 
   const dots: { circle: SVGCircleElement; values: ArrayLike<number>; y: (value: number) => number }[] = [];
+  const marked: { mark: string; path: SVGPathElement; circle: SVGCircleElement }[] = [];
   let top = 4;
   let bottom = 0;
   for (const strip of strips) {
@@ -145,7 +151,7 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
         s('text', { class: 'level-name', x: width - RIGHT - 4, y: fix(y(strip.level.value) - 5), 'text-anchor': 'end' }, strip.level.label),
       );
     }
-    for (const { values, look, tone } of strip.lines) {
+    for (const { values, look, tone, mark } of strip.lines) {
       if (look === 'bars') {
         const wide = Math.max(inner / periods - 1, 1);
         let d = '';
@@ -160,8 +166,11 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
       }
       const d = pathOf(values, y);
       if (look === 'area') svg.append(s('path', { class: `area is-${tone}`, d: `${d}L${fix(xOf(periods - 1))} ${fix(y(0))}L${fix(xOf(0))} ${fix(y(0))}z` }));
-      svg.append(s('path', { class: look === 'dashes' ? `line is-${tone} is-before` : `line is-${tone}`, d }));
-      dots.push({ circle: s('circle', { class: look === 'dashes' ? `dot is-${tone} is-before` : `dot is-${tone}`, r: 0 }), values, y });
+      const path = s('path', { class: look === 'dashes' ? `line is-${tone} is-before` : `line is-${tone}`, d });
+      const circle = s('circle', { class: look === 'dashes' ? `dot is-${tone} is-before` : `dot is-${tone}`, r: 0 });
+      svg.append(path);
+      dots.push({ circle, values, y });
+      if (mark !== undefined) marked.push({ mark, path, circle });
     }
     top = bottom + GAP;
   }
@@ -186,6 +195,18 @@ export function draw({ strips, periods, time, label, number }: Plot, width: numb
     },
     mark: (period) => {
       moment.setAttribute('d', period < 0 || period >= periods ? '' : `M${fix(xOf(period))} ${TITLE}V${bottom}`);
+    },
+    raise: (mark) => {
+      const found = mark !== null && marked.some((one) => one.mark === mark);
+      for (const one of marked) {
+        const up = found && one.mark === mark;
+        for (const part of [one.path, one.circle]) {
+          part.classList.toggle('is-up', up);
+          part.classList.toggle('is-down', found && !up);
+        }
+        // Over the others, and under the lines of the pointer.
+        if (up) svg.insertBefore(one.path, moment);
+      }
     },
     point: (period) => {
       cursor.setAttribute('d', period < 0 ? '' : `M${fix(xOf(period))} ${TITLE}V${bottom}`);

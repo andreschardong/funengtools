@@ -49,6 +49,8 @@ import type { DrawnSide } from './profile';
 import { below, fullest, routeOf, through, wayDown, webOf } from './route';
 import type { Edge, Route, Web } from './route';
 import { MEASURES, THEMED, TONES, atTime, classesOf, measureOf, ofModel, ofRun, tonesOf } from './theme';
+import { TIMED, themedOf, together } from './together';
+import type { TogetherStrip } from './together';
 import type { Classes, Measure, Themed, UnitOf } from './theme';
 import { framesOf } from './wet';
 import type { Frame, Frames } from './wet';
@@ -148,6 +150,15 @@ let future: Doc[] = [];
 let selected: Ref | null = null;
 /** The parts that are taken together, when there are two or more. One part alone is `selected`. */
 let group: Ref[] = [];
+/** What the chart of several parts shows of each kind, and the colour that each part has in it. */
+const sharedPicks: Record<Themed, string> = { link: 'flow', node: 'depth', area: 'peak' };
+let sharedSlots: Record<Themed, ReadonlyMap<string, number>> = { link: new Map(), node: new Map(), area: new Map() };
+/** Whether the chart shows several parts now: the numbers are beside their names then. */
+let sharing = false;
+/** The line among them that stands out, as the chart knows it. */
+let raised: string | null = null;
+/** A name in that chart with its number: of the whole run, or of the time under the pointer. */
+let sharedRows: { head: HTMLElement; value: HTMLElement; values: Float32Array; whole: string; unit: string; name: string; timed: string }[] = [];
 let tool: Tool = 'select';
 /** The node that a link is being drawn from. */
 let chain: string | null = null;
@@ -1171,8 +1182,89 @@ function showBeside(chosen: Chosen): void {
   byId('beside-more').textContent = part ? '' : 'That version does not have this part.';
 }
 
+/** The words for the parts of a group that have no line in the chart. */
+function leftNote({ of, measure, left }: TogetherStrip): string[] {
+  const some = (names: readonly string[]): string => `${list(names.slice(0, 4))}${names.length > 4 ? ` and ${numeral(names.length - 4, 0)} more` : ''}`;
+  const kinds = { link: 'links', node: 'nodes', area: 'subcatchments' }[of];
+  return [
+    ...(left.over.length ? [`${some(left.over)} ${left.over.length === 1 ? 'has' : 'have'} no line: eight ${kinds} are as many as one chart keeps apart.`] : []),
+    ...(left.without.length ? [`${some(left.without)}: ${measure.id === 'filled' ? 'only a pipe can be full' : measure.id === 'room' ? 'no rim to stay under' : 'nothing to draw'}.`] : []),
+    ...(left.missing.length ? [`${some(left.missing)} ${left.missing.length === 1 ? 'is' : 'are'} not in this run: the model changed since.`] : []),
+  ];
+}
+
+/** Several parts in the chart: a strip for each kind among them, a line and a colour for each part. False when none of them has a line. */
+function showShared(run: Ran): boolean {
+  const { done, report } = run;
+  const { output, summary } = done;
+  const found = group.length ? together(group, output, sharedPicks, sharedSlots) : [];
+  // The colours stay with their parts for as long as the parts are in the chart.
+  sharedSlots = { link: new Map(), node: new Map(), area: new Map(), ...Object.fromEntries(found.map(({ of, lines }) => [of, new Map(lines.map(({ name, slot }) => [key(name), slot]))])) };
+  sharing = found.some(({ lines }) => lines.length > 0);
+  byId('chart-part').classList.toggle('is-shared', sharing);
+  show('shared', sharing);
+  sharedRows = [];
+  if (!sharing) return false;
+  const unit = unitsOf(output);
+  const unitOfMeasure = ({ unit: own }: Measure): string => ({ length: unit.depth, flow: unit.flow, speed: unit.speed, rain: unit.rain, percent: '%', area: '', none: '' })[own];
+  const markOf = (of: Themed, name: string): string => `${of}:${key(name)}`;
+  if (raised !== null && !found.some(({ of, lines }) => lines.some(({ name }) => markOf(of, name) === raised))) raised = null;
+  strips = found.filter(({ lines }) => lines.length > 0).map(({ of, measure, lines }) => ({
+    title: `${measure.timed?.name ?? measure.name} (${unitOfMeasure(measure)})`,
+    lines: lines.map(({ name, slot, values }): Line => ({ name, values, look: 'line', tone: `s${slot}` as Line['tone'], mark: markOf(of, name) })),
+    ...(measure.id === 'filled' ? { level: { value: 100, label: 'full' } } : {}),
+  }));
+  // Many lines in a strip want more height than one line does.
+  byId('chart-part').style.setProperty('--strips', String(strips.length));
+  byId('chart-title').textContent = `${numeral(group.length, 0)} parts together`;
+  byId('facts').replaceChildren();
+  byId('chart-legend').replaceChildren();
+  for (const of of THEMED) {
+    const strip = found.find((one) => one.of === of);
+    show(`shared-${of}-box`, strip !== undefined);
+    if (!strip) continue;
+    const { measure, lines } = strip;
+    if (of !== 'area') byId<HTMLSelectElement>(`shared-${of}`).value = measure.id;
+    // Each name has its number beside it: of the whole run, as the map is coloured by it, or of the time under the pointer.
+    const whole = ofRun(measure, { output, summary, report });
+    const head = h('li', { class: 'is-head' }, `${measure.name}:`);
+    byId(`shared-${of}-lines`).replaceChildren(...(lines.length ? [head] : []), ...lines.map(({ name, slot, values }) => {
+      const mark = markOf(of, name);
+      const pick = h('button', { class: 'line-pick', type: 'button', 'aria-pressed': String(raised === mark), title: 'Make this line stand out' }, name);
+      pick.dataset['mark'] = mark;
+      pick.addEventListener('click', () => {
+        raised = raised === mark ? null : mark;
+        showRaised();
+      });
+      const peak = whole.get(key(name));
+      const value = h('span', { class: 'line-value' });
+      sharedRows.push({ head, value, values, whole: peak === undefined ? '' : amount(peak, unitOfMeasure(measure)), unit: unitOfMeasure(measure), name: measure.name, timed: measure.timed?.name ?? measure.name });
+      return h('li', { class: `is-s${slot}` }, pick, ' ', value);
+    }));
+  }
+  byId('shared-note').textContent = found.flatMap(leftNote).join(' ');
+  show('beside-part', false);
+  const pick = byId<HTMLSelectElement>('pick');
+  if (![...pick.options].some((option) => option.value === 'group')) pick.prepend(h('option', { value: 'group' }, 'The parts taken together'));
+  pick.value = 'group';
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.pick')) {
+    button.setAttribute('aria-pressed', 'false');
+    button.closest('tr')?.classList.remove('is-chosen');
+  }
+  drawChart();
+  return true;
+}
+
+/** The line that stands out among those of several parts, in the chart and beside its name. */
+function showRaised(): void {
+  chart?.raise(sharing ? raised : null);
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.line-pick')) button.setAttribute('aria-pressed', String(button.dataset['mark'] === raised));
+}
+
 function showChosen(): void {
   if (!ran(outcome)) return;
+  if (showShared(outcome)) return;
+  byId('pick').querySelector('option[value="group"]')?.remove();
   const { done } = outcome;
   const chosen = chosenNow();
   const { title, facts, strips: own } = partOf(outcome, chosen);
@@ -1213,9 +1305,10 @@ function drawChart(): void {
   const { output } = done;
   const width = Math.max(Math.floor(box.clientWidth), 260);
   const focused = box.contains(document.activeElement);
-  chart = draw({ strips, periods: output.periods, time: (period) => output.time(period), label: `${byId('chart-title').textContent}: ${strips.map(({ title }) => title).join(' and ')} at every report time. The numbers are in SWMM’s report below.`, number: (value) => digits(value, 3) }, width, wide.matches ? Math.max(Math.floor(box.clientHeight), 170) : innerWidth >= 700 ? 330 : 230);
+  chart = draw({ strips, periods: output.periods, time: (period) => output.time(period), label: `${byId('chart-title').textContent}: ${strips.map(({ title }) => title).join(' and ')} at every report time. The numbers are in SWMM’s report below.`, number: (value) => digits(value, 3) }, width, wide.matches ? Math.max(Math.floor(box.clientHeight), 170) : (innerWidth >= 700 ? 330 : 230) + Math.max(strips.length - 2, 0) * 130);
   box.replaceChildren(chart.svg);
   if (focused) chart.svg.focus();
+  showRaised();
   point(cursor);
   markChart();
 }
@@ -1230,8 +1323,18 @@ function point(period: number): void {
   cursor = period;
   if (!done || !chart) return;
   chart.point(period);
+  const idle = `${touch.matches ? 'Touch' : 'Move over'} the chart to read a value.${profile !== null || mapTimed ? ` A ${touch.matches ? 'tap' : 'click'} shows that time in the pictures: the dotted line.` : ''}`;
+  if (sharing) {
+    for (const { head, value, values, whole, unit, name, timed } of sharedRows) {
+      const now = period < 0 ? NaN : values[period] as number;
+      head.textContent = `${period < 0 ? name : timed}:`;
+      value.textContent = period < 0 ? whole : Number.isNaN(now) ? '' : amount(now, unit);
+    }
+    byId('reading').textContent = period < 0 ? idle : `${moment.format(done.output.time(period))}: the numbers beside the names are of this time.`;
+    return;
+  }
   byId('reading').textContent = period < 0
-    ? `${touch.matches ? 'Touch' : 'Move over'} the chart to read a value.${profile !== null || mapTimed ? ` A ${touch.matches ? 'tap' : 'click'} shows that time in the pictures: the dotted line.` : ''}`
+    ? idle
     : `${moment.format(done.output.time(period))}: ${strips.flatMap(({ title, lines }) => lines.filter(({ values }) => !Number.isNaN(values[period] as number)).map(({ name, values }) => `${name.toLowerCase()} ${digits(values[period] as number, 3)} ${/\(([^)]+)\)/.exec(title)?.[1] ?? ''}`)).join(', ')}`;
 }
 
@@ -2469,10 +2572,17 @@ function showPanel(): void {
       takeTogether([]);
       byId('map').focus({ preventScroll: true });
     });
+    // A rain gauge has no line: the results know nothing of it.
+    const lines = group.some((ref) => themedOf(ref) !== null) ? h('button', { id: 'group-chart', class: 'button is-quiet', type: 'button' }, 'Their lines in one chart') : null;
+    lines?.addEventListener('click', () => {
+      openPane('chart');
+      // The menu at the head of the chart: on a narrow screen the chart is far down the page.
+      byId('pick').focus();
+    });
     bottom.push(
       h('p', { id: 'group-counts', class: 'group-counts' }, `${countsOf(group)}.`),
       h('p', { class: 'field-hint' }, 'One number for all of them is a job for the table: it opens with these rows ticked, and no others in sight.'),
-      h('ul', { class: 'group-kinds' }, ...toTable),
+      h('ul', { class: 'group-kinds' }, ...toTable, lines ? h('li', null, lines) : null),
       h('p', { class: 'buttons' }, drop, free),
     );
     fillPanel(box, { title: `${numeral(group.length, 0)} parts together`, top, groups: [], facts: [], bottom }, () => (project as Project).doc, (next) => apply(next));
@@ -3058,6 +3168,8 @@ addEventListener('keydown', (event) => {
 byId('pick').addEventListener('change', (event) => {
   const done = outcome?.done;
   const [kind, index] = (event.currentTarget as HTMLSelectElement).value.split(':');
+  // The parts that are taken together are in the chart already.
+  if (kind === 'group') return;
   if (!done || !project || kind === undefined || kind === 'system') {
     select(null);
     return;
@@ -3082,6 +3194,15 @@ byId<HTMLDetailsElement>('report-part').addEventListener('toggle', fillReport);
 watchDrawer();
 watchMap();
 watchChart();
+for (const of of ['link', 'node'] as const) {
+  const menu = byId<HTMLSelectElement>(`shared-${of}`);
+  menu.replaceChildren(...TIMED[of].map(({ id, timed, name }) => h('option', { value: id }, timed?.name ?? name)));
+  menu.addEventListener('change', () => {
+    sharedPicks[of] = menu.value;
+    cursor = -1;
+    showChosen();
+  });
+}
 watchProfile();
 watchWhen();
 watchColours();
