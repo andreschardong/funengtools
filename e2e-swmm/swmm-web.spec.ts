@@ -3461,3 +3461,114 @@ test('audits the model: what SWMM will warn of before it runs, the part on the m
   await expect(page.locator('#audit-part')).toBeHidden();
   if (wide) await expect(page.locator('#pane-audit .pane-empty')).toBeVisible();
 });
+
+test('sizes round pipes from SWMM’s own peak flows: one pipe, several, a refusal, and one step back', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  const status = page.locator('#size-status');
+  const go = page.locator('#size-pipes');
+
+  // One pipe: its form offers a size for it, with the limit and the list that the tool starts from.
+  await page.selectOption('#find', { label: 'P1' });
+  await expect(page.locator('#props-title')).toHaveText('Pipe P1');
+  await expect(page.locator('.size-tool legend')).toHaveText('A size for it');
+  await expect(page.locator('#size-fullest')).toHaveValue('80');
+  await expect(page.locator('#size-list')).toHaveValue(/^150, 200, 250, 300, 375, 450, .*3000$/);
+  await expect(page.locator('#size-downstream')).toBeChecked();
+  await expect(page.locator('#size-shrink')).not.toBeChecked();
+  await expect(go).toHaveText('Size it');
+  await expect(field(page, 'Diameter')).toHaveValue('0.375');
+
+  // A limit that is none, and a list that is none: each field says so under itself, the button sends the keyboard
+  // there, and SWMM is left alone.
+  await page.locator('#size-fullest').fill('5');
+  await page.locator('#size-fullest').press('Enter');
+  await expect(page.locator('#size-fullest-problem')).toHaveText('Between 10 and 100 percent.');
+  await go.click();
+  await expect(page.locator('#size-fullest')).toBeFocused();
+  await expect(go).toHaveText('Size it');
+  await page.locator('#size-fullest').fill('80');
+  await page.locator('#size-fullest').press('Enter');
+  await expect(page.locator('#size-fullest-problem')).toBeEmpty();
+  await page.locator('#size-list').fill('big, bigger');
+  await page.locator('#size-list').blur();
+  await expect(page.locator('#size-list-problem')).toHaveText('Numbers over 0, with commas between them.');
+  await go.click();
+  await expect(page.locator('#size-list')).toBeFocused();
+  await expect(field(page, 'Diameter')).toHaveValue('0.375');
+  await page.locator('#size-list').fill('300, 375, 450, 525, 600, 750, 900, 1050, 1200');
+  await page.locator('#size-list').blur();
+  await expect(page.locator('#size-list-problem')).toBeEmpty();
+
+  // P1 alone gets the next size that carries its peak. The note names it as the list does, in millimetres.
+  await go.click();
+  await expect(note(page)).toHaveText(/^1 pipe of 1 has another size after \d+ runs? of SWMM, in mm: P1 375 to (450|525|600)\.$/);
+  await expect(field(page, 'Diameter')).not.toHaveValue('0.375');
+  // The form says it too, and the button is ready again.
+  await expect(status).toHaveText(/^1 pipe of 1 has another size/);
+  await expect(go).toHaveText('Size it');
+  // A second time there is nothing left to do, and the page says that instead of changing something.
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await go.click();
+  await expect(note(page)).toHaveText('No size changed: at its peak the pipe carries 80% of its full flow or less.');
+  await expect(go).toHaveText('Size it');
+  // One step back, and the pipe is what it was.
+  await page.click('#undo');
+  await expect(field(page, 'Diameter')).toHaveValue('0.375');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+
+  // All the pipes of the example, from the table to the map.
+  const diameters = async (): Promise<Record<string, number>> => page.evaluate(() => {
+    const text = (JSON.parse(localStorage.getItem('swmm-web.model') ?? '{}') as { text?: string }).text ?? '';
+    const part = /\[XSECTIONS\]([\s\S]*?)(?:\n\[|$)/.exec(text)?.[1] ?? '';
+    return Object.fromEntries(part.split('\n').map((line) => line.trim().split(/\s+/)).filter(([name, shape]) => /^P\d+$/.test(name ?? '') && shape === 'CIRCULAR').map(([name, , size]) => [name as string, Number(size)]));
+  });
+  await expect.poll(async () => (await diameters()).P1).toBe(0.375);
+  const before = await diameters();
+  expect(Object.keys(before)).toHaveLength(11);
+  await openTable(page);
+  await page.selectOption('#sheet-kind', 'conduit');
+  await page.locator('#sheet-all').check();
+  await page.locator('#sheet-on-map').click();
+  await expect(page.locator('#props-title')).toHaveText('11 parts together');
+  await expect(page.locator('.size-tool legend')).toHaveText('Sizes for the 11 round pipes');
+  // What was typed into the list is still there, and the whole list comes back when it is typed in.
+  await expect(page.locator('#size-list')).toHaveValue('300, 375, 450, 525, 600, 750, 900, 1050, 1200');
+  await expect(go).toHaveText('Size them');
+  await go.click();
+  await expect(note(page)).toHaveText(/^\d+ pipes of 11 have another size after \d+ runs of SWMM, in mm: P\d+ \d+ to \d+, /, { timeout: 60_000 });
+  // The storm that flooded three manholes fits into the pipes now.
+  await expect(verdict(page)).toHaveText('Nothing floods', { timeout: 30_000 });
+  // Every pipe has a size of the list that was typed in, and none got smaller.
+  await expect.poll(async () => Object.values(await diameters()).some((size, i) => size !== Object.values(before)[i])).toBe(true);
+  const after = await diameters();
+  expect(Object.keys(after)).toEqual(Object.keys(before));
+  for (const [id, size] of Object.entries(after)) {
+    expect([id, size >= (before[id] as number)]).toEqual([id, true]);
+    expect([id, [0.3, 0.375, 0.45, 0.525, 0.6, 0.75, 0.9, 1.05, 1.2].includes(size)]).toEqual([id, true]);
+  }
+  // One step back for all of them.
+  await page.click('#undo');
+  await expect(verdict(page)).toHaveText('3 nodes flood', { timeout: 30_000 });
+  await page.selectOption('#find', { label: 'P1' });
+  await expect(field(page, 'Diameter')).toHaveValue('0.375');
+});
+
+test('stops a sizing when asked, and changes nothing', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  // Two days of one-second steps: a run long enough to be stopped.
+  const slow = EXAMPLE.replace(/END_DATE\s+\S+/, 'END_DATE 07/03/2026').replace(/ROUTING_STEP\s+\S+/, 'ROUTING_STEP 1');
+  await page.setInputFiles('#files', { name: 'slow.inp', mimeType: 'text/plain', buffer: Buffer.from(slow) });
+  await expect(page.locator('#running')).toBeVisible();
+  await page.selectOption('#find', { label: 'P1' });
+  const go = page.locator('#size-pipes');
+  await go.click();
+  await expect(go).toHaveText('Stop');
+  await expect(page.locator('#size-status')).toHaveText(/^SWMM is running, for the first time(…|: \d+%)$/);
+  await go.click();
+  await expect(note(page)).toHaveText('The sizing was stopped, and no size was changed.');
+  await expect(go).toHaveText('Size it');
+  await expect(field(page, 'Diameter')).toHaveValue('0.375');
+  // The page's own run of the model goes on to its end.
+  await expect(page.locator('#running')).toBeHidden({ timeout: 90_000 });
+});

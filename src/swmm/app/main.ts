@@ -59,6 +59,8 @@ import type { SnowForm } from './snow';
 import { watchQuality } from './quality';
 import type { QualityForm } from './quality';
 import { watchAudit } from './audit';
+import { sizingTool } from './sizing';
+import type { SizingHost } from './sizing';
 import type { AuditPane } from './audit';
 import { watchRules } from './rules';
 import type { RulesForm } from './rules';
@@ -2802,6 +2804,15 @@ let aquiferForm: AquiferForm | null = null;
 let snowForm: SnowForm | null = null;
 let auditPane: AuditPane | null = null;
 
+/** What the tool that sizes pipes needs of the page: the model, SWMM's report on it, a run of its own, and the change at the end. */
+const sizingHost: SizingHost = {
+  doc: () => project?.doc ?? null,
+  report: () => (fresh() && outcome ? outcome.report : null),
+  run: async (next, signal, onProgress) => readReport((await runModel(writeDoc(next), { files: project?.files ?? new Map<string, Uint8Array>(), signal, onProgress })).report),
+  apply: (next, note) => apply(next, note),
+  say: (note) => say(note),
+};
+
 let paneled: { doc: Doc; ref: Ref | null; group: Ref[]; measured: boolean } | null = null;
 function showPanel(): void {
   if (!project) return;
@@ -2873,6 +2884,8 @@ function showPanel(): void {
       h('p', { id: 'group-counts', class: 'group-counts' }, `${countsOf(group)}.`),
       h('p', { class: 'field-hint' }, 'One number for all of them is a job for the table: it opens with these rows ticked, and no others in sight.'),
       h('ul', { class: 'group-kinds' }, ...toTable, lines ? h('li', null, lines) : null, lengths ? h('li', null, lengths) : null),
+      // The round pipes among them can get their sizes from SWMM's own peak flows.
+      sizingTool(sizingHost, pipes),
       h('p', { class: 'buttons' }, drop, free),
     );
     fillPanel(box, { title: `${numeral(group.length, 0)} parts together`, top, groups: [], facts: [], bottom }, () => (project as Project).doc, (next) => apply(next));
@@ -2957,6 +2970,8 @@ function showPanel(): void {
         h('p', { class: 'buttons' }, byEnd, byNode),
         said));
     }
+    // A round pipe can get its size from SWMM's own peak flow.
+    if (ref.kind === 'conduit') bottom.push(sizingTool(sizingHost, [ref.id]));
     // A junction between two pipes can go, and the two are one pipe.
     const join = ref.kind === 'junction' && joinable(modelNow(), ref.id) ? h('button', { id: 'join-pipes', class: 'button is-quiet', type: 'button' }, 'Make its two pipes one') : null;
     join?.addEventListener('click', () => {

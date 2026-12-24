@@ -37,7 +37,12 @@ export function fieldRow(id: string, label: string, type: Field['type'], value: 
   }
   let taken = control.value;
   const commit = (): void => {
-    if (control.value === taken) return;
+    if (control.value === taken) {
+      // Back at what was taken before: whatever was wrong with the typing in between is gone with it.
+      problem.textContent = '';
+      control.removeAttribute('aria-invalid');
+      return;
+    }
     const wrong = take(type === 'date' ? toFile(control.value) : control.value);
     problem.textContent = wrong ?? '';
     if (wrong === null) {
