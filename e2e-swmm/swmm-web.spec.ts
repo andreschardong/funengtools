@@ -2389,7 +2389,7 @@ test('edits the time series, the curves and the patterns of a model in one place
 
   // The storm first: the one series of the example, what it is of and what uses it.
   await expect(menu).toHaveValue('series');
-  await expect(menu.locator('option')).toHaveText(['Time series (1)', 'Curves (1)', 'Patterns (0)', 'Transects (0)', 'Control rules (0)', 'LID controls (0)', 'Pollutants (0)', 'Land uses (0)', 'Aquifers (0)']);
+  await expect(menu.locator('option')).toHaveText(['Time series (1)', 'Curves (1)', 'Patterns (0)', 'Transects (0)', 'Control rules (0)', 'LID controls (0)', 'Pollutants (0)', 'Land uses (0)', 'Aquifers (0)', 'Snow packs (0)']);
   await expect(pick).toHaveValue('Storm');
   await expect(page.locator('.table-uses')).toHaveText('It is the rain of Gauge.');
   await expect(caption).toHaveText('Rain in mm/h by time');
@@ -3026,6 +3026,102 @@ test('adds an aquifer, puts a subcatchment on it, and sees the ground give water
   await expect(uses).toContainText('No subcatchment sits on it yet');
   await page.getByRole('button', { name: 'Remove the aquifer Sand' }).click();
   await expect(menu.locator('option:checked')).toHaveText('Aquifers (0)');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+});
+
+test('adds a snow pack, gives it to a subcatchment, and sees the rain lie as snow in the frost', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  const menu = page.locator('#data-show');
+  const frame = page.locator('#snow');
+  const card = frame.locator('.table-card[data-name]');
+  const name = card.locator('[data-field="name"]');
+  const wrong = card.locator('.table-problem');
+  const uses = card.locator('.table-uses');
+  const air = frame.locator('.snow-air');
+  // A card this long says why a number goes nowhere under the field that it was typed in.
+  const refused = frame.locator('.snow-refusal');
+  const typed = async (control: Locator, value: string): Promise<void> => {
+    await control.fill(value);
+    await control.press('Enter');
+  };
+
+  // Without a snow pack the form of a subcatchment says nothing of snow.
+  await page.selectOption('#find', { label: 'Maple_1' });
+  await expect(field(page, 'Area')).toHaveValue('1.10');
+  await expect(field(page, 'Snow pack')).toHaveCount(0);
+
+  // A series of temperatures: five degrees of frost all through.
+  await tab(page, 'data');
+  const series = page.locator('#tables [data-field="name"]');
+  await page.click('#table-add');
+  await series.fill('Frost');
+  await series.press('Enter');
+  await page.locator('#table-numbers').fill('0:00 -5\n24:00 -5');
+  await series.focus();
+  await expect(page.locator('#tables .table-uses')).toContainText('Nothing in the model uses it yet');
+
+  await menu.selectOption('snowpack');
+  await expect(menu.locator('option:checked')).toHaveText('Snow packs (0)');
+  await expect(page.locator('#snow-note')).toHaveText('The model has no snow packs yet.');
+  await page.click('#snowpack-add');
+  await expect(name).toHaveValue('Snow1');
+  await expect(name).toBeFocused();
+  await expect(menu.locator('option:checked')).toHaveText('Snow packs (1)');
+  await expect(uses).toContainText('No subcatchment has it yet');
+  await expect(page.locator('#snow-note')).toHaveText('The air follows no temperature, so nothing falls as snow yet.');
+  // A least melt above the most would stop SWMM, and the page says which of the things it is.
+  const least = frame.locator('#snow-pervious-least');
+  await typed(least, '0,5');
+  await expect(refused).toHaveText('On the open ground its least melt, 0.5, is above its most, 0.1.');
+  await expect(least).toHaveAttribute('aria-invalid', 'true');
+  await typed(least, '0,05');
+  await expect(refused).toHaveCount(0);
+  await expect(least).toHaveValue('0.05');
+  // SWMM would read memory that is no subcatchment: the page has the subcatchment named first.
+  await typed(frame.locator('#plow-toOther'), '0,2');
+  await expect(refused).toHaveText('Say first which subcatchment gets it.');
+  await typed(frame.locator('#plow-toOther'), '0');
+  await expect(refused).toHaveCount(0);
+  await typed(name, 'Drift');
+  await expect(page.locator('#snowpack-pick')).toHaveValue('Drift');
+
+  // The air follows the frost. The series of the rain gauge is the rain, and is not offered.
+  await expect(air.locator('#air-series option')).toHaveText(['Nothing: 21 °C all through', 'Frost']);
+  await air.locator('#air-series').selectOption('Frost');
+  await expect(page.locator('#snow-note')).toBeEmpty();
+  await expect(air.locator('#air-divide')).toHaveValue('1.11');
+  await typed(air.locator('#air-weight'), '1,5');
+  await expect(refused).toHaveText('How much the cold of the days before counts is 1.5, and it is from 0 to 1.');
+  await typed(air.locator('#air-weight'), '0,5');
+  await expect(refused).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).include('#data-part').analyze()).violations.map(({ id }) => id)).toEqual([]);
+
+  // Maple_1 gets the pack, and what falls on it lies there.
+  await page.selectOption('#find', { label: 'Maple_1' });
+  await field(page, 'Snow pack').selectOption('Drift');
+  await expect(field(page, 'Snow pack')).toHaveValue('Drift');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  expect((await new AxeBuilder({ page }).include('#props').analyze()).violations.map(({ id }) => id)).toEqual([]);
+  await tab(page, 'chart');
+  await expect(page.locator('#chart svg')).toHaveAttribute('aria-label', /^Subcatchment Maple_1: .* and Snow on it \(mm\) at every report time/);
+  await openReport(page);
+  const lying = /Final Snow Cover \.+\s+[\d.]+\s+([\d.]+)/.exec(await page.locator('#report').textContent() ?? '');
+  expect(Number(lying?.[1])).toBeGreaterThan(0);
+
+  // The pack stays while a subcatchment has it.
+  await tab(page, 'data');
+  await expect(uses).toHaveText('Maple_1 has it.');
+  await page.getByRole('button', { name: 'Remove the snow pack Drift' }).click();
+  await expect(wrong).toHaveText('Drift lies on Maple_1. Take it off that first, in the form of the subcatchment.');
+
+  // Off it again, and the pack can go. With no pack left the frost is of no account to SWMM.
+  await page.selectOption('#find', { label: 'Maple_1' });
+  await field(page, 'Snow pack').selectOption('');
+  await tab(page, 'data');
+  await expect(uses).toContainText('No subcatchment has it yet');
+  await page.getByRole('button', { name: 'Remove the snow pack Drift' }).click();
+  await expect(menu.locator('option:checked')).toHaveText('Snow packs (0)');
   await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
   await expect(verdict(page)).toHaveText('3 nodes flood');
 });

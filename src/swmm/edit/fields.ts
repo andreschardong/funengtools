@@ -8,6 +8,7 @@ import { HOME, addStorm, cell, familyOf, find, lastRowOf, methodOf, named, names
 import type { Kind, Ref } from './objects';
 import { patternsOf, seriesFor, tablesOf } from './named';
 import { aquifersOf, flowFormulas, groundwaterOf, groundwaterValue, setGroundwater } from './groundwater';
+import { airOf, packOf, setPack, snowpacksOf } from './snow';
 import type { GroundwaterField } from './groundwater';
 import { coverOf, landusesOf, loadOf, massOf, pollutantsOf, setCover, setLoad } from './quality';
 import { addTransect, transectsOf } from './transects';
@@ -507,6 +508,17 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
           ]),
         ],
       }];
+      // Its snow, once the model has a snow pack: which one it has.
+      const pack = packOf(model, id);
+      const snow: Group[] = snowpacksOf(model).length === 0 && pack === '' ? [] : [{
+        title: 'Snow', fields: [{
+          id: 'snow-pack', label: 'Snow pack', type: 'choice', ...chosen(pack, [['', 'None'], ...snowpacksOf(model).map((one) => [one.name, one.name] as const)], false),
+          hint: pack === '' ? 'With one, what falls on it while the air is cold enough lies as snow, and runs off when that melts.'
+            : airOf(model).source === 'none' ? 'The air of the model follows no temperature yet, so nothing falls as snow. The Data tab has the air, under Snow packs.'
+              : 'What falls on it while the air is cold enough lies as snow, and runs off when that melts.',
+          set: (now, typed) => setPack(now, id, typed),
+        }],
+      }];
       // What lies on it, once the model has land uses: how much of it is of each, and what is on the ground at the start.
       const uses = landusesOf(model);
       const ground: Group[] = uses.length === 0 ? [] : [
@@ -560,6 +572,7 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
         },
         { title: `Soaking in (${words([method])[0]?.[1]})`, fields: infiltration },
         ...water,
+        ...snow,
         ...ground,
       ];
     }

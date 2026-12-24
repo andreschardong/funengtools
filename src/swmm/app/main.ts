@@ -50,6 +50,8 @@ import { watchLids } from './lids';
 import type { LidForm } from './lids';
 import { watchAquifers } from './groundwater';
 import type { AquiferForm } from './groundwater';
+import { watchSnow } from './snow';
+import type { SnowForm } from './snow';
 import { watchQuality } from './quality';
 import type { QualityForm } from './quality';
 import { watchRules } from './rules';
@@ -1117,6 +1119,9 @@ function partOf({ report, done }: Ran, chosen: Chosen): { title: string; facts: 
       { title: `Rain (${unit.rain}/h)`, hanging: true, lines: [line('Rain', output.series('subcatchment', index, 'rainfall'), 'bars', 'water')] },
       { title: `Runoff (${unit.flow})`, lines: [line('Runoff', output.series('subcatchment', index, 'runoff'))] },
     ];
+    // The snow that lies on it, where it has a snow pack and the air was cold: SWMM writes 0 where it has none.
+    const snow = output.series('subcatchment', index, 'snowDepth');
+    if (Array.prototype.some.call(snow, (value: number) => value !== 0)) strips.push({ title: `Snow on it (${unit.rain})`, lines: [line('Snow', snow)] });
     // The ground under it, where it sits on an aquifer: SWMM writes 0 for both where it does not.
     const [seeping, table] = [output.series('subcatchment', index, 'groundwaterFlow'), output.series('subcatchment', index, 'groundwaterElevation')];
     if (Array.prototype.some.call(table, (value: number) => value !== 0) || Array.prototype.some.call(seeping, (value: number) => value !== 0)) {
@@ -2741,6 +2746,7 @@ let dataForm: DataForm | null = null;
 let lidForm: LidForm | null = null;
 let qualityForm: QualityForm | null = null;
 let aquiferForm: AquiferForm | null = null;
+let snowForm: SnowForm | null = null;
 
 let paneled: { doc: Doc; ref: Ref | null; group: Ref[]; measured: boolean } | null = null;
 function showPanel(): void {
@@ -2881,6 +2887,7 @@ function refresh(): void {
     lidForm?.show();
     qualityForm?.show();
     aquiferForm?.show();
+    snowForm?.show();
     rulesForm?.show();
   });
 }
@@ -3354,6 +3361,7 @@ rulesForm = watchRules({ doc: () => project?.doc ?? null, apply: (next, note) =>
 lidForm = watchLids({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 qualityForm = watchQuality({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 aquiferForm = watchAquifers({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
+snowForm = watchSnow({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 sheet = watchSheet({
   doc: () => project?.doc ?? null,
   selected: () => selected,
