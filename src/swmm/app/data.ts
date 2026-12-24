@@ -12,13 +12,16 @@ import { unitsOf } from '../edit/fields';
 import type { Units } from '../edit/fields';
 import { CURVE_TYPES, KIND_NAME, PATTERN_TYPES, addTable, orderOf, patternOf, pointsOf, removeTable, renameTable, setCurveType, setNumbers, setPatternType, tablesOf, usesOf } from '../edit/named';
 import type { PatternType, Table, TableKind } from '../edit/named';
+import { lidsOf } from '../edit/lids';
 import { rulesOf } from '../edit/rules';
 import { curveOf, seriesOf } from '../edit/tables';
 import type { Outcome } from '../edit/tables';
 import { setBank, setRoughness, stationsText, transectNamed } from '../edit/transects';
 import type { Transect } from '../edit/transects';
 
-export type Showing = TableKind | 'rules';
+export type Showing = TableKind | 'rules' | 'lid';
+/** The parts of the tab that have a form of their own. */
+const isOther = (showing: Showing): showing is 'rules' | 'lid' => showing === 'rules' || showing === 'lid';
 export interface Host {
   /** The model as it is now, or nothing where there is none. */
   doc: () => Doc | null;
@@ -29,7 +32,7 @@ export interface DataForm {
   show(): void;
 }
 
-const MANY: Record<Showing, string> = { series: 'Time series', curve: 'Curves', pattern: 'Patterns', transect: 'Transects', rules: 'Control rules' };
+const MANY: Record<Showing, string> = { series: 'Time series', curve: 'Curves', pattern: 'Patterns', transect: 'Transects', rules: 'Control rules', lid: 'LID controls' };
 const ONE: Record<TableKind, string> = { series: 'Time series', curve: 'Curve', pattern: 'Pattern', transect: 'Transect' };
 const LEAD: Record<TableKind, string> = {
   series: 'A time series is what changes while the model runs: the rain of a gauge, the inflow at a node, the water level at an outfall.',
@@ -229,7 +232,7 @@ function picture(table: Table, points: readonly { x: number; y: number }[], colu
 function stored(): Showing {
   try {
     const kept = localStorage.getItem(STORE);
-    return kept === 'curve' || kept === 'pattern' || kept === 'transect' || kept === 'rules' ? kept : 'series';
+    return kept === 'curve' || kept === 'pattern' || kept === 'transect' || kept === 'rules' || kept === 'lid' ? kept : 'series';
   } catch {
     return 'series';
   }
@@ -240,6 +243,8 @@ export function watchData(host: Host): DataForm {
   const menu = byId<HTMLSelectElement>('data-show');
   const tablesPart = byId('tables-part');
   const rulesPart = byId('rules-part');
+  const lidsPart = byId('lids-part');
+  const addLid = byId<HTMLButtonElement>('lid-add');
   const add = byId<HTMLButtonElement>('table-add');
   const addRule = byId<HTMLButtonElement>('rule-add');
   const lead = byId('tables-lead');
@@ -345,16 +350,18 @@ export function watchData(host: Host): DataForm {
       return;
     }
     const model = modelOf(doc);
-    const counts: Record<Showing, number> = { series: ownOf(model, 'series').length, curve: ownOf(model, 'curve').length, pattern: ownOf(model, 'pattern').length, transect: ownOf(model, 'transect').length, rules: rulesOf(doc).rules.length };
+    const counts: Record<Showing, number> = { series: ownOf(model, 'series').length, curve: ownOf(model, 'curve').length, pattern: ownOf(model, 'pattern').length, transect: ownOf(model, 'transect').length, rules: rulesOf(doc).rules.length, lid: lidsOf(model).length };
     for (const option of menu.options) {
       const words = `${MANY[option.value as Showing]} (${counts[option.value as Showing]})`;
       if (option.textContent !== words) option.textContent = words;
     }
     rulesPart.hidden = showing !== 'rules';
     addRule.hidden = showing !== 'rules';
-    tablesPart.hidden = showing === 'rules';
-    add.hidden = showing === 'rules';
-    if (showing === 'rules') {
+    lidsPart.hidden = showing !== 'lid';
+    addLid.hidden = showing !== 'lid';
+    tablesPart.hidden = isOther(showing);
+    add.hidden = isOther(showing);
+    if (isOther(showing)) {
       drawn = '';
       return;
     }
@@ -396,7 +403,7 @@ export function watchData(host: Host): DataForm {
   box.addEventListener('change', (event) => {
     const control = event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
     const doc = host.doc();
-    if (!doc || showing === 'rules') return;
+    if (!doc || isOther(showing)) return;
     const kind = showing;
     if (control.id === 'table-pick') {
       picked[kind] = control.value;
@@ -434,7 +441,7 @@ export function watchData(host: Host): DataForm {
   box.addEventListener('click', (event) => {
     const button = (event.target as Element).closest<HTMLButtonElement>('button[data-do="drop"]');
     const doc = host.doc();
-    if (!button || !doc || showing === 'rules') return;
+    if (!button || !doc || isOther(showing)) return;
     const kind = showing;
     const model = modelOf(doc);
     const table = pickedOf(model, kind);
@@ -451,7 +458,7 @@ export function watchData(host: Host): DataForm {
 
   add.addEventListener('click', () => {
     const doc = host.doc();
-    if (!doc || showing === 'rules') return;
+    if (!doc || isOther(showing)) return;
     const kind = showing;
     const added = addTable(doc, kind);
     picked[kind] = added.name;

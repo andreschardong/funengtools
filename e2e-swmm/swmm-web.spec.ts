@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../e2e/helpers';
 import { EXAMPLE } from '../src/swmm/app/example';
 
@@ -2389,7 +2389,7 @@ test('edits the time series, the curves and the patterns of a model in one place
 
   // The storm first: the one series of the example, what it is of and what uses it.
   await expect(menu).toHaveValue('series');
-  await expect(menu.locator('option')).toHaveText(['Time series (1)', 'Curves (1)', 'Patterns (0)', 'Transects (0)', 'Control rules (0)']);
+  await expect(menu.locator('option')).toHaveText(['Time series (1)', 'Curves (1)', 'Patterns (0)', 'Transects (0)', 'Control rules (0)', 'LID controls (0)']);
   await expect(pick).toHaveValue('Storm');
   await expect(page.locator('.table-uses')).toHaveText('It is the rain of Gauge.');
   await expect(caption).toHaveText('Rain in mm/h by time');
@@ -2637,4 +2637,147 @@ test('makes a pipe an open channel by a transect, and edits its ground and its r
   await expect(uses).toContainText('Nothing in the model uses it yet');
   await page.getByRole('button', { name: 'Remove the transect Transect2' }).click();
   await expect(menu.locator('option:checked')).toHaveText('Transects (1)');
+});
+
+test('adds an LID control, changes its layers and puts it into a subcatchment', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  const menu = page.locator('#data-show');
+  const lids = page.locator('#lids');
+  const name = lids.locator('[data-field="name"]');
+  const kind = page.locator('#lid-kind');
+  const wrong = lids.locator('.table-problem');
+  const uses = lids.locator('.table-uses');
+  const chart = page.locator('.lid-chart');
+  const cover = lids.locator('.lid-cover');
+  const layers = lids.locator('.lid-layer h3');
+  const layer = (words: string) => lids.getByRole('group', { name: words, exact: true });
+  const box = (label: string) => lids.getByLabel(label, { exact: true });
+  const typed = async (control: Locator, value: string): Promise<void> => {
+    await control.fill(value);
+    await control.press('Enter');
+  };
+  // How much of the rain on one subcatchment runs off, which a control in it changes.
+  await page.selectOption('#find', { label: 'Maple_1' });
+  const ran = fact(page, 'Ran off');
+  const before = await ran.textContent();
+  expect(before).toMatch(/\d/);
+
+  // A new control is a bio-retention cell, which SWMM does nothing with until a subcatchment has it.
+  await tab(page, 'data');
+  await menu.selectOption('lid');
+  await expect(menu.locator('option:checked')).toHaveText('LID controls (0)');
+  await expect(page.locator('#lids-note')).toHaveText('The model has no LID controls yet.');
+  await page.click('#lid-add');
+  await expect(name).toHaveValue('LID1');
+  await expect(name).toBeFocused();
+  await expect(kind).toHaveValue('BC');
+  await expect(menu.locator('option:checked')).toHaveText('LID controls (1)');
+  await expect(uses).toHaveText('No subcatchment has it yet, so SWMM does nothing with it.');
+  await expect(layers).toHaveText(['Surface', 'Soil', 'Storage', 'Drain']);
+  await expect(chart).toHaveAttribute('aria-label', 'Bio-retention cell, from the top down: room for water 150 mm, soil 300 mm and storage 300 mm.');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await expect(ran).toHaveText(before ?? '');
+
+  // Into the first subcatchment: one unit, and less of its rain runs off.
+  await page.getByRole('button', { name: 'Put it into a subcatchment' }).click();
+  await expect(box('Subcatchment')).toHaveValue('Maple_1');
+  await expect(box('Subcatchment')).toBeFocused();
+  await expect(uses).toHaveText('It is in Maple_1.');
+  await expect(cover).toHaveText('1 unit of 50 m² is 50 m², 0.45% of Maple_1.');
+  await expect(ran).not.toHaveText(before ?? '');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  const one = await ran.textContent();
+  // Four larger ones, typed in two fields in a row and with a decimal comma.
+  await box('Units').fill('4');
+  await box('Units').press('Tab');
+  await typed(box('Area of each'), '62,5');
+  await expect(cover).toHaveText('4 units of 62.5 m² are 250 m², 2.3% of Maple_1.');
+  await expect(box('Area of each')).toHaveValue('62.5');
+  await expect(ran).not.toHaveText(one ?? '');
+  // More control than ground is what SWMM stops at: it is said under that subcatchment, and the file keeps what it had.
+  await typed(box('Area of each'), '3000');
+  await expect(lids.locator('.lid-spot-problem')).toHaveText('The LID controls of Maple_1 cover 12,000 m², and it has 11,000 m² of ground.');
+  await expect(box('Area of each')).toHaveAttribute('aria-invalid', 'true');
+  await typed(box('Area of each'), '62,5');
+  await expect(lids.locator('.lid-spot-problem')).toBeEmpty();
+  await typed(box('Its drain goes to'), 'Nowhere');
+  await expect(lids.locator('.lid-spot-problem')).toHaveText('The drain of LID1 in Maple_1 goes to Nowhere, which is no node and no subcatchment.');
+  await typed(box('Its drain goes to'), 'MH2');
+  await expect(lids.locator('.lid-spot-problem')).toBeEmpty();
+  await expect(box('Its drain goes to')).toHaveValue('MH2');
+  // The form is drawn again a moment after a change. Typing that has gone on in the next field by then is kept, and it
+  // is taken when the keyboard leaves, though no browser reports a change for a field that script has filled.
+  await page.evaluate(() => {
+    const units = document.querySelector<HTMLInputElement>('#lid-spot-0-units') as HTMLInputElement;
+    units.value = '3';
+    units.dispatchEvent(new Event('change', { bubbles: true }));
+    const area = document.querySelector<HTMLInputElement>('#lid-spot-0-area') as HTMLInputElement;
+    area.focus();
+    area.value = '70,5';
+  });
+  await expect(cover).toHaveText('3 units of 62.5 m² are 187.5 m², 1.7% of Maple_1.');
+  await expect(box('Area of each')).toHaveValue('70,5');
+  await expect(box('Area of each')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(cover).toHaveText('3 units of 70.5 m² are 211.5 m², 1.9% of Maple_1.');
+  await expect(box('Area of each')).toHaveValue('70.5');
+
+  // Its layers: deeper soil is drawn deeper, and soil that holds more water than it has pores is refused.
+  const soil = layer('Soil');
+  await typed(soil.getByLabel('Thickness', { exact: true }), '600');
+  await expect(chart).toHaveAttribute('aria-label', /soil 600 mm and storage 300 mm\.$/);
+  await typed(soil.getByLabel('Field capacity', { exact: true }), '0,6');
+  await expect(wrong).toHaveText('The field capacity of its soil, 0.6, is not below its porosity, 0.5.');
+  await expect(soil.getByLabel('Field capacity', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+  await typed(soil.getByLabel('Field capacity', { exact: true }), '0,25');
+  await expect(wrong).toBeEmpty();
+  await expect(soil.getByLabel('Field capacity', { exact: true })).toHaveValue('0.25');
+  // The file leaves the drain of a cell out: its first number puts it in, and the picture has it.
+  await expect(page.locator('.lp-drain')).toHaveCount(0);
+  await typed(layer('Drain').getByLabel('Flow coefficient', { exact: true }), '1,5');
+  await expect(page.locator('.lp-drain')).toHaveCount(1);
+  await expect(chart).toHaveAttribute('aria-label', /, with a drain\.$/);
+  await expect(layer('Drain').getByLabel('Flow exponent', { exact: true })).toHaveValue('0.5');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(verdict(page)).toContainText('flood');
+  expect((await new AxeBuilder({ page }).include('#data-part').analyze()).violations.map(({ id }) => id)).toEqual([]);
+
+  // Another kind has other layers: the ones it shares stay, and SWMM runs with each.
+  await kind.selectOption('PP');
+  await expect(layers).toHaveText(['Surface', 'Pavement', 'Soil', 'Storage', 'Drain']);
+  await expect(chart).toHaveAttribute('aria-label', /^Permeable pavement, from the top down: room for water 150 mm, pavement 150 mm, soil 600 mm and storage 300 mm, with a drain\.$/);
+  await expect(wrong).toBeEmpty();
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(verdict(page)).toContainText('flood');
+  await kind.selectOption('RB');
+  await expect(layers).toHaveText(['Storage', 'Drain']);
+  await expect(box('Height of the barrel')).toHaveValue('300');
+  await expect(box('Covered')).toHaveValue('YES');
+  await kind.selectOption('VS');
+  await expect(layers).toHaveText(['Surface']);
+  await expect(box('Depth of the swale')).toHaveValue('150');
+  await expect(box('Side slope, run to rise')).toHaveValue('5');
+  await expect(wrong).toBeEmpty();
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(verdict(page)).toContainText('flood');
+  // A swale without a slope is none.
+  await typed(box('Slope of the surface'), '0');
+  await expect(wrong).toHaveText('A swale needs a depth, a roughness and a slope, each more than 0.');
+  await typed(box('Slope of the surface'), '2');
+  await expect(wrong).toBeEmpty();
+
+  // Its name is the subcatchment's too, and it stays while a subcatchment has it.
+  await typed(name, 'Garden');
+  await expect(page.locator('#lid-pick')).toHaveValue('Garden');
+  await expect(uses).toHaveText('It is in Maple_1.');
+  await page.getByRole('button', { name: 'Remove the LID control Garden' }).click();
+  await expect(wrong).toHaveText('Garden is in Maple_1. Take it out of that first.');
+  await page.getByRole('button', { name: 'Take it out of Maple_1' }).click();
+  await expect(uses).toHaveText('No subcatchment has it yet, so SWMM does nothing with it.');
+  await expect(page.getByRole('button', { name: 'Put it into a subcatchment' })).toBeFocused();
+  await expect(ran).toHaveText(before ?? '');
+  await page.getByRole('button', { name: 'Remove the LID control Garden' }).click();
+  await expect(menu.locator('option:checked')).toHaveText('LID controls (0)');
+  await expect(page.locator('#lids-note')).toHaveText('The model has no LID controls yet.');
 });

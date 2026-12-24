@@ -46,6 +46,8 @@ import { placeAt, placeText, pointOf, readPlace, readSpot, spotOf, spotText, til
 import type { Place } from './place';
 import { watchData } from './data';
 import type { DataForm } from './data';
+import { watchLids } from './lids';
+import type { LidForm } from './lids';
 import { watchRules } from './rules';
 import type { RulesForm } from './rules';
 import { watchSheet } from './sheet';
@@ -2720,6 +2722,7 @@ function removeSelected(): void {
 let sheet: Sheet | null = null;
 let rulesForm: RulesForm | null = null;
 let dataForm: DataForm | null = null;
+let lidForm: LidForm | null = null;
 
 let paneled: { doc: Doc; ref: Ref | null; group: Ref[]; measured: boolean } | null = null;
 function showPanel(): void {
@@ -2855,6 +2858,7 @@ function refresh(): void {
     showPlace();
     sheet?.show();
     dataForm?.show();
+    lidForm?.show();
     rulesForm?.show();
   });
 }
@@ -3325,6 +3329,7 @@ watchVersions();
 watchPlace();
 dataForm = watchData({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 rulesForm = watchRules({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
+lidForm = watchLids({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 sheet = watchSheet({
   doc: () => project?.doc ?? null,
   selected: () => selected,

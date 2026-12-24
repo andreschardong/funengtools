@@ -370,6 +370,34 @@ span.clause-join { padding-left: 2px; line-height: 38px; }
 .tc-dot { fill: var(--s1); stroke: var(--paper); stroke-width: 2; }
 .tc-bar { fill: var(--s1); }
 .tc-bank { stroke: var(--muted); stroke-dasharray: 4 4; }
+/* An LID control: its layers as fields, beside a picture of them stacked to scale, and under both where it is put. */
+.lids-part { --lp-surface: #cfe9f7; --lp-pavement: #c2ccd1; --lp-soil: #dcc6a2; --lp-storage: #e3e6e8; --lp-drainmat: #b3bec5; }
+@media (prefers-color-scheme: dark) {
+  .lids-part { --lp-surface: #12506e; --lp-pavement: #4b5d68; --lp-soil: #5f4a2c; --lp-storage: #39464f; --lp-drainmat: #26323a; }
+}
+.lid-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 16px 32px; align-items: start; margin-top: 12px; }
+.lid-layers { display: grid; gap: 16px; min-width: 0; }
+.lid-layer { padding-left: 12px; border-left: 4px solid var(--line); min-width: 0; }
+.lid-layer h3, .lid-spots h3 { font-size: 1.0625rem; }
+.lid-figure { position: sticky; top: 12px; }
+.lid-chart { display: block; width: 100%; max-width: 300px; height: auto; margin-top: 6px; }
+.lp-band { stroke: var(--muted); stroke-width: 1; }
+.lp-band.is-surface { fill: var(--lp-surface); }
+.lp-band.is-pavement { fill: var(--lp-pavement); }
+.lp-band.is-soil { fill: var(--lp-soil); }
+.lp-band.is-storage { fill: var(--lp-storage); }
+.lp-band.is-drainmat { fill: var(--lp-drainmat); }
+.lp-name { fill: var(--ink); font-size: 14px; }
+.lp-drain { fill: var(--paper); stroke: var(--ink); stroke-width: 2; }
+.lid-spots { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.lid-spot { margin-top: 12px; padding: 4px 14px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.lid-spot-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 0 32px; }
+.lid-spot .field { max-width: 30rem; }
+.lid-cover { margin-top: 10px; }
+@media (max-width: 820px) {
+  .lid-body { grid-template-columns: minmax(0, 1fr); }
+  .lid-figure { position: static; order: -1; }
+}
 @media (min-width: 700px) {
   .table-body { grid-template-columns: minmax(13em, 19em) minmax(0, 1fr); }
 }

@@ -50,10 +50,30 @@ export function byId<T extends Element = HTMLElement>(id: string): T {
 /** What the keyboard was doing in a field: what it holds, whether that was typed and is not taken yet, and where the cursor is. */
 export interface Typing { value: string; typed: boolean; from: number | null; to: number | null }
 
-/** The typing in a field, to put back after the form around it is drawn again. */
+/** The fields that are about to be taken out of the page with typing in them. */
+const leaving = new WeakSet<Element>();
+const quiet = (event: Event): void => {
+  if (event.target instanceof Element && leaving.has(event.target)) event.stopPropagation();
+};
+
+/**
+ * The typing in a field, to put back after the form around it is drawn again. Call it just before the field is taken
+ * out of the page. Chrome reports a change for a field that goes with typing in it, half a number included, and
+ * Firefox and Safari report none: here the change is kept quiet in all of them, and `retype` carries the typing over.
+ */
 export function typingOf(element: Element | null): Typing | null {
   if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) return null;
-  return { value: element.value, typed: element.value !== element.defaultValue, from: element.selectionStart, to: element.selectionEnd };
+  const typing = { value: element.value, typed: element.value !== element.defaultValue, from: element.selectionStart, to: element.selectionEnd };
+  if (typing.typed) {
+    leaving.add(element);
+    element.addEventListener('change', quiet);
+    // A field that stays after all reports its changes again.
+    queueMicrotask(() => {
+      leaving.delete(element);
+      element.removeEventListener('change', quiet);
+    });
+  }
+  return typing;
 }
 
 /**
@@ -63,7 +83,16 @@ export function typingOf(element: Element | null): Typing | null {
  */
 export function retype(element: Element | null | undefined, typing: Typing | null): void {
   if (!typing || !(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) return;
-  if (typing.typed) element.value = typing.value;
+  if (typing.typed) {
+    element.value = typing.value;
+    // No browser reports a change for a value that script has put into a field. The field says it itself when the
+    // keyboard leaves, unless more typing made the browser say it first.
+    let said = false;
+    element.addEventListener('change', () => { said = true; }, { once: true });
+    element.addEventListener('blur', () => {
+      if (!said && !leaving.has(element) && element.value !== element.defaultValue) element.dispatchEvent(new Event('change', { bubbles: true }));
+    }, { once: true });
+  }
   if (typing.from === null || typing.to === null || element.value !== typing.value) return;
   try {
     element.setSelectionRange(typing.from, typing.to);
