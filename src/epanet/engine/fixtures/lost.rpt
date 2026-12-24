@@ -1,0 +1,16 @@
+  Page 1                                    Thu Dec 24 04:54:19 2026
+
+  ******************************************************************
+  *                           E P A N E T                          *
+  *                   Hydraulic and Water Quality                  *
+  *                   Analysis for Pipe Networks                   *
+  *                         Version 2.2                            *
+  ******************************************************************
+  
+  Error 203: undefined node J2 in [PIPES] section:
+   P2      J1       J2      300     200   110   0      Open
+
+  Error 202: illegal numeric value wide in [PIPES] section:
+   P3      Lake     J1      300     wide  110   0      Open
+
+  Error 200: one or more errors in input file

@@ -1,0 +1,22 @@
+[TITLE]
+A hill that the lake does not reach.
+
+[JUNCTIONS]
+ Hill    120      5
+ Shore   60       2
+
+[RESERVOIRS]
+ Lake    100
+
+[PIPES]
+ P1      Lake     Shore   300     200   110   0      Open
+ P2      Shore    Hill    400     150   110   0      Open
+
+[OPTIONS]
+ Units              LPS
+ Headloss           H-W
+
+[REPORT]
+ Status             No
+ Nodes              All
+ Links              All

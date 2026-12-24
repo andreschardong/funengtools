@@ -1,0 +1,16 @@
+[TITLE]
+A pipe to a node that is not there, and a diameter that is none.
+
+[JUNCTIONS]
+ J1      10       5
+
+[RESERVOIRS]
+ Lake    50
+
+[PIPES]
+ P1      Lake     J1      300     200   110   0      Open
+ P2      J1       J2      300     200   110   0      Open
+ P3      Lake     J1      300     wide  110   0      Open
+
+[OPTIONS]
+ Units              LPS

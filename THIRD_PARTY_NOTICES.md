@@ -52,3 +52,45 @@ the [OpenStreetMap Foundation](https://osmfoundation.org/), under its
 [tile usage policy](https://operations.osmfoundation.org/policies/tiles/). The map data is © OpenStreetMap contributors
 and available under the [Open Database License](https://www.openstreetmap.org/copyright); the page says so on the map.
 No tile is stored in this repository or served by this site.
+
+## Engine of the EPANET page: EPANET 2.2
+
+`src/epanet/engine/epanet.wasm` and `epanet.mjs` are the solver of EPANET, version 2.2.0 (tag `2.2.0` of
+<https://github.com/USEPA/EPANET2.2>), the program for water distribution networks that the U.S. Environmental Protection
+Agency [distributes](https://www.epa.gov/water-research/epanet). It is compiled for the web as `engine-epanet/README.md`
+describes. The solver's own code is not changed. The networks `Net1.inp`, `Net2.inp` and `Net3.inp` in
+`src/epanet/engine/fixtures/` come from the same project, <https://github.com/OpenWaterAnalytics/EPANET>.
+
+This project is independent. It is not affiliated with, reviewed by or endorsed by EPA or the United States
+Government, and EPA's seal and logos are not used.
+
+EPANET's list of authors names Lewis Rossman and Michael Tryby, whose contributions are in the public domain, and as authors
+with contributions subject to copyright: Jinduan Chen, Maurizio Cingi, Demetrios Eliades, Will Furnass, Milad Ghiami, Sam
+Hatchett, Abel Heinsbroek, Mike Kane, Marios Kyriakou, Steffen Macke, Angela Marchi, Bryant McDonnell, Elad Salomons, Feng
+Shang, Yunier Soad, Markus Sunela, Tom Taxon, James Uber and Hyoungmin Woo. The licence:
+
+> MIT License
+>
+> Copyright (c) 2017 (see AUTHORS)
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
+
+The compiled engine also contains run-time code of [Emscripten](https://emscripten.org/) (MIT licence, copyright
+2010-2014 Emscripten authors) and of the [musl](https://musl.libc.org/) C library (MIT licence, copyright 2005-2020
+Rich Felker and others).
