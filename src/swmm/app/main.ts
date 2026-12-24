@@ -487,6 +487,8 @@ async function run(byHand: boolean): Promise<void> {
   runner?.abort(new DOMException('Replaced', 'AbortError'));
   const mine = new AbortController();
   runner = mine;
+  // Where the keyboard is when the run is asked for. Its result takes the keyboard only from there.
+  const asker = document.activeElement;
   const { doc, files, name } = project;
   const bar = byId<HTMLProgressElement>('progress');
   bar.value = 0;
@@ -539,7 +541,10 @@ async function run(byHand: boolean): Promise<void> {
     auto = false;
     byId<HTMLInputElement>('auto').checked = false;
   }
-  if (byHand) byId('verdict').focus();
+  // Whoever asked and waited is taken to the result. Whoever went on meanwhile, into a field of the form say, is
+  // left there: a number that is half typed must not lose its keyboard to a run that ends.
+  const at = document.activeElement;
+  if (byHand && (at === asker || at === null || at === document.body || !at.isConnected)) byId('verdict').focus();
 }
 
 /** What SWMM made of a model, read from the two files that it wrote. */

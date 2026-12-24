@@ -1481,6 +1481,34 @@ test('stops a long run when asked', { tag: '@engines' }, async ({ page }) => {
   await expect(verdict(page)).toHaveText('3 nodes flood');
 });
 
+test('leaves the keyboard in a field when a run ends, and takes whoever waited to the result', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  // Two days of one-second steps: a run long enough to start typing in.
+  const slow = EXAMPLE.replace(/END_DATE\s+\S+/, 'END_DATE 07/03/2026').replace(/ROUTING_STEP\s+\S+/, 'ROUTING_STEP 1');
+  await page.setInputFiles('#files', { name: 'slow.inp', mimeType: 'text/plain', buffer: Buffer.from(slow) });
+  await expect(page.locator('#running')).toBeVisible();
+  await page.selectOption('#find', { label: 'MH1' });
+  const depth = field(page, 'Depth to the rim');
+  await depth.focus();
+  await depth.selectText();
+  await page.keyboard.type('3.');
+  // SWMM was still running when the typing began.
+  await expect(page.locator('#running')).toBeVisible();
+  await expect(page.locator('#running')).toBeHidden({ timeout: 90_000 });
+  await expect(verdict(page)).toHaveText(/ nodes flood$/);
+  // The result is on the page, and the field still has the keyboard and the half of a number.
+  await expect(depth).toBeFocused();
+  await page.keyboard.type('5');
+  await expect(depth).toHaveValue('3.5');
+  await depth.press('Enter');
+  await expect(page.locator('#loaded')).toContainText('kept in this browser');
+  // Somebody who asks for a run and waits is taken to what came of it.
+  await page.locator('#run').focus();
+  await page.keyboard.press('Enter');
+  await expect(verdict(page)).toBeFocused({ timeout: 90_000 });
+  await expect(page.locator('#running')).toBeHidden();
+});
+
 test('shares the room under the map between seven tabs on a wide screen', { tag: '@engines' }, async ({ page }) => {
   await open(page);
   const dock = page.locator('#dock');
