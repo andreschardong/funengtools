@@ -7,6 +7,7 @@ import type { Doc } from './doc';
 import { HOME, addStorm, cell, familyOf, find, lastRowOf, methodOf, named, namesOf, optionText, place, rowOf, setCell, setOption, template, write } from './objects';
 import type { Kind, Ref } from './objects';
 import { patternsOf, seriesFor, tablesOf } from './named';
+import { coverOf, landusesOf, loadOf, massOf, pollutantsOf, setCover, setLoad } from './quality';
 import { addTransect, transectsOf } from './transects';
 import { curveOf, curvesOf, freeName, plain, seriesNames, seriesOf, setCurve, setSeries } from './tables';
 import type { Outcome } from './tables';
@@ -474,6 +475,24 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
       const outlets = [...nodes, ...namesOf(model, 'subcatchment').filter((name) => key(name) !== key(id))];
       const method = methodOf(model, rowOf(model, 'INFILTRATION', id)?.[6]);
       const soak = (label: string, index: number, extra: { unit?: string; check?: Check; hint?: string } = {}): Field => number(label, 'INFILTRATION', index, extra);
+      // What lies on it, once the model has land uses: how much of it is of each, and what is on the ground at the start.
+      const uses = landusesOf(model);
+      const ground: Group[] = uses.length === 0 ? [] : [
+        {
+          title: 'Land uses', fields: uses.map((use, i): Field => ({
+            id: `cover-${i}`, label: use.name, type: 'number', value: coverOf(model, id, use.name), unit: '%',
+            ...(i === 0 ? { hint: 'How much of it is of each land use. Pollutants build up on that part and are washed off it. Empty for none.' } : {}),
+            set: (now, typed) => setCover(now, id, use.name, typed),
+          })),
+        },
+        ...(pollutantsOf(model).length === 0 ? [] : [{
+          title: 'On the ground at the start', fields: pollutantsOf(model).map((pollutant, i): Field => ({
+            id: `load-${i}`, label: pollutant.name, type: 'number', value: loadOf(model, id, pollutant.name), unit: `${massOf(pollutant.units, unit.metric)}/${unit.area}`,
+            ...(i === 0 ? { hint: 'Leave it empty, and SWMM works it out from the dry days before the run.' } : {}),
+            set: (now, typed) => setLoad(now, id, pollutant.name, typed),
+          })),
+        }]),
+      ];
       const infiltration: Field[] = method === 'CURVE_NUMBER'
         ? [soak('Curve number', 1, { check: within(1, 100) }), soak('Days for the soil to dry', 3, { check: notBelow(0) })]
         : method === 'GREEN_AMPT' || method === 'MODIFIED_GREEN_AMPT'
@@ -508,6 +527,7 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
           ],
         },
         { title: `Soaking in (${words([method])[0]?.[1]})`, fields: infiltration },
+        ...ground,
       ];
     }
     case 'gage': {
@@ -607,6 +627,16 @@ export function modelFields(doc: Doc): Group[] {
         date('Starts on', 'START_DATE', 'REPORT_START_DATE'), clock('at', 'START_TIME', 'REPORT_START_TIME'), date('Ends on', 'END_DATE'), clock('at', 'END_TIME'),
         step('Saves results every', 'REPORT_STEP', false), step('Routing step', 'ROUTING_STEP', true, 'In seconds. A shorter step is slower and steadier.'),
         step('Runoff step in rain', 'WET_STEP', false), step('Runoff step when dry', 'DRY_STEP', false),
+        // Only pollutants care how long it has been dry: it is the time they had to build up on the ground.
+        ...(pollutantsOf(model).length === 0 ? [] : [{
+          id: 'DRY_DAYS', label: 'Dry days before the run', type: 'number' as const, value: optionText(model, 'DRY_DAYS') || '0', unit: 'days',
+          hint: 'The time that pollutants had to build up on the ground before the start. With 0 the run starts on clean ground.',
+          set: (now: Doc, typed: string): Outcome => {
+            const days = numberOf(plain(typed.trim()));
+            if (days === null) return { problem: `${typed.trim() || 'Nothing'} is not a number.` };
+            return days < 0 ? { problem: 'It cannot be below 0.' } : setOption(now, 'DRY_DAYS', plain(typed.trim()));
+          },
+        }]),
       ],
     },
   ];

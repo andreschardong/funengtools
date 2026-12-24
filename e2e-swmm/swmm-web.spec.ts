@@ -2389,7 +2389,7 @@ test('edits the time series, the curves and the patterns of a model in one place
 
   // The storm first: the one series of the example, what it is of and what uses it.
   await expect(menu).toHaveValue('series');
-  await expect(menu.locator('option')).toHaveText(['Time series (1)', 'Curves (1)', 'Patterns (0)', 'Transects (0)', 'Control rules (0)', 'LID controls (0)']);
+  await expect(menu.locator('option')).toHaveText(['Time series (1)', 'Curves (1)', 'Patterns (0)', 'Transects (0)', 'Control rules (0)', 'LID controls (0)', 'Pollutants (0)', 'Land uses (0)']);
   await expect(pick).toHaveValue('Storm');
   await expect(page.locator('.table-uses')).toHaveText('It is the rain of Gauge.');
   await expect(caption).toHaveText('Rain in mm/h by time');
@@ -2780,4 +2780,166 @@ test('adds an LID control, changes its layers and puts it into a subcatchment', 
   await page.getByRole('button', { name: 'Remove the LID control Garden' }).click();
   await expect(menu.locator('option:checked')).toHaveText('LID controls (0)');
   await expect(page.locator('#lids-note')).toHaveText('The model has no LID controls yet.');
+});
+
+test('keeps what is typed in the next field of a part while its form is drawn again', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  await page.selectOption('#find', { label: 'P11' });
+  const length = field(page, 'Length');
+  const rough = field(page, 'Roughness (Manning’s n)');
+  await expect(rough).toHaveValue('0.013');
+  // A length is taken, and the roughness is typed before the form is drawn again a frame later: by script, which is as
+  // fast as fingers get. No browser reports a change for a field that script has filled, so the form has to.
+  await page.evaluate(() => {
+    const of = (label: string): HTMLInputElement => ([...document.querySelectorAll<HTMLLabelElement>('#props label')].find((one) => one.textContent === label) as HTMLLabelElement).control as HTMLInputElement;
+    of('Length').value = '77';
+    of('Length').dispatchEvent(new Event('change', { bubbles: true }));
+    of('Roughness (Manning’s n)').focus();
+    of('Roughness (Manning’s n)').value = '0,02';
+  });
+  await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => done(null))); }));
+  await expect(length).toHaveValue('77');
+  await expect(rough).toHaveValue('0,02');
+  await expect(rough).toBeFocused();
+  await page.keyboard.press('Tab');
+  // The file's own spelling of it says that it was taken.
+  await expect(rough).toHaveValue('0.02');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(verdict(page)).toContainText('flood');
+  // Enter takes a number where the keyboard is, and the field shows it as the file has it.
+  await rough.fill('0,03');
+  await rough.press('Enter');
+  await expect(rough).toHaveValue('0.03');
+  await expect(rough).toBeFocused();
+});
+
+test('adds a pollutant and a land use, gives a subcatchment the land use, and finds the pollutant at the outfall', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  const menu = page.locator('#data-show');
+  const quality = page.locator('#quality');
+  const name = quality.locator('[data-field="name"]');
+  const wrong = quality.locator('.table-problem');
+  const uses = quality.locator('.table-uses');
+  const box = (label: string) => quality.getByLabel(label, { exact: true });
+  const typed = async (control: Locator, value: string): Promise<void> => {
+    await control.fill(value);
+    await control.press('Enter');
+  };
+
+  // A pollutant, which nothing brings into the water yet.
+  await tab(page, 'data');
+  await menu.selectOption('pollutant');
+  await expect(menu.locator('option:checked')).toHaveText('Pollutants (0)');
+  await expect(page.locator('#quality-note')).toHaveText('The model has no pollutants yet.');
+  await page.click('#pollutant-add');
+  await expect(name).toHaveValue('TSS');
+  await expect(name).toBeFocused();
+  await expect(page.locator('#pollutant-units')).toHaveValue('MG/L');
+  await expect(menu.locator('option:checked')).toHaveText('Pollutants (1)');
+  await expect(uses).toHaveText('No land use washes it off: the model has none yet.');
+  await typed(box('The rain'), '-1');
+  await expect(wrong).toHaveText('It cannot be below 0.');
+  await expect(box('The rain')).toHaveAttribute('aria-invalid', 'true');
+  await typed(box('The rain'), '0,5');
+  await expect(wrong).toBeEmpty();
+  await expect(box('The rain')).toHaveValue('0.5');
+  // A second one that comes with the first, as a metal does with the solids.
+  await page.click('#pollutant-add');
+  await expect(name).toHaveValue('Pollutant2');
+  await typed(name, 'Lead');
+  await expect(page.locator('#pollutant-pick')).toHaveValue('Lead');
+  await page.locator('#pollutant-units').selectOption('UG/L');
+  await page.locator('#pollutant-with').selectOption('TSS');
+  await typed(box('For each unit of TSS'), '0,2');
+  await expect(box('For each unit of TSS')).toHaveValue('0.2');
+  // The first stays while the second comes with it.
+  await page.locator('#pollutant-pick').selectOption('TSS');
+  await expect(uses).toContainText('Lead comes with it.');
+  await page.getByRole('button', { name: 'Remove the pollutant TSS' }).click();
+  await expect(wrong).toHaveText('TSS stays: Lead comes with it.');
+  expect((await new AxeBuilder({ page }).include('#data-part').analyze()).violations.map(({ id }) => id)).toEqual([]);
+
+  // A land use, with how the solids build up on it and wash off.
+  await menu.selectOption('landuse');
+  await expect(menu.locator('option:checked')).toHaveText('Land uses (0)');
+  await page.click('#landuse-add');
+  await expect(name).toHaveValue('LandUse1');
+  await typed(name, 'Homes');
+  await expect(page.locator('#landuse-pick')).toHaveValue('Homes');
+  await expect(uses).toContainText('No subcatchment is of it yet');
+  const solids = quality.getByRole('group', { name: 'TSS', exact: true });
+  const said = solids.locator('.pair-problem');
+  await solids.getByLabel('The runoff washes it off', { exact: true }).selectOption('EMC');
+  await typed(solids.getByLabel('Concentration of the runoff', { exact: true }), '120');
+  await expect(solids.getByLabel('Concentration of the runoff', { exact: true })).toHaveValue('120');
+  await solids.getByLabel('Builds up between rains', { exact: true }).selectOption('POW');
+  await typed(solids.getByLabel('The most that builds up', { exact: true }), '50');
+  await typed(solids.getByLabel('In the first dry day', { exact: true }), '10');
+  await typed(solids.getByLabel('Power of the days', { exact: true }), '20');
+  await expect(said).toContainText('The power of its build-up is 20');
+  await typed(solids.getByLabel('Power of the days', { exact: true }), '1');
+  await expect(said).toBeEmpty();
+  // The only time series of the example is the rain gauge's, and SWMM stops when anything else uses that.
+  await solids.getByLabel('Builds up between rains', { exact: true }).selectOption('EXT');
+  await expect(said).toContainText('the model has none that is free for it');
+  await expect(solids.getByLabel('Builds up between rains', { exact: true })).toHaveValue('POW');
+  await typed(box('Swept every'), '7');
+  await typed(box('Part that a sweeping can reach'), '1,5');
+  await expect(wrong).toHaveText('The part that sweeping can pick up is from 0 to 1.');
+  await typed(box('Part that a sweeping can reach'), '0,5');
+  await expect(wrong).toBeEmpty();
+  expect((await new AxeBuilder({ page }).include('#data-part').analyze()).violations.map(({ id }) => id)).toEqual([]);
+  await menu.selectOption('pollutant');
+  await expect(uses).toContainText('The runoff washes it off Homes.');
+
+  // All of one subcatchment is of the land use, and the run carries the pollutants to the outfall.
+  await page.selectOption('#find', { label: 'Maple_1' });
+  await type(page, 'Homes', '120');
+  await expect(page.locator('#f-cover-0-problem')).toHaveText('A share is from 0 to 100 percent.');
+  await type(page, 'Homes', '100');
+  await expect(page.locator('#f-cover-0-problem')).toBeEmpty();
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await tab(page, 'data');
+  await menu.selectOption('landuse');
+  await expect(uses).toHaveText('All of Maple_1 is of it.');
+  // The ground is clean at the start of the run, and a pollutant that builds up is washed off no more than has built up.
+  await expect(page.locator('#quality')).toContainText('The model has no dry days before its run');
+  await openReport(page);
+  const washed = async (): Promise<number[]> => (/Runoff Quality Continuity[\s\S]*?Surface Runoff \.+\s+([\d.]+)\s+([\d.]+)/.exec(await page.locator('#report').textContent() ?? '') ?? []).slice(1).map(Number);
+  // All that the runoff carries so far is what came down with the rain: 0.5 mg in each litre.
+  const [rained, none] = await washed();
+  expect(rained).toBeGreaterThan(0);
+  expect(rained).toBeLessThan(5);
+  expect(none).toBe(0);
+  await page.locator('#find').selectOption('');
+  await type(page, 'Dry days before the run', '-1');
+  await expect(page.locator('#f-DRY_DAYS-problem')).toHaveText('It cannot be below 0.');
+  await type(page, 'Dry days before the run', '3');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await tab(page, 'data');
+  await expect(page.locator('#quality')).not.toContainText('The model has no dry days before its run');
+  await page.selectOption('#find', { label: 'Creek' });
+  await tab(page, 'chart');
+  await expect(page.locator('#chart svg')).toHaveAttribute('aria-label', /^Outfall Creek: .* and TSS \(mg\/L\) and Lead \(µg\/L\) at every report time/);
+  await openReport(page);
+  // Three days at 10 kg a hectare on the 1.1 ha of Maple_1, and the lead that comes with a fifth of it.
+  const [solids3, lead3] = await washed();
+  expect((solids3 as number) - (rained as number)).toBeGreaterThan(32);
+  expect((solids3 as number) - (rained as number)).toBeLessThan(34);
+  expect(lead3).toBeGreaterThan(0);
+
+  // Without the land use no subcatchment has a share of it, and without the lead the solids are free to go.
+  await tab(page, 'data');
+  await page.getByRole('button', { name: 'Remove the land use Homes' }).click();
+  await expect(menu.locator('option:checked')).toHaveText('Land uses (0)');
+  await page.selectOption('#find', { label: 'Maple_1' });
+  await expect(field(page, 'Homes')).toHaveCount(0);
+  await menu.selectOption('pollutant');
+  await page.locator('#pollutant-pick').selectOption('Lead');
+  await page.getByRole('button', { name: 'Remove the pollutant Lead' }).click();
+  await page.getByRole('button', { name: 'Remove the pollutant TSS' }).click();
+  await expect(menu.locator('option:checked')).toHaveText('Pollutants (0)');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(verdict(page)).toHaveText('3 nodes flood');
 });

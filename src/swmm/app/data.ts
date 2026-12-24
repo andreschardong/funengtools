@@ -13,15 +13,16 @@ import type { Units } from '../edit/fields';
 import { CURVE_TYPES, KIND_NAME, PATTERN_TYPES, addTable, orderOf, patternOf, pointsOf, removeTable, renameTable, setCurveType, setNumbers, setPatternType, tablesOf, usesOf } from '../edit/named';
 import type { PatternType, Table, TableKind } from '../edit/named';
 import { lidsOf } from '../edit/lids';
+import { landusesOf, pollutantsOf } from '../edit/quality';
 import { rulesOf } from '../edit/rules';
 import { curveOf, seriesOf } from '../edit/tables';
 import type { Outcome } from '../edit/tables';
 import { setBank, setRoughness, stationsText, transectNamed } from '../edit/transects';
 import type { Transect } from '../edit/transects';
 
-export type Showing = TableKind | 'rules' | 'lid';
+export type Showing = TableKind | 'rules' | 'lid' | 'pollutant' | 'landuse';
 /** The parts of the tab that have a form of their own. */
-const isOther = (showing: Showing): showing is 'rules' | 'lid' => showing === 'rules' || showing === 'lid';
+const isOther = (showing: Showing): showing is 'rules' | 'lid' | 'pollutant' | 'landuse' => showing === 'rules' || showing === 'lid' || showing === 'pollutant' || showing === 'landuse';
 export interface Host {
   /** The model as it is now, or nothing where there is none. */
   doc: () => Doc | null;
@@ -32,7 +33,7 @@ export interface DataForm {
   show(): void;
 }
 
-const MANY: Record<Showing, string> = { series: 'Time series', curve: 'Curves', pattern: 'Patterns', transect: 'Transects', rules: 'Control rules', lid: 'LID controls' };
+const MANY: Record<Showing, string> = { series: 'Time series', curve: 'Curves', pattern: 'Patterns', transect: 'Transects', rules: 'Control rules', lid: 'LID controls', pollutant: 'Pollutants', landuse: 'Land uses' };
 const ONE: Record<TableKind, string> = { series: 'Time series', curve: 'Curve', pattern: 'Pattern', transect: 'Transect' };
 const LEAD: Record<TableKind, string> = {
   series: 'A time series is what changes while the model runs: the rain of a gauge, the inflow at a node, the water level at an outfall.',
@@ -232,7 +233,7 @@ function picture(table: Table, points: readonly { x: number; y: number }[], colu
 function stored(): Showing {
   try {
     const kept = localStorage.getItem(STORE);
-    return kept === 'curve' || kept === 'pattern' || kept === 'transect' || kept === 'rules' || kept === 'lid' ? kept : 'series';
+    return kept === 'curve' || kept === 'pattern' || kept === 'transect' || kept === 'rules' || kept === 'lid' || kept === 'pollutant' || kept === 'landuse' ? kept : 'series';
   } catch {
     return 'series';
   }
@@ -245,6 +246,9 @@ export function watchData(host: Host): DataForm {
   const rulesPart = byId('rules-part');
   const lidsPart = byId('lids-part');
   const addLid = byId<HTMLButtonElement>('lid-add');
+  const qualityPart = byId('quality-part');
+  const addPollutant = byId<HTMLButtonElement>('pollutant-add');
+  const addLanduse = byId<HTMLButtonElement>('landuse-add');
   const add = byId<HTMLButtonElement>('table-add');
   const addRule = byId<HTMLButtonElement>('rule-add');
   const lead = byId('tables-lead');
@@ -350,7 +354,7 @@ export function watchData(host: Host): DataForm {
       return;
     }
     const model = modelOf(doc);
-    const counts: Record<Showing, number> = { series: ownOf(model, 'series').length, curve: ownOf(model, 'curve').length, pattern: ownOf(model, 'pattern').length, transect: ownOf(model, 'transect').length, rules: rulesOf(doc).rules.length, lid: lidsOf(model).length };
+    const counts: Record<Showing, number> = { series: ownOf(model, 'series').length, curve: ownOf(model, 'curve').length, pattern: ownOf(model, 'pattern').length, transect: ownOf(model, 'transect').length, rules: rulesOf(doc).rules.length, lid: lidsOf(model).length, pollutant: pollutantsOf(model).length, landuse: landusesOf(model).length };
     for (const option of menu.options) {
       const words = `${MANY[option.value as Showing]} (${counts[option.value as Showing]})`;
       if (option.textContent !== words) option.textContent = words;
@@ -359,6 +363,9 @@ export function watchData(host: Host): DataForm {
     addRule.hidden = showing !== 'rules';
     lidsPart.hidden = showing !== 'lid';
     addLid.hidden = showing !== 'lid';
+    qualityPart.hidden = showing !== 'pollutant' && showing !== 'landuse';
+    addPollutant.hidden = showing !== 'pollutant';
+    addLanduse.hidden = showing !== 'landuse';
     tablesPart.hidden = isOther(showing);
     add.hidden = isOther(showing);
     if (isOther(showing)) {

@@ -42,6 +42,8 @@ export function fieldRow(id: string, label: string, type: Field['type'], value: 
     problem.textContent = wrong ?? '';
     if (wrong === null) {
       taken = control.value;
+      // What was typed is taken: a form that is drawn again a moment later does not carry it over as typing.
+      if (!(control instanceof HTMLSelectElement)) control.defaultValue = control.value;
       control.removeAttribute('aria-invalid');
     } else control.setAttribute('aria-invalid', 'true');
   };

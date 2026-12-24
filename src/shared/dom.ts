@@ -52,8 +52,9 @@ export interface Typing { value: string; typed: boolean; from: number | null; to
 
 /** The fields that are about to be taken out of the page with typing in them. */
 const leaving = new WeakSet<Element>();
+/** Heard on the field itself before any other listener, its own included: listeners of the capture phase come first there. */
 const quiet = (event: Event): void => {
-  if (event.target instanceof Element && leaving.has(event.target)) event.stopPropagation();
+  if (event.target instanceof Element && leaving.has(event.target)) event.stopImmediatePropagation();
 };
 
 /**
@@ -66,11 +67,11 @@ export function typingOf(element: Element | null): Typing | null {
   const typing = { value: element.value, typed: element.value !== element.defaultValue, from: element.selectionStart, to: element.selectionEnd };
   if (typing.typed) {
     leaving.add(element);
-    element.addEventListener('change', quiet);
+    element.addEventListener('change', quiet, true);
     // A field that stays after all reports its changes again.
     queueMicrotask(() => {
       leaving.delete(element);
-      element.removeEventListener('change', quiet);
+      element.removeEventListener('change', quiet, true);
     });
   }
   return typing;

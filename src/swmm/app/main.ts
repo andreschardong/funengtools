@@ -5,7 +5,7 @@ import type { Difference } from '../../compare/diff';
 import { flowUnits, isMetric, key, looksLikeModel, numberOf, parseModel, rowsOf } from '../../compare/model';
 import type { Model } from '../../compare/model';
 import { count, list } from '../../compare/words';
-import { byId, h, s } from '../../shared/dom';
+import { byId, h, retype, s, typingOf } from '../../shared/dom';
 import type { Child } from '../../shared/dom';
 import { digits, numeral } from '../../shared/numbers';
 import { BLANK_NAME, blank } from '../edit/blank';
@@ -48,6 +48,8 @@ import { watchData } from './data';
 import type { DataForm } from './data';
 import { watchLids } from './lids';
 import type { LidForm } from './lids';
+import { watchQuality } from './quality';
+import type { QualityForm } from './quality';
 import { watchRules } from './rules';
 import type { RulesForm } from './rules';
 import { watchSheet } from './sheet';
@@ -1157,6 +1159,13 @@ function partOf({ report, done }: Ran, chosen: Chosen): { title: string; facts: 
         ? { title: 'How full (%)', lines: [line('How full', output.series('link', index, 'capacity').map((share) => share * 100), 'area', 'ink')], level: { value: 100, label: 'full' } }
         : { title: `Depth (${unit.depth})`, lines: [line('Depth', output.series('link', index, 'depth'), 'area', 'ink')] },
     ];
+  }
+  // What the water carries there: a strip for each pollutant of the run.
+  if (chosen.kind !== 'system') {
+    for (const { id, units } of output.pollutants) {
+      const values = chosen.kind === 'subcatchment' ? output.series('subcatchment', chosen.index, `quality:${id}`) : chosen.kind === 'node' ? output.series('node', chosen.index, `quality:${id}`) : output.series('link', chosen.index, `quality:${id}`);
+      strips.push({ title: `${id} (${units === 'ug/L' ? 'µg/L' : units})`, lines: [line(id, values)] });
+    }
   }
   return { title, facts, strips };
 }
@@ -2723,6 +2732,7 @@ let sheet: Sheet | null = null;
 let rulesForm: RulesForm | null = null;
 let dataForm: DataForm | null = null;
 let lidForm: LidForm | null = null;
+let qualityForm: QualityForm | null = null;
 
 let paneled: { doc: Doc; ref: Ref | null; group: Ref[]; measured: boolean } | null = null;
 function showPanel(): void {
@@ -2732,10 +2742,12 @@ function showPanel(): void {
   const { doc } = project;
   // Made again only when it would say something else: a run that ends must not wipe what is being typed.
   if (paneled && paneled.doc === doc && paneled.measured === measured && sameRef(paneled.ref, selected) && paneled.group === group) return;
+  const same = paneled !== null && sameRef(paneled.ref, selected) && paneled.group === group;
   paneled = { doc, ref: selected, group, measured };
-  // Whoever is typing in the panel keeps their place when it is made again.
+  // Whoever is typing in the panel keeps their place when it is made again, and what they have typed into a field of
+  // the same part since the change that made it so.
   const active = document.activeElement instanceof HTMLElement && box.contains(document.activeElement) ? document.activeElement : null;
-  const held = active && active.id ? { id: active.id, range: active instanceof HTMLInputElement && active.type === 'text' ? [active.selectionStart, active.selectionEnd] as const : null } : null;
+  const held = active && active.id ? { id: active.id, typing: same ? typingOf(active) : null } : null;
 
   const total = GROUPS.reduce((sum, [, kind]) => sum + rowsOf(model, SECTION[kind]).length, 0);
   const menu = h('select', { id: 'find' },
@@ -2825,7 +2837,7 @@ function showPanel(): void {
     const again = document.getElementById(held.id);
     if (again instanceof HTMLElement) {
       again.focus({ preventScroll: true });
-      if (held.range && again instanceof HTMLInputElement) again.setSelectionRange(held.range[0], held.range[1]);
+      retype(again, held.typing);
     }
   }
 }
@@ -2859,6 +2871,7 @@ function refresh(): void {
     sheet?.show();
     dataForm?.show();
     lidForm?.show();
+    qualityForm?.show();
     rulesForm?.show();
   });
 }
@@ -3330,6 +3343,7 @@ watchPlace();
 dataForm = watchData({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 rulesForm = watchRules({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 lidForm = watchLids({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
+qualityForm = watchQuality({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 sheet = watchSheet({
   doc: () => project?.doc ?? null,
   selected: () => selected,

@@ -122,6 +122,21 @@ kinds have and gets the others as a new control has them, so each of the eight r
 make SWMM stop is not written, a control that was wrong in the file is mended a number at a time, and a control is
 removed once no subcatchment has it. The lines of what a control takes out of the water (REMOVALS) are kept as they are.
 
+Pollutants and land uses are two more parts of the Data tab (`src/swmm/edit/quality.ts`, `src/swmm/app/quality.ts`): a
+pollutant by where it comes from and what becomes of it ([POLLUTANTS]), a land use by its street sweeping ([LANDUSES])
+and by how each pollutant builds up on it and is washed off ([BUILDUP], [WASHOFF]). The form of a subcatchment has
+how much of it is of each land use ([COVERAGES]) and what lies on it at the start ([LOADINGS]), and the chart of a
+part has a strip for each pollutant of the run. The lines are read as `landuse.c` and `subcatch.c` read them, and the
+tests put each thing that SWMM stops at to the engine. Some of it is looser than one would think: a unit is known by
+its beginning, a build-up line of two words is read as nothing, the pollutant that another comes with counts only when
+its share follows, and the shares of a subcatchment can come to more than all of it, which the page does not write.
+With a way of building up, SWMM washes off no more than has built up, at one concentration too: a run with no dry
+days before it and no load at the start washes nothing off. So the model's own form has the dry days (DRY_DAYS) once
+there is a pollutant, and the land-use form says when they are 0. A
+new name goes to every line that names a pollutant, and into the formula of a treatment as SWMM's parser reads it:
+the name for the concentration, R_ and the name for what is removed. A pollutant that another line still names is not
+removed. Treatment and the pollutants of a node's inflows have no form yet and stay as the file has them.
+
 The forms of the Data tab are drawn again one frame after a change, and by then the keyboard can be in the next field
 with half a number typed. `typingOf` and `retype` (`src/shared/dom.ts`) carry that typing and its selection over to the
 new field. The browsers differ here: Chrome reports a change for a field that leaves the page with typing in it, and
@@ -370,7 +385,7 @@ real ones.
 | `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
 | `what-changed-in-that-swmm-model/`, `src/compare/` | The SWMM comparison: reading a model (`model.ts`), what its sections mean (`parts.ts`), the differences (`diff.ts`) and the checks (`checks.ts`) |
 | `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the desk and its drawer of tabs (`main.ts`), the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the colours of a number (`theme.ts`), the street map (`place.ts`), the drawings behind the map and the map as a file (`layers.ts`, `mapfile.ts`), several parts at once (`group.ts`), their lines in one chart (`together.ts`), measured values and how a run fits them (`measured.ts`), the Data tab with the tables of a model (`data.ts`), the form of the control rules (`rules.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
-| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), every table and where it is used (`named.ts`), the cross-sections of channels (`transects.ts`), LID controls and where they are put (`lids.ts`), control rules (`rules.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
+| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), every table and where it is used (`named.ts`), the cross-sections of channels (`transects.ts`), LID controls and where they are put (`lids.ts`), pollutants and land uses (`quality.ts`), control rules (`rules.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
 | `engine/`, `src/swmm/engine/` | EPA SWMM 5.2.4 as WebAssembly: how it is built (`engine/build.mjs`, `shim.c`), the compiled engine, and the worker that runs a model (`run.ts`) |
 | `src/swmm/results/` | Reading SWMM's results file (`read.ts`) and report (`report.ts`), peaks and volumes (`summary.ts`), and two runs side by side (`compare.ts`) |
 | `epanet-web/`, `src/epanet/app/` | The page at epanet-web.funengtools.com: its own build (`vite.epanet.config.ts`), Worker and headers, the desk (`main.ts`), its drawer (`drawer.ts`), the verdict (`verdict.ts`), the lowest and highest of every part (`extremes.ts`), the map (`network.ts`, `map.ts`) and its classes (`theme.ts`), the chart (`chart.ts`), the table (`table.ts`), what the file says of a part (`facts.ts`) and the example model |
