@@ -8,6 +8,7 @@ import { HOME, addStorm, cell, familyOf, find, lastRowOf, methodOf, named, names
 import type { Kind, Ref } from './objects';
 import { patternsOf, seriesFor, tablesOf } from './named';
 import { aquifersOf, flowFormulas, groundwaterOf, groundwaterValue, setGroundwater } from './groundwater';
+import { hydrographsOf, leakOf, setLeak } from './rdii';
 import { airOf, packOf, setPack, snowpacksOf } from './snow';
 import { slopeFor } from './slopes';
 import type { GroundwaterField } from './groundwater';
@@ -273,6 +274,26 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
     return { title: 'Water that comes in', fields };
   };
 
+  /** The rain that leaks into the sewer at a node, once the model has a unit hydrograph: by which one, and from the rain on what area. */
+  const leakingIn = (): Group[] => {
+    const leak = leakOf(model, id);
+    const all = hydrographsOf(model);
+    if (all.length === 0 && !leak) return [];
+    return [{
+      title: 'Rain that leaks in', fields: [
+        {
+          id: 'leak-hydrograph', label: 'By the unit hydrograph', type: 'choice', ...chosen(leak?.hydrograph ?? '', [['', 'None'], ...all.map((one) => [one.name, one.name] as const)], false),
+          ...(leak ? {} : { hint: 'What SWMM calls RDII: rain that finds its way into a sewer through joints, cracks and wrong connections. A unit hydrograph, from the Data tab, says how much of the rain and how fast.' }),
+          set: (now, typed) => setLeak(now, id, 'hydrograph', typed),
+        },
+        ...(!leak ? [] : [{
+          id: 'leak-area', label: 'From the rain on', type: 'number' as const, value: leak.area, unit: unit.area, hint: 'The area that the sewers above this node serve. 0 brings nothing.',
+          set: (now: Doc, typed: string): Outcome => setLeak(now, id, 'area', typed),
+        }]),
+      ],
+    }];
+  };
+
   switch (ref.kind) {
     case 'junction': {
       return [{
@@ -283,7 +304,7 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
           number('Head it can take above the rim', home, 4, { unit: unit.length, check: notBelow(0), hint: 'For a bolted or sealed cover.' }),
           number('Area that floods', home, 5, { unit: unit.plan, check: notBelow(0), hint: 'Used only when the model lets water pond.' }),
         ],
-      }, comingIn(), onMap];
+      }, comingIn(), ...leakingIn(), onMap];
     }
     case 'outfall': {
       const outfall = readOutfall(rowOf(model, home, id));
@@ -365,10 +386,10 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
           return 'problem' in share ? share : set((old) => ({ ...old, tail: [old.tail[0] ?? '0', share.word, ...old.tail.slice(2)] }))(now);
         },
       });
-      return [{ title: 'The basin', fields }, comingIn(), onMap];
+      return [{ title: 'The basin', fields }, comingIn(), ...leakingIn(), onMap];
     }
     case 'divider':
-      return [{ title: 'Heights', fields: [number('Invert elevation', home, 1, { unit: unit.length })] }, comingIn(), onMap];
+      return [{ title: 'Heights', fields: [number('Invert elevation', home, 1, { unit: unit.length })] }, comingIn(), ...leakingIn(), onMap];
     case 'conduit':
       return [
         { title: 'Between', fields: ends() },

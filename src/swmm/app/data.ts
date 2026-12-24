@@ -14,6 +14,7 @@ import { CURVE_TYPES, KIND_NAME, PATTERN_TYPES, addTable, orderOf, patternOf, po
 import type { PatternType, Table, TableKind } from '../edit/named';
 import { lidsOf } from '../edit/lids';
 import { aquifersOf } from '../edit/groundwater';
+import { hydrographsOf } from '../edit/rdii';
 import { snowpacksOf } from '../edit/snow';
 import { landusesOf, pollutantsOf } from '../edit/quality';
 import { rulesOf } from '../edit/rules';
@@ -22,9 +23,10 @@ import type { Outcome } from '../edit/tables';
 import { setBank, setRoughness, stationsText, transectNamed } from '../edit/transects';
 import type { Transect } from '../edit/transects';
 
-export type Showing = TableKind | 'rules' | 'lid' | 'pollutant' | 'landuse' | 'aquifer' | 'snowpack';
+export type Showing = TableKind | 'rules' | 'lid' | 'pollutant' | 'landuse' | 'aquifer' | 'snowpack' | 'hydrograph';
 /** The parts of the tab that have a form of their own. */
-const isOther = (showing: Showing): showing is 'rules' | 'lid' | 'pollutant' | 'landuse' | 'aquifer' | 'snowpack' => showing === 'rules' || showing === 'lid' || showing === 'pollutant' || showing === 'landuse' || showing === 'aquifer' || showing === 'snowpack';
+const OTHERS = ['rules', 'lid', 'pollutant', 'landuse', 'aquifer', 'snowpack', 'hydrograph'] as const;
+const isOther = (showing: Showing): showing is typeof OTHERS[number] => (OTHERS as readonly string[]).includes(showing);
 export interface Host {
   /** The model as it is now, or nothing where there is none. */
   doc: () => Doc | null;
@@ -35,7 +37,7 @@ export interface DataForm {
   show(): void;
 }
 
-const MANY: Record<Showing, string> = { series: 'Time series', curve: 'Curves', pattern: 'Patterns', transect: 'Transects', rules: 'Control rules', lid: 'LID controls', pollutant: 'Pollutants', landuse: 'Land uses', aquifer: 'Aquifers', snowpack: 'Snow packs' };
+const MANY: Record<Showing, string> = { series: 'Time series', curve: 'Curves', pattern: 'Patterns', transect: 'Transects', rules: 'Control rules', lid: 'LID controls', pollutant: 'Pollutants', landuse: 'Land uses', aquifer: 'Aquifers', snowpack: 'Snow packs', hydrograph: 'Unit hydrographs' };
 const ONE: Record<TableKind, string> = { series: 'Time series', curve: 'Curve', pattern: 'Pattern', transect: 'Transect' };
 const LEAD: Record<TableKind, string> = {
   series: 'A time series is what changes while the model runs: the rain of a gauge, the inflow at a node, the water level at an outfall.',
@@ -235,7 +237,7 @@ function picture(table: Table, points: readonly { x: number; y: number }[], colu
 function stored(): Showing {
   try {
     const kept = localStorage.getItem(STORE);
-    return kept === 'curve' || kept === 'pattern' || kept === 'transect' || kept === 'rules' || kept === 'lid' || kept === 'pollutant' || kept === 'landuse' || kept === 'aquifer' || kept === 'snowpack' ? kept : 'series';
+    return kept !== null && kept in MANY ? kept as Showing : 'series';
   } catch {
     return 'series';
   }
@@ -255,6 +257,8 @@ export function watchData(host: Host): DataForm {
   const addAquifer = byId<HTMLButtonElement>('aquifer-add');
   const snowPart = byId('snow-part');
   const addSnowpack = byId<HTMLButtonElement>('snowpack-add');
+  const hydrographsPart = byId('hydrographs-part');
+  const addHydrograph = byId<HTMLButtonElement>('hydrograph-add');
   const add = byId<HTMLButtonElement>('table-add');
   const addRule = byId<HTMLButtonElement>('rule-add');
   const lead = byId('tables-lead');
@@ -360,7 +364,7 @@ export function watchData(host: Host): DataForm {
       return;
     }
     const model = modelOf(doc);
-    const counts: Record<Showing, number> = { series: ownOf(model, 'series').length, curve: ownOf(model, 'curve').length, pattern: ownOf(model, 'pattern').length, transect: ownOf(model, 'transect').length, rules: rulesOf(doc).rules.length, lid: lidsOf(model).length, pollutant: pollutantsOf(model).length, landuse: landusesOf(model).length, aquifer: aquifersOf(model).length, snowpack: snowpacksOf(model).length };
+    const counts: Record<Showing, number> = { series: ownOf(model, 'series').length, curve: ownOf(model, 'curve').length, pattern: ownOf(model, 'pattern').length, transect: ownOf(model, 'transect').length, rules: rulesOf(doc).rules.length, lid: lidsOf(model).length, pollutant: pollutantsOf(model).length, landuse: landusesOf(model).length, aquifer: aquifersOf(model).length, snowpack: snowpacksOf(model).length, hydrograph: hydrographsOf(model).length };
     for (const option of menu.options) {
       const words = `${MANY[option.value as Showing]} (${counts[option.value as Showing]})`;
       if (option.textContent !== words) option.textContent = words;
@@ -376,6 +380,8 @@ export function watchData(host: Host): DataForm {
     addAquifer.hidden = showing !== 'aquifer';
     snowPart.hidden = showing !== 'snowpack';
     addSnowpack.hidden = showing !== 'snowpack';
+    hydrographsPart.hidden = showing !== 'hydrograph';
+    addHydrograph.hidden = showing !== 'hydrograph';
     tablesPart.hidden = isOther(showing);
     add.hidden = isOther(showing);
     if (isOther(showing)) {

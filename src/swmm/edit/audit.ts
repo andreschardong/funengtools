@@ -11,6 +11,7 @@ import { aquifersOf, groundwaterOf, restingOn } from './groundwater';
 import { lidsOf, spotsFor } from './lids';
 import { KIND_NAME, tablesOf, usesOf } from './named';
 import { HOME, find, namesOf, optionText, rowOf, troubleOf, write } from './objects';
+import { hydrographsOf, leakOf, leaksCount, strayLeaks, takersOf } from './rdii';
 import type { Kind, Ref } from './objects';
 import { airOf, lyingOn, packTrouble, snowpacksOf } from './snow';
 
@@ -200,6 +201,12 @@ export function auditOf(doc: Doc): Finding[] {
   if (air.problem) say('stops', null, air.problem);
   for (const aquifer of aquifersOf(model)) if (aquifer.problem) say('stops', null, `Aquifer ${aquifer.name}: ${aquifer.problem}`);
   for (const lid of lidsOf(model)) if (lid.problem) say('stops', null, `LID control ${lid.name}: ${lid.problem}`);
+  for (const hydrograph of hydrographsOf(model)) if (hydrograph.problem) say('stops', null, `Unit hydrograph ${hydrograph.name}: ${hydrograph.problem}`);
+  for (const node of namesOf(model, 'node')) {
+    const leak = leakOf(model, node);
+    if (leak?.problem) say('stops', find(model, 'node', node) ?? null, `${node}: ${leak.problem}`);
+  }
+  for (const node of strayLeaks(model)) say('stops', null, `A line gives the rain that leaks in at ${node}, which is no node of the model.`);
   for (const [id] of rowsOf(model, 'SUBCATCHMENTS')) {
     if (id === undefined) continue;
     const ref: Ref = { kind: 'subcatchment', id };
@@ -316,6 +323,11 @@ export function auditOf(doc: Doc): Finding[] {
     say('never', null, 'Snow packs lie on the ground and the air follows no temperature, so nothing ever falls as snow. The Data tab has the air, under Snow packs.');
   }
   for (const pack of snowpacksOf(model)) if (pack.hazard) say('never', null, `Snow pack ${pack.name}: ${pack.hazard}`);
+  // Rain that leaks in and brings nothing: an area of 0, a response with no time to its peak, a model that says to leave it out.
+  const leaking = namesOf(model, 'node').filter((node) => leakOf(model, node)?.problem === null);
+  for (const node of leaking) if (numberOf(leakOf(model, node)?.area) === 0) say('never', find(model, 'node', node) ?? null, `${node} takes the rain that leaks in from an area of 0, which brings nothing.`);
+  for (const hydrograph of hydrographsOf(model)) if (hydrograph.idle && takersOf(model, hydrograph.name).length > 0) say('never', null, `Unit hydrograph ${hydrograph.name}: ${hydrograph.idle}`);
+  if (leaking.length > 0 && !leaksCount(model)) say('never', null, 'Nodes take rain that leaks in, and the file says to leave such inflow out, or to take it from a file made earlier: the unit hydrographs do nothing in this run.');
   const builds = rowsOf(model, 'BUILDUP').some((row) => row.length >= 3 && !begins(row[2], 'NONE'));
   if (builds && (numberOf(optionText(model, 'DRY_DAYS')) ?? 0) <= 0 && rowsOf(model, 'LOADINGS').length === 0) {
     say('never', null, 'Pollutants build up on the ground, and the run starts after 0 dry days with nothing on the ground: there is nothing yet to wash off. The form of the model has the dry days before the run.');
@@ -323,7 +335,10 @@ export function auditOf(doc: Doc): Finding[] {
 
   // What the model has and nothing uses.
   const gauges = new Set(rowsOf(model, 'SUBCATCHMENTS').map((row) => key(row[1] ?? '')));
-  for (const id of namesOf(model, 'gage')) if (!gauges.has(key(id))) say('unused', { kind: 'gage', id }, `No subcatchment takes its rain from ${id}.`);
+  // A unit hydrograph answers to a gauge as well: the one that it names, or the first of the model where it names none.
+  const answered = new Set(hydrographsOf(model).map((one) => key(one.gauge === '' ? namesOf(model, 'gage')[0] ?? '' : one.gauge)));
+  for (const id of namesOf(model, 'gage')) if (!gauges.has(key(id)) && !answered.has(key(id))) say('unused', { kind: 'gage', id }, `No subcatchment takes its rain from ${id}${hydrographsOf(model).length > 0 ? ', and no unit hydrograph answers to it' : ''}.`);
+  for (const hydrograph of hydrographsOf(model)) if (takersOf(model, hydrograph.name).length === 0) say('unused', null, `No node takes water by the unit hydrograph ${hydrograph.name}.`);
   for (const aquifer of aquifersOf(model)) if (restingOn(model, aquifer.name).length === 0) say('unused', null, `No subcatchment sits on the aquifer ${aquifer.name}.`);
   for (const pack of snowpacksOf(model)) if (lyingOn(model, pack.name).length === 0) say('unused', null, `No subcatchment has the snow pack ${pack.name}.`);
   for (const lid of lidsOf(model)) if (spotsFor(model, lid.name).length === 0) say('unused', null, `No subcatchment has the LID control ${lid.name}.`);

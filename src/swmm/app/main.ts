@@ -58,6 +58,8 @@ import { watchAquifers } from './groundwater';
 import type { AquiferForm } from './groundwater';
 import { watchSnow } from './snow';
 import type { SnowForm } from './snow';
+import { watchHydrographs } from './rdii';
+import type { HydrographForm } from './rdii';
 import { watchQuality } from './quality';
 import type { QualityForm } from './quality';
 import { watchAudit } from './audit';
@@ -1123,6 +1125,8 @@ function partOf({ report, done }: Ran, chosen: Chosen): { title: string; facts: 
     const out = report.outfallLoading?.length ? report.outfallLoading.reduce((sum, { volume }) => sum + volume, 0) : system.outfallVolume;
     title = 'The whole model through the run';
     facts = [['Rain', amount(rain, unit.rain)], ['Ran off', amount(system.runoffVolume, unit.volume)], ['Came out of nodes', flood > 0 ? amount(flood, unit.volume) : 'nothing'], ['Left by the outfalls', amount(out, unit.volume)]];
+    // The rain that leaked into the sewers, where unit hydrographs brought any.
+    if (report.leaked && report.leaked.volume > 0) facts.splice(2, 0, ['Leaked into the sewers', `${amount(report.leaked.volume, unit.volume)}, ${percent(report.leaked.share)} of the rain there`]);
     strips = [
       { title: `Rain (${unit.rain}/h)`, hanging: true, lines: [line('Rain', output.series('system', 0, 'rainfall'), 'bars', 'water')] },
       { title: `Flow (${unit.flow})`, lines: [line('Flooding', output.series('system', 0, 'flooding'), 'area', 'water'), line('Runoff', output.series('system', 0, 'runoff')), line('Out of the outfalls', output.series('system', 0, 'outfallFlow'), 'line', 'second')] },
@@ -2906,6 +2910,7 @@ let lidForm: LidForm | null = null;
 let qualityForm: QualityForm | null = null;
 let aquiferForm: AquiferForm | null = null;
 let snowForm: SnowForm | null = null;
+let hydrographForm: HydrographForm | null = null;
 let auditPane: AuditPane | null = null;
 
 /** What the tool that sizes pipes needs of the page: the model, SWMM's report on it, a run of its own, and the change at the end. */
@@ -3149,6 +3154,7 @@ function refresh(): void {
     qualityForm?.show();
     aquiferForm?.show();
     snowForm?.show();
+    hydrographForm?.show();
     rulesForm?.show();
     auditPane?.show();
   });
@@ -3624,6 +3630,7 @@ lidForm = watchLids({ doc: () => project?.doc ?? null, apply: (next, note) => ap
 qualityForm = watchQuality({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 aquiferForm = watchAquifers({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 snowForm = watchSnow({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
+hydrographForm = watchHydrographs({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 auditPane = watchAudit({
   doc: () => project?.doc ?? null,
   report: () => (fresh() && outcome ? outcome.result.report : null),

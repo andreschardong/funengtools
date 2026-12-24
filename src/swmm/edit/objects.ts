@@ -410,6 +410,8 @@ export function rename(doc: Doc, ref: Ref, name: string): Doc {
   for (const [section, index] of NAMED_IN[family]) next = changeRows(next, section, swap(index));
   // A subcatchment may drain to another one. SWMM looks for a node of that name first.
   if (family === 'subcatchment' && !find(model, 'node', ref.id)) next = changeRows(next, 'SUBCATCHMENTS', swap(2));
+  // A unit hydrograph names its rain gauge on a line of two words. Its other lines have a month there.
+  if (family === 'gage') next = changeRows(next, 'HYDROGRAPHS', (row) => (row.length === 2 ? swap(1)(row) : undefined));
   next = changeRows(next, 'TAGS', (row) => (key(row[0] ?? '') === TAG[family] ? swap(1)(row) : undefined));
   if (family === 'link') next = changeRows(next, 'PROFILES', (row) => (row.slice(1).some((word) => key(word) === key(ref.id)) ? row.map((word, i) => (i > 0 && key(word) === key(ref.id) ? name : word)) : undefined));
   const inRule = new RegExp(`(\\b(?:${RULE_WORDS[family]})\\s+)${escaped(ref.id)}(?=\\s|$)`, 'gi');

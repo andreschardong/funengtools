@@ -2437,7 +2437,7 @@ test('edits the time series, the curves and the patterns of a model in one place
 
   // The storm first: the one series of the example, what it is of and what uses it.
   await expect(menu).toHaveValue('series');
-  await expect(menu.locator('option')).toHaveText(['Time series (1)', 'Curves (1)', 'Patterns (0)', 'Transects (0)', 'Control rules (0)', 'LID controls (0)', 'Pollutants (0)', 'Land uses (0)', 'Aquifers (0)', 'Snow packs (0)']);
+  await expect(menu.locator('option')).toHaveText(['Time series (1)', 'Curves (1)', 'Patterns (0)', 'Transects (0)', 'Control rules (0)', 'LID controls (0)', 'Pollutants (0)', 'Land uses (0)', 'Aquifers (0)', 'Snow packs (0)', 'Unit hydrographs (0)']);
   await expect(pick).toHaveValue('Storm');
   await expect(page.locator('.table-uses')).toHaveText('It is the rain of Gauge.');
   await expect(caption).toHaveText('Rain in mm/h by time');
@@ -3708,4 +3708,119 @@ test('looks closer at a stretch of the run in the chart: by the keyboard, by its
   }
   // Nothing runs off the page with the buttons there.
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('adds a unit hydrograph, has a node take water by it, and sees the rain leak into the sewer', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  const menu = page.locator('#data-show');
+  const frame = page.locator('#hydrographs');
+  const name = frame.locator('[data-field="name"]');
+  const wrong = frame.locator('.table-problem');
+  const uses = frame.locator('.table-uses');
+  const sum = frame.locator('.uh-sum');
+  const month = frame.locator('#hydrograph-month');
+  const said = frame.locator('#hydrograph-month-hint');
+  const box = (which: string) => frame.locator(`#uh-${which}`);
+  const typed = async (control: Locator, value: string): Promise<void> => {
+    await control.fill(value);
+    await control.press('Enter');
+  };
+
+  // Without a unit hydrograph the form of a node says nothing of rain that leaks in.
+  await page.selectOption('#find', { label: 'MH1' });
+  await expect(field(page, 'Invert elevation')).toHaveValue('103.00');
+  await expect(field(page, 'By the unit hydrograph')).toHaveCount(0);
+
+  await tab(page, 'data');
+  await menu.selectOption('hydrograph');
+  await expect(menu.locator('option:checked')).toHaveText('Unit hydrographs (0)');
+  await expect(page.locator('#hydrographs-note')).toHaveText('The model has no unit hydrographs yet.');
+  await page.click('#hydrograph-add');
+  await expect(name).toHaveValue('UH1');
+  await expect(name).toBeFocused();
+  await expect(menu.locator('option:checked')).toHaveText('Unit hydrographs (1)');
+  await expect(uses).toContainText('No node takes water by it yet');
+  await expect(frame.locator('#hydrograph-gauge')).toHaveValue('Gauge');
+  // Three responses of a hundredth of the rain each, and each says when it ends: T × (1 + K).
+  await expect(sum).toHaveText('Between them the responses bring 3% of the rain on the area into the sewer.');
+  await expect(box('short-r')).toHaveValue('0.01');
+  await expect(page.locator('#uh-short-k-hint')).toHaveText('It ends 3 h after its rain.');
+  await expect(page.locator('#uh-long-k-hint')).toHaveText('It ends 48 h after its rain.');
+  // More than all of the rain is what SWMM stops at, so the page does not take it.
+  await typed(box('short-r'), '1,2');
+  await expect(wrong).toHaveText('Its responses bring 1.22 of the rain between them, and SWMM stops above 1.01.');
+  await expect(box('short-r')).toHaveAttribute('aria-invalid', 'true');
+  await typed(box('short-r'), '0,05');
+  await expect(wrong).toBeEmpty();
+  await expect(box('short-r')).toHaveValue('0.05');
+  await expect(sum).toContainText('bring 7% of the rain');
+  // An empty share takes a response out.
+  await typed(box('long-r'), '');
+  await expect(box('long-t')).toHaveValue('');
+  await expect(sum).toContainText('bring 6% of the rain');
+  await typed(name, 'Joints');
+  await expect(page.locator('#hydrograph-pick')).toHaveValue('Joints');
+  await expect(note(page)).toHaveText('UH1 is now Joints, at the nodes that take water by it too.');
+
+  // July, the month of the storm, gets numbers of its own with the first one typed.
+  await month.selectOption('6');
+  await expect(said).toHaveText('July has the numbers of all months. A number typed here gives it its own.');
+  await expect(box('short-r')).toHaveValue('0.05');
+  await typed(box('short-r'), '0,1');
+  await expect(said).toHaveText('July has numbers of its own.');
+  await expect(box('short-r')).toHaveValue('0.1');
+  await expect(sum).toHaveText('Between them the responses bring 11% of the rain on the area into the sewer in July.');
+  await month.selectOption('');
+  await expect(box('short-r')).toHaveValue('0.05');
+  await expect(said).toHaveText('July has numbers of its own.');
+  expect((await new AxeBuilder({ page }).include('#data-part').analyze()).violations.map(({ id }) => id)).toEqual([]);
+  // Nothing takes water by it yet, and the audit says so.
+  await tab(page, 'audit');
+  await expect(page.locator('#audit .audit-kind[data-kind="unused"]')).toContainText('No node takes water by the unit hydrograph Joints.');
+
+  // MH1 takes water by it, from the rain on twenty hectares.
+  await page.selectOption('#find', { label: 'MH1' });
+  await field(page, 'By the unit hydrograph').selectOption('Joints');
+  await expect(field(page, 'From the rain on')).toHaveValue('0');
+  await type(page, 'From the rain on', '-2');
+  await expect(page.locator('#f-leak-area-problem')).toHaveText('An area is not below 0.');
+  await type(page, 'From the rain on', '20');
+  await expect(page.locator('#f-leak-area-problem')).toBeEmpty();
+  await expect(field(page, 'From the rain on')).toHaveValue('20');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(verdict(page)).toHaveText(/flood/);
+  expect((await new AxeBuilder({ page }).include('#props').analyze()).violations.map(({ id }) => id)).toEqual([]);
+  // The whole model says what leaked in, and SWMM's report has the same share: the short answer of July, all of it
+  // within the run, and what the medium one brought before the run ended.
+  await page.selectOption('#find', { label: 'The whole model' });
+  await tab(page, 'chart');
+  await expect(page.locator('#chart-part')).toContainText('Leaked into the sewers');
+  await openReport(page);
+  const share = Number(/RDII Ratio \.+\s+([\d.]+)/.exec(await page.locator('#report').textContent() ?? '')?.[1]);
+  expect(share).toBeGreaterThan(0.099);
+  expect(share).toBeLessThan(0.111);
+
+  // The unit hydrograph stays while a node takes water by it.
+  await tab(page, 'data');
+  await expect(uses).toHaveText('MH1 takes water by it, from the rain on 20 ha.');
+  await page.getByRole('button', { name: 'Remove the unit hydrograph Joints' }).click();
+  await expect(wrong).toHaveText('MH1 takes water by Joints. Take it off it first, in the form of the node.');
+  // July like the other months again.
+  await month.selectOption('6');
+  await frame.getByRole('button', { name: 'Give July the numbers of all months' }).click();
+  await expect(said).toHaveText('July has the numbers of all months. A number typed here gives it its own.');
+  await expect(month).toBeFocused();
+  await expect(box('short-r')).toHaveValue('0.05');
+
+  // Off it again, and it can go.
+  await page.selectOption('#find', { label: 'MH1' });
+  await field(page, 'By the unit hydrograph').selectOption('');
+  await expect(field(page, 'From the rain on')).toHaveCount(0);
+  await tab(page, 'data');
+  await expect(uses).toContainText('No node takes water by it yet');
+  await page.getByRole('button', { name: 'Remove the unit hydrograph Joints' }).click();
+  await expect(menu.locator('option:checked')).toHaveText('Unit hydrographs (0)');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await expect(page.locator('#chart-part')).not.toContainText('Leaked into the sewers');
 });

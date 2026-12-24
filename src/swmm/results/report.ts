@@ -43,6 +43,8 @@ export interface Report {
   warnings: string[];
   /** Percent. */
   continuity: { runoff: number | null; routing: number | null; groundwater: number | null; quality: number[] };
+  /** The rain that leaked into the sewers by unit hydrographs (RDII): the rain on the areas that leak, what came in of it, and that share. Nothing where SWMM worked none out. */
+  leaked: { rain: number; volume: number; share: number } | null;
   subcatchmentRunoff: SubcatchmentRunoffRow[] | null;
   nodeDepth: NodeDepthRow[] | null;
   nodeInflow: NodeInflowRow[] | null;
@@ -123,12 +125,17 @@ export function readReport(text: string): Report {
     ? [lines.slice(i + 2, i + 25).find((next) => next.includes('Continuity Error'))] : []))
     .flatMap((line) => line?.split(/\.{3,}/)[1]?.trim().split(/\s+/).map(num) ?? []);
 
+  // The second column of each line, in millions of litres or of gallons.
+  const leak = (label: string): string | undefined => new RegExp(`${label} \\.+\\s+\\S+\\s+(\\S+)`).exec(text)?.[1];
+  const leakShare = /RDII Ratio \.+\s+(\S+)/.exec(text)?.[1];
+
   const linkFlow = block(lines, 'Link Flow Summary')?.flatMap((line) => linkRow(line) ?? []) ?? null;
 
   return {
     flowUnits,
     errors: lines.map((line) => line.trim()).filter((line) => /^ERROR \d+/.test(line)),
     warnings: lines.map((line) => line.trim()).filter((line) => /^WARNING \d+/.test(line)),
+    leaked: leakShare === undefined ? null : { rain: volume(leak('Sewershed Rainfall')), volume: volume(leak('RDII Produced')), share: num(leakShare) },
     continuity: {
       runoff: errorOf('Runoff Quantity Continuity'),
       routing: errorOf('Flow Routing Continuity'),

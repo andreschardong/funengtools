@@ -397,6 +397,9 @@ span.clause-join { padding-left: 2px; line-height: 38px; }
 /* A pollutant or a land use: groups of fields side by side where there is room for two. */
 .quality-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 18px 32px; align-items: start; margin-top: 12px; }
 .quality-groups > .hint { grid-column: 1 / -1; }
+/* A unit hydrograph: its rain gauge and the month whose numbers are shown, above its three responses. */
+.quality-groups > .uh-top { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 12px 32px; align-items: start; }
+.quality-groups > .uh-top > p { margin: 0; align-self: end; }
 /* The long group of an aquifer keeps the two short ones beside it, one under the other. */
 .quality-groups > .is-tall { grid-row: span 2; }
 .quality-pair .field.is-second { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
