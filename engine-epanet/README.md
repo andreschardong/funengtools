@@ -30,13 +30,19 @@ around it:
 - Files are found by name only, in any capitals, because a model names them by paths of somebody's Windows computer.
 - The model is read the way Windows reads text: a line ends in one character, and Ctrl-Z ends the file.
 
-Two things are set so that this compiler does what EPA's does:
+Three things are set so that this engine does what EPA's 32-bit program does:
 
 - **Pi.** EPANET takes pi from the C library if the library offers it, and 3.141592654 if not. Microsoft's library does not
   offer it, so EPA's program computes with 3.141592654. So does this engine.
 - **A guard on the stack.** EPANET can write past the end of an array, for one where a time has a fourth part, as in
   `24:00:00:07`. EPA's program stops there without a word in its report. This engine stops too, and says why. If the fourth
   part is zero, nothing is overwritten that was not zero, and this engine goes on where EPA's program still stops.
+- **Halves in the report.** EPA's 32-bit program prints a number exactly halfway between two decimals as the one further from
+  zero: 974.125 as 974.13, and -974.125 as -974.13. Emscripten's library and EPA's 64-bit program take the even digit, 974.12.
+  The shim looks at the numbers on their way to the report and moves the halves. Any other number prints as before, and the
+  `.out` file has nothing to do with it. The rule is read from what EPA's program prints: 40,000 elevations with 0 to 8
+  decimals or as `1.13e+06`, about half of them halves, of both signs, among them the nearest neighbours of halves. This engine
+  prints all of them the same.
 
 ## Codes, reports and files
 
@@ -88,8 +94,8 @@ The friction factor is left out of the rows, and [comes below](#the-friction-fac
 The final code is the same for all 176 models that EPA's program finishes, and so is the text of all errors and warnings but
 for two: `MICROPOLIS_v1` has 1,472 warnings here and 1,464 there, about a pump at the limit of its head, and in `Net6_plus`
 ten warnings come some seconds earlier or later. EPA's 64-bit program differs from the 32-bit one in five models. The whole
-report is the same, line for line, for 151 of the 176 models. The others differ in the last digit of a trial, or in the
-second at which a tank switches a pump.
+report is the same, line for line, for 154 of the 176 models. The others follow the differences below: the last digit of a
+number, which of two pipes has the largest change in a trial, or the second at which a tank switches a pump.
 
 ### The worst of each variable
 
@@ -113,17 +119,30 @@ fluoride at one node). Their reports are the same.
 
 ### Where the differences come from
 
-From the last digit of two functions, `pow` and `log`, and from nothing else. A C library may round them to either neighbour,
-and Microsoft's and Emscripten's do not always choose the same: 34 of 30,000 powers and 4 of 30,000 logarithms differed in a
-test. EPANET takes a power for the head loss of every pipe. Two builds show it:
+In the `.out` file, from the last digit of two functions, `pow` and `log`, and from nothing else. A C library may round them
+to either neighbour, and Microsoft's and Emscripten's do not always choose the same: 34 of 30,000 powers and 4 of 30,000
+logarithms differed in a test. EPANET takes a power for the head loss of every pipe. Two builds show it:
 
 - EPA's source, built with Microsoft's compiler of today and the settings of the project's CMake file, gives the bytes of
-  EPA's 32-bit program. This was tried on 11 networks, among them four of the worst.
+  EPA's 32-bit program for all 165 models with results.
 - The same build with Emscripten's `pow` and `log` in place of Microsoft's gives the bytes of this engine. This was tried on
   ten networks, among them four of the worst.
 
+In those 165 models EPANET takes 128 million powers and 5 million logarithms. Emscripten's differ from Microsoft's in 130,642
+of the powers, one in a thousand, and in 217 of the logarithms.
+
 So this engine would match if it had Microsoft's `pow` and `log`. Better ones would not do: Microsoft's own `pow` misses the
 nearest number in 30 of 30,000 cases, and EPA's program has those cases in it.
+
+Intel's `pow` and `log` for 32-bit processors, which Android 10 has under a BSD licence, were tried too. They are not
+Microsoft's. Of 20 million powers, 16 million of them in EPANET's range, theirs differ from Microsoft's in 15,758, always by
+one unit in the last place, and Emscripten's differ in 17,690. In the 165 models they differ in 115,628 powers and 23
+logarithms. Every call gives Microsoft's number in 77 models with Intel's functions and in 69 with Emscripten's. EPA's source
+built with Intel's gives EPA's bytes for Net1, and not for Net2, Net3 or the five others that were tried. So they would gain
+little, and the engine keeps Emscripten's.
+
+EPANET calls two more functions of the mathematics library. `sqrt` has one right answer, and Microsoft's gave it in all 88
+million calls of the 165 models; WebAssembly has to give it too. `fabs` only drops the sign.
 
 ### The networks that differ by more than 0.1%
 
@@ -163,7 +182,7 @@ program either.
 
 ### The fixtures
 
-`src/epanet/engine/fixtures/` has EPANET's three examples and four models written for the tests, with the `.rpt` and `.out`
+`src/epanet/engine/fixtures/` has EPANET's three examples and five models written for the tests, with the `.rpt` and `.out`
 files that EPA's `runepanet.exe` made of them. Its README says where each file comes from.
 
 ## Licence

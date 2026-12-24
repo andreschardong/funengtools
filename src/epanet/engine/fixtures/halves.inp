@@ -1,0 +1,45 @@
+[TITLE]
+Numbers exactly halfway between two that the report can print
+
+[JUNCTIONS]
+;ID   Elevation  Demand
+ Up    10.125     0
+ Down  -10.125    0
+ Even  10.375     0
+ Under 10.12499   0
+ Over  10.12501   0
+ Large 1125000    0
+ Deep  -1125000   0
+
+[RESERVOIRS]
+ River 100.625
+
+[TANKS]
+;ID   Elevation  Initial  Minimum  Maximum  Diameter  Volume
+ Tower 90         0.125    0        20       50        0
+
+[PIPES]
+;ID  From   To     Length  Diameter  Roughness  Loss  Status
+ 1   River  Up     1000    12        100        0     Open
+ 2   Up     Down   1000    12        100        0     Open
+ 3   Down   Even   1000    12        100        0     Open
+ 4   Even   Under  1000    12        100        0     Open
+ 5   Under  Over   1000    12        100        0     Open
+ 6   Over   Large  1000    12        100        0     Open
+ 7   Large  Deep   1000    12        100        0     Open
+ 8   Tower  Up     1000    12        100        0     Closed
+
+[OPTIONS]
+ Units              GPM
+ Headloss           H-W
+ Demand Multiplier  1.125
+
+[TIMES]
+ Duration  0
+
+[REPORT]
+ Status     Yes
+ Nodes      All
+ Elevation  Yes
+
+[END]

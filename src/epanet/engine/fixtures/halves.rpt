@@ -1,0 +1,62 @@
+  Page 1                                    Thu Dec 24 05:38:31 2026
+
+  ******************************************************************
+  *                           E P A N E T                          *
+  *                   Hydraulic and Water Quality                  *
+  *                   Analysis for Pipe Networks                   *
+  *                         Version 2.2                            *
+  ******************************************************************
+  
+  Numbers exactly halfway between two that the report can print
+   
+      Input Data File ................... halves.inp
+      Number of Junctions................ 7
+      Number of Reservoirs............... 1
+      Number of Tanks ................... 1
+      Number of Pipes ................... 8
+      Number of Pumps ................... 0
+      Number of Valves .................. 0
+      Headloss Formula .................. Hazen-Williams
+      Nodal Demand Model ................ DDA
+      Hydraulic Timestep ................ 1.00 hrs
+      Hydraulic Accuracy ................ 0.001000
+      Status Check Frequency ............ 2
+      Maximum Trials Checked ............ 10
+      Damping Limit Threshold ........... 0.000000
+      Maximum Trials .................... 200
+      Quality Analysis .................. None
+      Specific Gravity .................. 1.00
+      Relative Kinematic Viscosity ...... 1.00
+      Relative Chemical Diffusivity ..... 1.00
+      Demand Multiplier ................. 1.13
+      Total Duration .................... 0.00 hrs
+      Reporting Criteria:
+         All Nodes
+         No Links
+   
+  Analysis begun Thu Dec 24 05:38:31 2026
+
+   
+  Hydraulic Status:
+  -----------------------------------------------------------------------
+     0:00:00: Balanced after 2 trials
+     0:00:00: Reservoir River is closed
+     0:00:00: Tank Tower is closed at 0.13 ft
+   
+   
+  Node Results:
+  --------------------------------------------------------
+                  Elevation    Demand      Head  Pressure
+  Node                   ft       gpm        ft       psi
+  --------------------------------------------------------
+  Up                  10.13      0.00    100.63     39.21
+  Down               -10.13      0.00    100.63     47.99
+  Even                10.38      0.00    100.63     39.11
+  Under               10.12      0.00    100.63     39.21
+  Over                10.13      0.00    100.63     39.21
+  Large            1.13e+06      0.00    100.63-487418.91
+  Deep            -1.13e+06      0.00    100.63 487506.09
+  River              100.63     -0.00    100.63      0.00  Reservoir
+  Tower               90.00      0.00     90.13      0.05  Tank
+   
+  Analysis ended Thu Dec 24 05:38:31 2026

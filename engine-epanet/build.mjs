@@ -8,7 +8,7 @@
 //   -- <flags>         more flags for the compiler, to try things out
 import { execFileSync } from 'node:child_process';
 import {
-  existsSync, mkdirSync, readdirSync, statSync,
+  existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -82,6 +82,10 @@ run(python(), [
   '-fstack-protector-strong',
   // The engine opens every file through shim.c, and says there why it stopped.
   '-Wl,--wrap=fopen,--wrap=__stack_chk_fail',
+  // And prints through it, which rounds a half as EPA's program does. Without the second line the compiler would call smaller
+  // functions of the library in place of the first two, and shim.c would not see the numbers.
+  '-Wl,--wrap=fprintf,--wrap=sprintf,--wrap=snprintf',
+  '-fno-builtin-fprintf', '-fno-builtin-sprintf',
   // As much stack as a Windows program has. Emscripten's own 64 KB would overflow without a word.
   '-sSTACK_SIZE=1MB',
   '-sALLOW_MEMORY_GROWTH',
@@ -92,5 +96,9 @@ run(python(), [
   '-sEXPORTED_RUNTIME_METHODS=FS,ccall',
   ...extra,
 ], { cwd: solver, env: { ...process.env, EM_CONFIG: join(emsdk, '.emscripten'), EMCC_SKIP_SANITY_CHECK: '1' } });
+
+// On Windows, Emscripten ends two of the lines as Windows does. The repository has LF.
+const loader = join(out, 'epanet.mjs');
+writeFileSync(loader, readFileSync(loader, 'utf8').replaceAll('\r\n', '\n'));
 
 for (const name of ['epanet.mjs', 'epanet.wasm']) console.log(`${name}: ${statSync(join(out, name)).size} bytes`);

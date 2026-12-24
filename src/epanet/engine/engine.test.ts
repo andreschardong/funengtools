@@ -84,6 +84,13 @@ describe('the engine', () => {
     }
   });
 
+  it('prints a number halfway between two decimals as EPA’s program does', async () => {
+    const result = await runFixture('halves');
+    expect(result).toMatchObject({ ok: true, code: 0 });
+    expect(untimed(result.report)).toBe(untimed(textOf('halves.rpt')));
+    expect(new Uint8Array(result.output as ArrayBuffer)).toEqual(bytesOf('halves.out'));
+  });
+
   it('finds the file of the hydraulics by its name, whatever folder and capitals the model writes', async () => {
     const result = await runFixture('saved', { files: new Map([['zone.hyd', bytesOf('zone.hyd')]]) });
     expect(result).toMatchObject({ ok: true, code: 0 });

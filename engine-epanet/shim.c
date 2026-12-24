@@ -1,7 +1,11 @@
 // What the page calls, and how the engine finds its files. The engine itself is EPA's code, unchanged.
 #include <dirent.h>
 #include <errno.h>
+#include <math.h>
+#include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <emscripten.h>
@@ -75,6 +79,84 @@ void __wrap___stack_chk_fail(void)
 {
     stop_the_run();
 }
+
+// ---------------------------------------------------------------- the numbers of the report
+
+int __real_snprintf(char *text, size_t size, const char *format, ...);
+
+// EPA's 32-bit program prints a number exactly halfway between two decimals as the one further from zero: 974.125 as 974.13.
+// Emscripten's library takes the even digit, 974.12. The number next to the half, away from zero, prints as EPA's program
+// prints the half. This gives that one for a half, and every other number back as it is.
+static double past_half(double x, int decimals, int scientific)
+{
+    union { double number; uint64_t bits; } u = { x };
+    int power = (int)(u.bits >> 52 & 0x7FF);
+    uint64_t odd = u.bits & 0xFFFFFFFFFFFFF;
+    if (power == 0x7FF || (!power && !odd)) return x;
+    if (power) odd |= 1ULL << 52;
+    else power = 1;
+    // The number is odd * 2^power from here on.
+    int zeros = __builtin_ctzll(odd);
+    odd >>= zeros;
+    power += zeros - 1075;
+
+    if (scientific)
+    {
+        char text[40];
+        __real_snprintf(text, sizeof text, "%.17e", x);
+        decimals -= atoi(strchr(text, 'e') + 1);
+    }
+    // A half is an odd number, times 10^-decimals, divided by 2.
+    if (power != -decimals - 1) return x;
+    u.bits++;
+    double step = fabs(u.number - x);
+    for (; decimals < 0; decimals++, odd /= 5, step /= 10) if (odd % 5) return x;
+    // In a number of 16 digits or more, the next one can be further than the last digit that prints. It stays as it is.
+    for (; decimals > 0; decimals--) step *= 10;
+    return step < 1 ? u.number : x;
+}
+
+// Goes through the numbers that a format prints, and changes the halves where they stand: Emscripten's compiler hands them
+// over in one piece of memory, made for this call alone.
+static void move_halves(const char *format, va_list numbers)
+{
+    for (const char *c = format; (c = strchr(c, '%')); c++)
+    {
+        int decimals = 6, longs = 0;
+        c += 1 + strspn(c + 1, "-+ 0#");
+        if (*c == '*') { va_arg(numbers, int); c++; }
+        else c += strspn(c, "0123456789");
+        if (*c == '.')
+        {
+            c++;
+            if (*c == '*') { decimals = va_arg(numbers, int); c++; }
+            else { decimals = atoi(c); c += strspn(c, "0123456789"); }
+            if (decimals < 0) decimals = 6;
+        }
+        for (; *c == 'l' || *c == 'h'; c++) longs += *c == 'l';
+        if (!*c) return;
+        if (*c == '%') continue;
+        if (*c == 'f' || *c == 'e')
+        {
+            double *number = (double *)(((uintptr_t)numbers + 7) & ~(uintptr_t)7);
+            *number = past_half(va_arg(numbers, double), decimals, *c == 'e');
+        }
+        else if (longs > 1) va_arg(numbers, long long);
+        else va_arg(numbers, int);
+    }
+}
+
+#define PRINT(call) \
+    va_list numbers; \
+    va_start(numbers, format); \
+    move_halves(format, numbers); \
+    int length = call; \
+    va_end(numbers); \
+    return length
+
+int __wrap_fprintf(FILE *file, const char *format, ...) { PRINT(vfprintf(file, format, numbers)); }
+int __wrap_sprintf(char *text, const char *format, ...) { PRINT(vsprintf(text, format, numbers)); }
+int __wrap_snprintf(char *text, size_t size, const char *format, ...) { PRINT(vsnprintf(text, size, format, numbers)); }
 
 // ---------------------------------------------------------------- files
 
