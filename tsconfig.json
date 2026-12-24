@@ -17,5 +17,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "e2e", "e2e-swmm", "swmm-web", "vite.config.ts", "vite.swmm.config.ts", "playwright.config.ts", "playwright.live.config.ts", "playwright.swmm.config.ts", "playwright.swmm.live.config.ts"]
+  "include": ["src", "e2e", "e2e-swmm", "e2e-epanet", "swmm-web", "epanet-web", "vite.config.ts", "vite.swmm.config.ts", "vite.epanet.config.ts", "playwright.config.ts", "playwright.live.config.ts", "playwright.swmm.config.ts", "playwright.swmm.live.config.ts", "playwright.epanet.config.ts", "playwright.epanet.live.config.ts"]
 }

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://epanet-web.funengtools.com/sitemap.xml

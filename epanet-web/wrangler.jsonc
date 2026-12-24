@@ -1,0 +1,14 @@
+// EPANET in the browser: static files on Cloudflare Workers. Deploy with `npm run deploy:epanet`.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "epanet-web-funengtools",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../dist-epanet",
+    "not_found_handling": "404-page"
+  },
+  "routes": [{ "pattern": "epanet-web.funengtools.com", "custom_domain": true }],
+  // One address only: no copy of the site on workers.dev for search engines to find.
+  "workers_dev": false,
+  "preview_urls": false
+}

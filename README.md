@@ -105,6 +105,25 @@ the chart; it is set by either slider, by Play or by a click in the chart.
   longer. `engine/README.md` has the numbers.
 - This page is its own site, with its own Worker, so that only its scripts may compile WebAssembly.
 
+## Where does that EPANET model run out of pressure?
+
+[epanet-web.funengtools.com](https://epanet-web.funengtools.com/)
+
+Drop in an EPANET `.inp` file, and EPA's EPANET 2.2 runs it in the browser: the lowest pressure with its node and time, how
+many junctions fall below a pressure that the visitor sets, whether any goes below zero, and the fastest water. The map
+colours the nodes by pressure, head or demand and the links by velocity, flow or head loss, over the whole run or at one
+time of it. The chart, a table of every part and EPANET's own report are in the drawer under the map, and the report and
+the results file can be saved. The page reads a model and does not change it. The model never leaves the visitor's computer.
+
+- The desk from 1100 px of width, the drawer and its kept heights (`epanet-web.dock`) work as those of the SWMM page.
+- The classes of the map come from the worst value of each part over the run and stay the same at every time, so a colour
+  means one thing. A ring marks a junction below the pressure that is enough (`epanet-web.pressure`): 28 m, 275 kPa or
+  40 psi until the visitor types another. That number is a common lower limit and not a rule of EPANET.
+- Lowest and highest are over the report times, which is what the results file has.
+- EPANET lists the nodes of its results in another order than the file, and a node and a link may share a name. Parts are
+  matched by kind and name.
+- The example, Alder Bend, is invented: one long thin pipe feeds a ridge, and its pressure fails in the morning peak.
+
 ## Canadian weather data, ready to use
 
 [funengtools.com/canadian-weather-data](https://funengtools.com/canadian-weather-data/)
@@ -238,6 +257,9 @@ npm run test:e2e                                 # the production build in Chrom
 
 npm run dev:swmm                                 # the SWMM page, http://localhost:5173
 npm run test:e2e:swmm                            # its browser tests
+
+npm run dev:epanet                               # the EPANET page, http://localhost:5173
+npm run test:e2e:epanet                          # its browser tests
 ```
 
 The browser tests run the production build in `wrangler dev`, so the security headers, redirects and 404 page are the
@@ -255,6 +277,7 @@ real ones.
 | `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
 | `engine/`, `src/swmm/engine/` | EPA SWMM 5.2.4 as WebAssembly: how it is built (`engine/build.mjs`, `shim.c`), the compiled engine, and the worker that runs a model (`run.ts`) |
 | `src/swmm/results/` | Reading SWMM's results file (`read.ts`) and report (`report.ts`), peaks and volumes (`summary.ts`), and two runs side by side (`compare.ts`) |
+| `epanet-web/`, `src/epanet/app/` | The page at epanet-web.funengtools.com: its own build (`vite.epanet.config.ts`), Worker and headers, the desk (`main.ts`), its drawer (`drawer.ts`), the verdict (`verdict.ts`), the lowest and highest of every part (`extremes.ts`), the map (`network.ts`, `map.ts`) and its classes (`theme.ts`), the chart (`chart.ts`), the table (`table.ts`), what the file says of a part (`facts.ts`) and the example model |
 | `canadian-weather-data/`, `src/weather/` | The weather data: asking ECCC (`eccc.ts`), gaps and totals (`record.ts`) and the files (`files.ts`) |
 | `src/quiz/` | The quiz: the round of a day (`rounds.ts`), the points, what the browser remembers (`memory.ts`) and every sentence |
 | `src/shared/` | What tools share: ECCC's rainfall (`idf.ts`, `gumbel.ts`), how rare a storm is (`rarity.ts`, `gauge.ts`), runoff (`runoff.ts`, `surfaces.ts`), pipes (`manning.ts`), the station search, the blanks in the sentence, numbers and units |
@@ -287,6 +310,9 @@ npm run deploy:redirects   # www and plain http, only when they change
 
 npm run deploy:swmm        # swmm-web.funengtools.com
 npm run test:live:swmm     # its browser tests, on the published page
+
+npm run deploy:epanet      # epanet-web.funengtools.com
+npm run test:live:epanet   # its browser tests, on the published page
 ```
 
 ## Add a tool

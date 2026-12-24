@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-swmm/
+dist-epanet/
 .wrangler/
 test-results/
 playwright-report/

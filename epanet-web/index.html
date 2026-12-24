@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Where does that EPANET model run out of pressure? Run EPANET in your browser</title>
+  <meta name="description" content="EPA’s EPANET 2.2 in your browser. Drop in an .inp file and see where the pressure is too low, on the map and hour by hour. Nothing is uploaded. Free, no login.">
+  <link rel="canonical" href="https://epanet-web.funengtools.com/">
+  <meta name="theme-color" content="#ffcf2e" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c2b35" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Fun Eng Tools">
+  <meta property="og:title" content="Where does that EPANET model run out of pressure?">
+  <meta property="og:description" content="Drop in an EPANET file. The real engine runs it in your browser and shows where the pressure is too low, and when.">
+  <meta property="og:url" content="https://epanet-web.funengtools.com/">
+  <meta name="twitter:card" content="summary">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Where does that EPANET model run out of pressure?",
+    "url": "https://epanet-web.funengtools.com/",
+    "description": "Runs EPANET 2.2 models of water networks in the browser: the lowest pressure of every junction and when it comes, the fastest pipes, and any time of the run on a map. The files stay on the visitor’s computer.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript and WebAssembly",
+    "isAccessibleForFree": true,
+    "inLanguage": "en-CA",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CAD" },
+    "isPartOf": { "@type": "WebSite", "name": "Fun Eng Tools", "url": "https://funengtools.com/" }
+  }
+  </script>
+  <script type="module" src="/main.ts"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the tool</a>
+  <header class="head board">
+    <div class="head-in">
+      <a class="brand" href="https://funengtools.com/">Fun Eng Tools</a>
+      <div class="title">
+        <h1>Where does that EPANET model run out of pressure?</h1>
+        <p class="intro">Drop in an .inp file. EPA’s EPANET 2.2 engine runs it in this page and shows where the pressure is too low, and when. Nothing to install.</p>
+        <p class="private">Nothing is uploaded. Your model never leaves your computer.</p>
+        <noscript><p class="noscript">EPANET runs in your browser here, so this page needs JavaScript turned on.</p></noscript>
+      </div>
+      <a class="about" href="#how-title">How it works</a>
+    </div>
+  </header>
+  <main id="main">
+    <div class="board app">
+      <div class="strip panel" id="source">
+        <p id="loaded" class="file-name"></p>
+        <div class="strip-group" role="group" aria-label="The model file">
+          <label class="edit drop" id="drop" title="An EPANET .inp file. It can be dropped anywhere on the page too."><span class="drop-title">Open a file</span><input id="files" type="file" class="visually-hidden" multiple></label>
+          <button id="example" class="edit" type="button" title="Use the example">Example</button>
+        </div>
+        <p class="run-row"><button id="run" class="button" type="button">Run EPANET</button></p>
+      </div>
+      <div class="alerts">
+        <p id="problem" class="problem" role="alert"></p>
+      </div>
+
+      <div id="desk" class="desk">
+        <div class="left">
+          <section class="verdict" aria-labelledby="verdict">
+            <h2 id="verdict" tabindex="-1">Starting EPANET</h2>
+            <p id="more"></p>
+            <ul id="warnings" class="warnings"></ul>
+            <div id="running" class="panel running" hidden>
+              <label class="control" for="progress"><span id="stage">EPANET is running</span></label>
+              <div class="running-row"><progress id="progress" max="1" value="0"></progress><button id="stop" class="button is-quiet" type="button">Stop</button></div>
+            </div>
+          </section>
+
+          <section class="limit-part panel run-only" aria-label="Enough pressure">
+            <div class="limit-row"><label for="limit">Enough pressure is</label><span class="limit-box"><input id="limit" type="text" inputmode="decimal" autocomplete="off" aria-describedby="limit-hint limit-problem"><span id="limit-unit" class="unit"></span></span></div>
+            <p id="limit-problem" class="field-problem" role="alert"></p>
+            <p id="limit-hint" class="hint">A junction below this counts as short of pressure. Your number is kept for the next visit.</p>
+          </section>
+
+          <div id="tiles" class="tiles panel run-only" role="group" aria-label="The run in four numbers"></div>
+
+          <section class="side panel run-only" aria-labelledby="worst-title">
+            <h2 id="worst-title">Worst first</h2>
+            <p class="hint">Pick a name to see it on the map and in the chart.</p>
+            <div id="lows-part" class="worst"><h3 id="lows-title">Least pressure</h3><div class="scroll" tabindex="0" role="group" aria-labelledby="lows-title"><table id="lows"></table></div><p id="lows-more" class="hint"></p></div>
+            <div id="fasts-part" class="worst"><h3 id="fasts-title">Fastest water</h3><div class="scroll" tabindex="0" role="group" aria-labelledby="fasts-title"><table id="fasts"></table></div><p id="fasts-more" class="hint"></p></div>
+            <div id="tanks-part" class="worst"><h3 id="tanks-title">Water in the tanks</h3><div class="scroll" tabindex="0" role="group" aria-labelledby="tanks-title"><table id="tanks"></table></div><p id="tanks-more" class="hint"></p></div>
+          </section>
+        </div>
+
+        <div class="centre">
+          <section id="map-part" class="map-part panel" aria-labelledby="map-title">
+            <h2 id="map-title" class="map-title">The network from above</h2>
+            <div class="map-frame">
+              <div class="map-box">
+                <div id="map" class="map" tabindex="0" role="application" aria-label="The map of the network. The arrow keys move a cross over it, and Enter picks the part under it." aria-describedby="map-note"></div>
+                <div class="map-tools" role="group" aria-label="Zoom the map"><button id="zoom-in" class="tool-button" type="button" aria-label="Closer">+</button><button id="zoom-out" class="tool-button" type="button" aria-label="Farther">−</button><button id="zoom-fit" class="tool-button is-word" type="button">All</button></div>
+              </div>
+              <details id="colour-box" class="colour-box" open>
+                <summary>Colours and marks</summary>
+                <div class="colour-in">
+                  <div class="colour-of"><label for="colour-node">Nodes</label><select id="colour-node" aria-label="Colour the nodes by"></select><div id="scale-node" class="scale-part"></div></div>
+                  <div class="colour-of"><label for="colour-link">Links</label><select id="colour-link" aria-label="Colour the links by"></select><div id="scale-link" class="scale-part"></div></div>
+                  <ul id="map-legend" class="marks" aria-label="Marks on the map">
+                    <li data-mark="low"><svg class="mark" viewBox="0 0 22 18" aria-hidden="true"><circle class="mark-low" cx="11" cy="9" r="7"/></svg><span id="low-name">Below the limit</span></li>
+                    <li data-mark="flow"><svg class="mark" viewBox="0 0 22 18" aria-hidden="true"><path class="mark-line" d="M2 9h18M9 4l5 5-5 5"/></svg><span id="flow-name">Way of the flow</span></li>
+                    <li data-mark="reservoir"><svg class="mark" viewBox="0 0 22 18" aria-hidden="true"><path class="mark-solid" d="M1 3h20l-4 12H5z"/></svg>Reservoir</li>
+                    <li data-mark="tank"><svg class="mark" viewBox="0 0 22 18" aria-hidden="true"><path class="mark-open" d="M5 3h12v12H5z"/></svg>Tank</li>
+                    <li data-mark="pump"><svg class="mark" viewBox="0 0 22 18" aria-hidden="true"><circle class="mark-solid" cx="11" cy="9" r="7.5"/><path class="mark-blade" d="M16 9l-8 4.5v-9z"/></svg>Pump</li>
+                    <li data-mark="valve"><svg class="mark" viewBox="0 0 22 18" aria-hidden="true"><path class="mark-solid" d="M3 3l16 12V3L3 15z"/></svg>Valve</li>
+                  </ul>
+                </div>
+              </details>
+              <p id="map-note" class="hint map-note" role="status"></p>
+            </div>
+            <div class="map-time">
+            <div id="map-when" class="when" hidden><button id="map-play" class="edit" type="button">Play</button><label class="when-time" for="map-time">Time</label><input id="map-time" type="range" min="0" max="0" step="1" value="0"><button id="map-whole" class="edit" type="button" hidden>Show the whole run</button></div>
+            <p id="map-now" class="map-now" hidden></p>
+            <p class="hint map-idle">The times of the run come here once EPANET has run the model.</p>
+            </div>
+          </section>
+
+          <div id="split" class="split" role="separator" aria-orientation="horizontal" aria-label="The room under the map, as a share of the height. The arrow keys change it." aria-valuemin="0" aria-valuemax="100" aria-valuenow="42" tabindex="0"></div>
+
+          <div id="dock" class="dock" data-size="half">
+            <div class="dock-bar">
+              <div id="tabs" class="tabs" role="tablist" aria-label="More about the run">
+                <button id="tab-chart" class="tab" type="button" role="tab" data-pane="chart" aria-controls="pane-chart" aria-selected="true">Chart</button>
+                <button id="tab-table" class="tab" type="button" role="tab" data-pane="table" aria-controls="pane-table" aria-selected="false" tabindex="-1">Table</button>
+                <button id="tab-report" class="tab" type="button" role="tab" data-pane="report" aria-controls="pane-report" aria-selected="false" tabindex="-1">Report</button>
+              </div>
+              <div class="dock-sizes" role="group" aria-label="The room under the map"><button id="dock-less" class="tool-button is-less" type="button" aria-label="More room for the map"></button><button id="dock-more" class="tool-button is-more" type="button" aria-label="More room for this"></button></div>
+            </div>
+
+            <div id="pane-chart" class="pane is-on">
+              <p class="pane-empty">Nothing to draw yet. What each part did through the run comes here once EPANET has run the model.</p>
+              <section id="chart-part" class="chart-part panel run-only" aria-labelledby="chart-title">
+                <h2 id="chart-title">Through the run</h2>
+                <div id="chart" class="chart"></div>
+                <p id="reading" class="reading-line" aria-live="off"></p>
+                <p id="chart-note" class="hint"></p>
+              </section>
+            </div>
+
+            <div id="pane-table" class="pane">
+              <p class="pane-empty">Every node and every link comes here, a row each, once EPANET has run the model.</p>
+              <section id="sheet-part" class="sheet-part panel run-only" aria-labelledby="sheet-title">
+                <div class="part-head">
+                  <h2 id="sheet-title">Every part in a table</h2>
+                  <button id="sheet-open" class="edit" type="button" aria-expanded="false" aria-controls="sheet-body">Show the table</button>
+                </div>
+                <div id="sheet-body" hidden>
+                  <div class="sheet-bar">
+                    <label class="control is-inline"><span>Show</span><select id="sheet-kind"><option value="node">Nodes</option><option value="link">Links</option></select></label>
+                    <label class="control is-inline"><span>Name has</span><input id="sheet-search" type="search" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+                  </div>
+                  <div id="sheet-scroll" class="scroll sheet-scroll" tabindex="0" role="group" aria-labelledby="sheet-title"><table id="sheet"></table></div>
+                  <div class="sheet-pages"><span id="sheet-turn"><button id="sheet-before" class="edit" type="button">Rows before</button> <button id="sheet-after" class="edit" type="button">Next rows</button></span><p id="sheet-range" class="hint" role="status"></p></div>
+                  <p id="sheet-note" class="hint sheet-lead"></p>
+                </div>
+              </section>
+            </div>
+
+            <div id="pane-report" class="pane">
+              <section id="save" class="panel save" aria-labelledby="save-title">
+                <div class="save-row">
+                  <div><h2 id="save-title">EPANET’s report, and the files to take away</h2><p class="hint">The two files that EPANET writes, as it wrote them.</p></div>
+                  <p class="buttons"><button id="save-report" class="button is-quiet" type="button" disabled>Download the report (.rpt)</button> <button id="save-results" class="button is-quiet" type="button" disabled>Download the results (.out)</button></p>
+                </div>
+                <details id="report-part" hidden><summary>Read EPANET’s report here</summary><pre id="report" tabindex="0"></pre></details>
+              </section>
+            </div>
+          </div>
+        </div>
+
+        <section class="props-part panel" aria-labelledby="props-title"><div id="props" class="props">
+          <label class="control is-inline find"><span>Show</span><select id="find"></select></label>
+          <h2 id="props-title">The model</h2>
+          <p id="props-lead" class="hint"></p>
+          <div id="props-run" class="fact-part"><h3 id="props-run-title">What the run made of it</h3><dl id="run-facts" class="fact-list"></dl></div>
+          <div id="props-model" class="fact-part"><h3>What the model says</h3><dl id="model-facts" class="fact-list"></dl></div>
+        </div></section>
+      </div>
+    </div>
+
+    <div class="wrap reading">
+      <section aria-labelledby="how-title">
+        <h2 id="how-title">How it works</h2>
+        <p>This is not a look-alike. It is EPA’s own EPANET 2.2, the same C code, compiled to run inside a web page. Your browser does the work, so the model and its results stay on your computer.</p>
+        <p>Are the numbers right? The engine ran 177 public models beside EPA’s own Windows program. The same 11 stop with the same error in both, and one crashes EPA’s. Of the other 165, 86 give the same results file to the last bit, and 146 agree to within 0.1% of the largest value of each kind, friction factors aside. For scale: EPA publishes its program twice, for 32-bit and for 64-bit Windows, and those two give the same file for 52 of the 165. The differences start in the sixteenth digit of a power or a logarithm, which every C library rounds its own way, and they grow in touchy networks.</p>
+        <p>The page only reads your model. It runs the file as it is, and does not change a model yet: for that, edit the .inp file and drop it in again.</p>
+        <p>“Enough pressure” is your number, not EPANET’s. It starts at 28 m, 275 kPa or 40 psi, a common lower limit for an ordinary day. A fire flow, or your own rules, may want another one. Tanks and reservoirs are not counted: what EPANET gives for them is the depth of their water.</p>
+        <p>The map first shows the whole run: the lowest pressure that each junction ever has, and the highest velocity of each pipe. Those need not come at the same time. Move the time under the map, or press Play, and it shows one time of the run. The colours keep their meaning at every time. A click in the chart picks the time too.</p>
+        <p>Times count from the start of the run, in hours and minutes, as EPANET’s own report has them.</p>
+        <p>The lowest and highest values are those of the report times in the file. EPANET also solves in between, for example when a control starts a pump, so a short dip between two report times can be missing here. A shorter report time step in the file catches it.</p>
+      </section>
+      <section aria-labelledby="limits-title">
+        <h2 id="limits-title">What to watch for</h2>
+        <ul class="limits">
+          <li><strong>A model that runs is not a model that’s right.</strong> EPANET will calmly push water through a valve that somebody closed in 1987.</li>
+          <li><strong>Negative pressure is a message, not a result.</strong> In the usual kind of run EPANET delivers every demand, even where no pressure is left to do it. Real taps are less obliging.</li>
+          <li><strong>Only .inp files open.</strong> The Windows program saves its projects as .net files. There, choose File, Export, Network, and open what it writes.</li>
+          <li><strong>Without coordinates there is no map.</strong> The verdict, the table and the chart still work, and parts are picked from the menu.</li>
+          <li><strong>Long runs fill memory.</strong> Every result of every report time stays in this tab. A longer report time step makes them smaller.</li>
+          <li><strong>Water quality runs, but gets no picture yet.</strong> Its numbers are in the .rpt and .out files.</li>
+        </ul>
+      </section>
+      <section aria-labelledby="source-title">
+        <h2 id="source-title">Where it comes from</h2>
+        <p>The engine is <a href="https://github.com/USEPA/EPANET2.2">EPA’s EPANET</a>, version 2.2, under the MIT licence: <a href="/licences.txt">its authors and its licence</a>. This page is not from EPA, and EPA has not reviewed or endorsed it.</p>
+        <p>For storm sewers there is <a href="https://swmm-web.funengtools.com/">Where does that SWMM model flood?</a> Too little water here, too much of it there.</p>
+      </section>
+    </div>
+  </main>
+  <footer class="foot">
+    <div class="wrap"><p><a href="https://funengtools.com/">All tools</a></p><p>Made by <a href="https://andreschardong.com/">Andre Schardong</a></p></div>
+  </footer>
+</body>
+</html>

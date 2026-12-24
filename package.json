@@ -18,7 +18,12 @@
     "build:swmm": "tsc --noEmit && vite build --config vite.swmm.config.ts",
     "test:e2e:swmm": "playwright test --config playwright.swmm.config.ts",
     "test:live:swmm": "playwright test --config playwright.swmm.live.config.ts",
-    "deploy:swmm": "npm run build:swmm && wrangler deploy --config swmm-web/wrangler.jsonc"
+    "deploy:swmm": "npm run build:swmm && wrangler deploy --config swmm-web/wrangler.jsonc",
+    "dev:epanet": "vite --config vite.epanet.config.ts",
+    "build:epanet": "tsc --noEmit && vite build --config vite.epanet.config.ts",
+    "test:e2e:epanet": "playwright test --config playwright.epanet.config.ts",
+    "test:live:epanet": "playwright test --config playwright.epanet.live.config.ts",
+    "deploy:epanet": "npm run build:epanet && wrangler deploy --config epanet-web/wrangler.jsonc"
   },
   "engines": {
     "node": ">=22.12"
