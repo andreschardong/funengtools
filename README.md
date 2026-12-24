@@ -74,6 +74,16 @@ opens the table with exactly those rows ticked ("Only the ticked rows"), deletes
 (`removeMany` in `src/swmm/edit/objects.ts`, one step for Undo) or lets go of them. "Show them on the map" in the table
 goes the other way: the ticked rows become the group on the map, brought into view.
 
+Pipes have three tools (`src/swmm/edit/pipes.ts`). A pipe is made two at a distance from its start: the new junction
+sits on the line of the pipe, so both halves keep its slope, and its ground lies between the ground of the two ends.
+The first half keeps the name, the loss at the entry and the bends before the junction; the second takes the loss at
+the exit and the bends after it, and the loss along the pipe is counted once. A junction with two pipes and nothing
+else can go, and the two are one pipe with the name, the size and the roughness of the upper one; what the two did not
+have alike is said, and a junction that a subcatchment drains to, that has an inflow or that a control rule names
+stays. Offsets are read as SWMM reads them, as heights or as levels (LINK_OFFSETS). The tests ask the engine: a pipe
+that is split and joined again gives the report it gave before, and the same split gives the same report whether the
+file says heights or levels. Several pipes taken together can have their lengths from the map, along their bends.
+
 The chart draws a group as lines in one picture (`together.ts`): a strip for each kind of part among them, with a menu
 for what is drawn of it (flow, velocity or how full; depth, water level or room under the rim; runoff), and a line for
 each part, up to eight of a kind. The eight colours are a fixed order that keeps neighbours apart for eyes that mix red
@@ -409,7 +419,7 @@ real ones.
 | `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
 | `what-changed-in-that-swmm-model/`, `src/compare/` | The SWMM comparison: reading a model (`model.ts`), what its sections mean (`parts.ts`), the differences (`diff.ts`) and the checks (`checks.ts`) |
 | `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the desk and its drawer of tabs (`main.ts`), the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the colours of a number (`theme.ts`), the street map (`place.ts`), the drawings behind the map and the map as a file (`layers.ts`, `mapfile.ts`), several parts at once (`group.ts`), their lines in one chart (`together.ts`), measured values and how a run fits them (`measured.ts`), the Data tab with the tables of a model (`data.ts`), the form of the control rules (`rules.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
-| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), every table and where it is used (`named.ts`), the cross-sections of channels (`transects.ts`), LID controls and where they are put (`lids.ts`), pollutants and land uses (`quality.ts`), aquifers and groundwater (`groundwater.ts`), snow packs and the air (`snow.ts`), control rules (`rules.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
+| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), every table and where it is used (`named.ts`), the cross-sections of channels (`transects.ts`), LID controls and where they are put (`lids.ts`), pollutants and land uses (`quality.ts`), aquifers and groundwater (`groundwater.ts`), snow packs and the air (`snow.ts`), splitting and joining pipes (`pipes.ts`), control rules (`rules.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
 | `engine/`, `src/swmm/engine/` | EPA SWMM 5.2.4 as WebAssembly: how it is built (`engine/build.mjs`, `shim.c`), the compiled engine, and the worker that runs a model (`run.ts`) |
 | `src/swmm/results/` | Reading SWMM's results file (`read.ts`) and report (`report.ts`), peaks and volumes (`summary.ts`), and two runs side by side (`compare.ts`) |
 | `epanet-web/`, `src/epanet/app/` | The page at epanet-web.funengtools.com: its own build (`vite.epanet.config.ts`), Worker and headers, the desk (`main.ts`), its drawer (`drawer.ts`), the verdict (`verdict.ts`), the lowest and highest of every part (`extremes.ts`), the map (`network.ts`, `map.ts`) and its classes (`theme.ts`), the chart (`chart.ts`), the table (`table.ts`), what the file says of a part (`facts.ts`) and the example model |

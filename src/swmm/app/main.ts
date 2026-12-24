@@ -12,7 +12,8 @@ import { BLANK_NAME, blank } from '../edit/blank';
 import { modelOf, parseDoc, replaceRows, writeDoc } from '../edit/doc';
 import type { Doc } from '../edit/doc';
 import { NAMES, factsOf, fieldsOf, modelFields } from '../edit/fields';
-import { addArea, addGage, addLink, addNode, areaOf, familyOf, find, lengthOf, measure, nameProblem, namesOf, perArea, place, remove, removeMany, rename, reverse, sameRef, setCell, setOutline, troubleOf, write } from '../edit/objects';
+import { addArea, addGage, addLink, addNode, areaOf, familyOf, find, lengthOf, measure, nameProblem, namesOf, perArea, place, remove, removeMany, rename, reverse, rowOf, sameRef, setCell, setOutline, troubleOf, write } from '../edit/objects';
+import { joinPipes, joinable, measurePipes, splitPipe } from '../edit/pipes';
 import type { Family, Kind, Ref } from '../edit/objects';
 import { CRASHED } from '../engine/result';
 import { runModel } from '../engine/run';
@@ -2792,6 +2793,15 @@ function showPanel(): void {
       });
       return h('li', null, button);
     });
+    // The pipes among them can take their lengths from the map, along their bends.
+    const pipes = group.filter((ref) => ref.kind === 'conduit').map((ref) => ref.id);
+    const lengths = pipes.length ? h('button', { id: 'group-lengths', class: 'button is-quiet', type: 'button' }, pipes.length === 1 ? 'Its length from the map' : 'Their lengths from the map') : null;
+    lengths?.addEventListener('click', () => {
+      if (!project) return;
+      const { doc: measuredDoc, changed } = measurePipes(project.doc, pipes);
+      apply(measuredDoc, changed.length === 0 ? `${pipes.length === 1 ? 'Its length is that' : 'Their lengths are those'} of the map already.`
+        : `${count(changed.length, 'pipe')} ${changed.length === 1 ? 'has its length' : 'have their lengths'} from the map now: ${list(changed.slice(0, 4))}${changed.length > 4 ? ' and others' : ''}.`);
+    });
     const drop = h('button', { id: 'delete-group', class: 'button is-quiet', type: 'button' }, 'Delete them');
     drop.addEventListener('click', removeGroup);
     const free = h('button', { id: 'let-go', class: 'button is-quiet', type: 'button' }, 'Let go of them');
@@ -2809,7 +2819,7 @@ function showPanel(): void {
     bottom.push(
       h('p', { id: 'group-counts', class: 'group-counts' }, `${countsOf(group)}.`),
       h('p', { class: 'field-hint' }, 'One number for all of them is a job for the table: it opens with these rows ticked, and no others in sight.'),
-      h('ul', { class: 'group-kinds' }, ...toTable, lines ? h('li', null, lines) : null),
+      h('ul', { class: 'group-kinds' }, ...toTable, lines ? h('li', null, lines) : null, lengths ? h('li', null, lengths) : null),
       h('p', { class: 'buttons' }, drop, free),
     );
     fillPanel(box, { title: `${numeral(group.length, 0)} parts together`, top, groups: [], facts: [], bottom }, () => (project as Project).doc, (next) => apply(next));
@@ -2828,9 +2838,52 @@ function showPanel(): void {
     turn?.addEventListener('click', () => {
       if (project) apply(reverse(project.doc, ref), `${NAMES[ref.kind]} ${ref.id} now goes the other way.`);
     });
+    // Why a tool of the part did nothing, said where the tool is.
+    const refused = h('p', { id: 'tool-problem', class: 'field-problem', role: 'alert' });
+    // A pipe is made two, with a junction on its line at a distance from its start.
+    const pipeRow = ref.kind === 'conduit' ? rowOf(modelNow(), 'CONDUITS', ref.id) : undefined;
+    const whole = numberOf(pipeRow?.[3]);
+    if (pipeRow && whole !== null && whole > 0) {
+      const at = h('input', { id: 'split-at', type: 'text', inputmode: 'decimal', value: write(whole / 2, 2), autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'split-hint' });
+      const cut = h('button', { id: 'split-pipe', class: 'button is-quiet', type: 'button' }, 'Split it there');
+      const split = (): void => {
+        if (!project) return;
+        const far = numberOf(at.value.trim().replace(',', '.'));
+        const made = far === null ? { problem: 'It needs a number.' } : splitPipe(project.doc, ref.id, far / whole, decimals());
+        if ('problem' in made) {
+          refused.textContent = far !== null && !(far > 0 && far < whole) ? `Between 0 and ${write(whole, 2)}: the junction goes between the two ends.` : made.problem;
+          return;
+        }
+        selected = { kind: 'junction', id: made.node };
+        apply(made.doc, `${ref.id} is two pipes now, ${ref.id} and ${made.pipe}, with the junction ${made.node} between them on the line of the pipe.`);
+      };
+      cut.addEventListener('click', split);
+      at.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') split();
+      });
+      bottom.push(h('div', { class: 'field pipe-tool' },
+        h('label', { for: 'split-at' }, `A junction on it, this far from ${pipeRow[1]}`),
+        h('div', { class: 'field-box' }, at, h('span', { class: 'unit' }, isMetric(modelNow()) ? 'm' : 'ft')),
+        h('p', { class: 'field-hint', id: 'split-hint' }, 'Its two halves fall as the pipe does now, and its ground lies between the ground of the two ends.'),
+        h('p', { class: 'buttons' }, cut),
+        refused));
+    }
+    // A junction between two pipes can go, and the two are one pipe.
+    const join = ref.kind === 'junction' && joinable(modelNow(), ref.id) ? h('button', { id: 'join-pipes', class: 'button is-quiet', type: 'button' }, 'Make its two pipes one') : null;
+    join?.addEventListener('click', () => {
+      if (!project) return;
+      const made = joinPipes(project.doc, ref.id, decimals());
+      if ('problem' in made) {
+        refused.textContent = made.problem;
+        return;
+      }
+      selected = { kind: 'conduit', id: made.pipe };
+      apply(made.doc, `${made.pipe} and ${made.gone} are one pipe now, ${made.pipe}, and ${ref.id} is a bend of it.${made.notes.length ? ` ${made.notes.join(' ')}` : ''}`);
+    });
     const drop = h('button', { id: 'delete', class: 'button is-quiet', type: 'button' }, `Delete this ${lower(ref.kind)}`);
     drop.addEventListener('click', removeSelected);
-    bottom.push(h('p', { class: 'buttons' }, turn, drop));
+    // What the split tool refuses is said under it; what the other buttons refuse, under them.
+    bottom.push(h('p', { class: 'buttons' }, turn, join, drop), refused.isConnected || refused.parentElement ? null : refused);
     fillPanel(box, { title: `${NAMES[ref.kind]} ${ref.id}`, top, groups: fieldsOf(doc, ref), facts: factsOf(doc, ref), bottom }, () => (project as Project).doc, (next) => apply(next));
   } else {
     const fromMap = h('input', { id: 'measured', type: 'checkbox', checked: measured });

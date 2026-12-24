@@ -3125,3 +3125,68 @@ test('adds a snow pack, gives it to a subcatchment, and sees the rain lie as sno
   await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
   await expect(verdict(page)).toHaveText('3 nodes flood');
 });
+
+test('splits a pipe at a distance, makes the two one again, and takes lengths from the map', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  const title = page.locator('#props-title');
+  const refused = page.locator('#tool-problem');
+  const at = page.locator('#split-at');
+  const out = page.locator('#tiles .tile').nth(2);
+  const whole = await out.textContent() ?? '';
+  expect(whole).toContain('left in all');
+  await page.selectOption('#find', { label: 'P3' });
+  await expect(title).toHaveText('Pipe P3');
+  // The middle is offered. A place past the end is not on the pipe.
+  await expect(at).toHaveValue('50');
+  await at.fill('120');
+  await page.click('#split-pipe');
+  await expect(refused).toHaveText('Between 0 and 100: the junction goes between the two ends.');
+  await expect(title).toHaveText('Pipe P3');
+
+  // Thirty metres from MH3: the junction is on the line of the pipe, which falls 0.6 m in its 100 m.
+  await at.fill('30');
+  await at.press('Enter');
+  await expect(title).toHaveText('Junction MH12');
+  await expect(note(page)).toHaveText('P3 is two pipes now, P3 and P12, with the junction MH12 between them on the line of the pipe.');
+  await expect(field(page, 'Invert elevation')).toHaveValue('101.82');
+  // Its ground is between the ground of MH3, at 104.6, and of MH4, at 104.2.
+  await expect(field(page, 'Depth to the rim')).toHaveValue('2.66');
+  await page.selectOption('#find', { label: 'P3' });
+  await expect(field(page, 'Length')).toHaveValue('30');
+  await page.selectOption('#find', { label: 'P12' });
+  await expect(field(page, 'Length')).toHaveValue('70');
+  await expect(field(page, 'Diameter')).toHaveValue('0.525');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  expect((await new AxeBuilder({ page }).include('#props').analyze()).violations.map(({ id }) => id)).toEqual([]);
+
+  // The junction goes again, and SWMM gives what it gave for the one pipe.
+  await page.selectOption('#find', { label: 'MH12' });
+  await page.click('#join-pipes');
+  await expect(title).toHaveText('Pipe P3');
+  await expect(note(page)).toHaveText('P3 and P12 are one pipe now, P3, and MH12 is a bend of it.');
+  await expect(field(page, 'Length')).toHaveValue('100');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await expect(out).toHaveText(whole);
+
+  // A junction that a subcatchment drains to stays, and the page says why. One with three pipes is not asked.
+  await page.selectOption('#find', { label: 'MH2' });
+  await page.click('#join-pipes');
+  await expect(refused).toHaveText('Maple_2 drains to MH2. Give it another outlet first.');
+  await expect(title).toHaveText('Junction MH2');
+  await page.selectOption('#find', { label: 'MH4' });
+  await expect(title).toHaveText('Junction MH4');
+  await expect(page.locator('#join-pipes')).toHaveCount(0);
+
+  // The lengths of all the pipes from the map, along their bends.
+  await openTable(page);
+  await page.selectOption('#sheet-kind', 'conduit');
+  await page.locator('#sheet-only').uncheck();
+  await page.locator('#sheet-all').check();
+  await page.locator('#sheet-on-map').click();
+  await expect(page.locator('#group-counts')).toHaveText('11 pipes.');
+  await page.locator('#group-lengths').click();
+  await expect(note(page)).toContainText('from the map now');
+  await page.locator('#group-lengths').click();
+  await expect(note(page)).toHaveText('Their lengths are those of the map already.');
+});
