@@ -1,0 +1,13 @@
+  Page 1                                    Thu Dec 24 04:38:52 2026
+
+  ******************************************************************
+  *                           E P A N E T                          *
+  *                   Hydraulic and Water Quality                  *
+  *                   Analysis for Pipe Networks                   *
+  *                         Version 2.2                            *
+  ******************************************************************
+  
+  Error 220: illegal valve connection to another valve  in [VALVES] section:
+   FCV1   J3     J5     100   FCV   3        0
+
+  Error 200: one or more errors in input file

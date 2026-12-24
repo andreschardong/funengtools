@@ -1,0 +1,83 @@
+[TITLE]
+A small network in SI units with every kind of valve
+Made for the tests of the file readers
+
+[JUNCTIONS]
+;ID   Elev  Demand
+ J1   50    0
+ J2   45    4
+ J3   40    6
+ J4   42    3
+ J5   38    5
+ J6   35    2
+ J7   36    2
+
+[RESERVOIRS]
+ Source  60
+
+[TANKS]
+;ID    Elev  Init  Min  Max  Diam
+ Tower  75    4     1    8    10
+
+[PIPES]
+;ID   Node1  Node2  Length  Diam  Rough  Loss  Status
+ P1   J1     J2     300     250   0.25   0     Open
+ P2   J3     J4     200     150   0.25   0.5   Open
+ P3   J4     J5     250     150   0.25   0     CV
+ P4   J5     J6     150     100   0.25   0     Open
+ P5   J2     Tower  400     200   0.25   0     Open
+ P6   J6     J7     100     100   0.25   0     Closed
+ P7   J5     J7     180     100   0.25   0     Open
+
+[PUMPS]
+ PU1  Source J1  HEAD C1
+
+[VALVES]
+;ID    Node1  Node2  Diam  Type  Setting  Loss
+ PRV1   J2     J3     150   PRV   25       0
+ TCV1   J2     J4     100   TCV   5        0
+ FCV1   J4     J7     100   FCV   3        0
+ GPV1   J4     J6     100   GPV   G1       0
+
+[CURVES]
+ C1  30  40
+ G1  0   0
+ G1  20  5
+
+[ENERGY]
+ Global Price   0.1
+ Demand Charge  2
+
+[TIMES]
+ Duration            3:00
+ Hydraulic Timestep  1:00
+ Report Timestep     1:00
+
+[REPORT]
+ Status  Yes
+ Nodes   All
+ Links   All
+ Energy  Yes
+
+[OPTIONS]
+ Units     LPS
+ Pressure  KPA
+ Headloss  D-W
+ Quality   Age
+
+[COORDINATES]
+ Source  0    0
+ J1      10   0
+ J2      20   0
+ J3      30   0
+ J4      30   -10
+ J5      40   -10
+ J6      40   -20
+ J7      50   -20
+ Tower   20   10
+
+[VERTICES]
+ P5   24  4
+ P5   24  8
+
+[END]

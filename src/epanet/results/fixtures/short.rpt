@@ -1,0 +1,237 @@
+  Page 1                                    Thu Dec 24 04:39:01 2026
+
+  ******************************************************************
+  *                           E P A N E T                          *
+  *                   Hydraulic and Water Quality                  *
+  *                   Analysis for Pipe Networks                   *
+  *                         Version 2.2                            *
+  ******************************************************************
+  
+  A small network in SI units with every kind of valve
+  Made for the tests of the file readers
+   
+      Input Data File ................... short.inp
+      Number of Junctions................ 7
+      Number of Reservoirs............... 1
+      Number of Tanks ................... 1
+      Number of Pipes ................... 7
+      Number of Pumps ................... 1
+      Number of Valves .................. 4
+      Headloss Formula .................. Darcy-Weisbach
+      Nodal Demand Model ................ DDA
+      Hydraulic Timestep ................ 1.00 hrs
+      Hydraulic Accuracy ................ 0.001000
+      Status Check Frequency ............ 2
+      Maximum Trials Checked ............ 10
+      Damping Limit Threshold ........... 0.000000
+      Maximum Trials .................... 200
+      Maximum Trials .................... 200
+      Water Quality Time Step ........... 6.00 min
+      Water Quality Tolerance ........... 0.01 hrs
+      Specific Gravity .................. 1.00
+      Relative Kinematic Viscosity ...... 1.00
+      Relative Chemical Diffusivity ..... 1.00
+      Demand Multiplier ................. 12.00
+      Total Duration .................... 3.00 hrs
+      Reporting Criteria:
+         All Nodes
+         All Links
+   
+  Analysis begun Thu Dec 24 04:39:01 2026
+
+   
+  Hydraulic Status:
+  -----------------------------------------------------------------------
+     0:00:00: Balanced after 7 trials
+     0:00:00: Reservoir Source is emptying
+     0:00:00: Tank Tower is emptying at 4.00 m
+     0:00:00: PRV PRV1 open
+   
+  WARNING: Negative pressures at 0:00:00 hrs.
+  WARNING: Pump PU1 open but exceeds maximum flow at 0:00:00 hrs.
+   
+     0:21:42: Balanced after 4 trials
+     0:21:42: Tank Tower is closed at 1.00 m
+     0:21:42: Pipe P5 changed from open to temporarily closed
+   
+  WARNING: Negative pressures at 0:21:42 hrs.
+  WARNING: Pump PU1 open but exceeds maximum flow at 0:21:42 hrs.
+   
+     1:00:00: Balanced after 1 trials
+   
+  WARNING: Negative pressures at 1:00:00 hrs.
+  WARNING: Pump PU1 open but exceeds maximum flow at 1:00:00 hrs.
+   
+     2:00:00: Balanced after 1 trials
+   
+  WARNING: Negative pressures at 2:00:00 hrs.
+  WARNING: Pump PU1 open but exceeds maximum flow at 2:00:00 hrs.
+   
+     3:00:00: Balanced after 1 trials
+   
+  WARNING: Negative pressures at 3:00:00 hrs.
+  WARNING: Pump PU1 open but exceeds maximum flow at 3:00:00 hrs.
+   
+  Water Quality Mass Balance (hrs)
+  ================================
+  Initial Mass:       0.00000e+00
+  Mass Inflow:        0.00000e+00
+  Mass Outflow:       4.09915e+03
+  Mass Reacted:      -1.38306e+04
+  Final Mass:         9.73140e+03
+  Mass Ratio:         1.00000
+  ================================
+
+   
+   
+  Energy Usage:
+  ----------------------------------------------------------------
+             Usage   Avg.     Kw-hr      Avg.      Peak      Cost
+  Pump      Factor Effic.       /m3        Kw        Kw      /day
+  ----------------------------------------------------------------
+  PU1       100.00  75.00      3.15   2977.58   3378.51   7146.18
+  ----------------------------------------------------------------
+                                         Demand Charge:  13514.05
+                                         Total Cost:     20660.23
+   
+   
+  Node Results at 0:00:00 hrs:
+  --------------------------------------------------------
+                     Demand      Head  Pressure       AGE
+  Node                  L/s         m       kPa       hrs
+  --------------------------------------------------------
+  J1                   0.00     11.34   -378.92      0.00
+  J2                  48.00      7.76   -364.98      0.00
+  J3                  72.00      7.76   -315.97      0.00
+  J4                  36.00    -15.83   -566.82      0.00
+  J5                  60.00    -39.15   -756.18      0.00
+  J6                  24.00    -26.76   -605.39      0.00
+  J7                  24.00    -55.94   -901.21      0.00
+  Source             -82.97     60.00     -0.00      0.00  Reservoir
+  Tower             -181.03     79.00     39.21      0.00  Tank
+   
+   
+  Link Results at 0:00:00 hrs:
+  ----------------------------------------------
+                       Flow  Velocity  Headloss
+  Link                  L/s       m/s    /1000m
+  ----------------------------------------------
+  P1                  82.97      1.69     11.93
+  P2                  68.41      3.87    117.96
+  P3                  61.26      3.47     93.27
+  P4                 -19.74      2.51     82.56
+  P5                -181.03      5.76    178.09
+  P6                   0.00      0.00      0.00
+  P7                  21.00      2.67     93.31
+  PU1                 82.97      0.00     48.66  Pump
+  PRV1               140.41      7.95      0.00  PRV
+  TCV1                75.59      9.62     23.59  TCV
+  FCV1                 3.00      0.38     40.11  FCV
+  GPV1                43.74      5.57     10.93  GPV
+   
+   
+  Node Results at 1:00:00 hrs:
+  --------------------------------------------------------
+                     Demand      Head  Pressure       AGE
+  Node                  L/s         m       kPa       hrs
+  --------------------------------------------------------
+  J1                   0.00   -919.16  -9499.60      0.00
+  J2                  48.00   -954.43  -9796.28      0.02
+  J3                  72.00   -954.43  -9747.27      0.02
+  J4                  36.00   -978.02  -9998.12      0.02
+  J5                  60.00  -1001.34 -10187.47      0.03
+  J6                  24.00   -988.96 -10036.68      0.02
+  J7                  24.00  -1018.14 -10332.50      0.04
+  Source            -264.00     60.00     -0.00      0.00  Reservoir
+  Tower                0.00     76.00      9.80      1.00  Tank
+   
+   
+  Link Results at 1:00:00 hrs:
+  ----------------------------------------------
+                       Flow  Velocity  Headloss
+  Link                  L/s       m/s    /1000m
+  ----------------------------------------------
+  P1                 264.00      5.38    117.56
+  P2                  68.41      3.87    117.96
+  P3                  61.26      3.47     93.27
+  P4                 -19.74      2.51     82.56
+  P5                   0.00      0.00      0.00
+  P6                   0.00      0.00      0.00
+  P7                  21.00      2.67     93.31
+  PU1                264.00      0.00    979.16  Pump
+  PRV1               140.41      7.95      0.00  PRV
+  TCV1                75.59      9.62     23.59  TCV
+  FCV1                 3.00      0.38     40.11  FCV
+  GPV1                43.74      5.57     10.93  GPV
+   
+   
+  Node Results at 2:00:00 hrs:
+  --------------------------------------------------------
+                     Demand      Head  Pressure       AGE
+  Node                  L/s         m       kPa       hrs
+  --------------------------------------------------------
+  J1                   0.00   -919.16  -9499.60      0.00
+  J2                  48.00   -954.43  -9796.28      0.02
+  J3                  72.00   -954.43  -9747.27      0.02
+  J4                  36.00   -978.02  -9998.12      0.02
+  J5                  60.00  -1001.34 -10187.47      0.03
+  J6                  24.00   -988.96 -10036.68      0.02
+  J7                  24.00  -1018.14 -10332.50      0.04
+  Source            -264.00     60.00     -0.00      0.00  Reservoir
+  Tower                0.00     76.00      9.80      2.00  Tank
+   
+   
+  Link Results at 2:00:00 hrs:
+  ----------------------------------------------
+                       Flow  Velocity  Headloss
+  Link                  L/s       m/s    /1000m
+  ----------------------------------------------
+  P1                 264.00      5.38    117.56
+  P2                  68.41      3.87    117.96
+  P3                  61.26      3.47     93.27
+  P4                 -19.74      2.51     82.56
+  P5                   0.00      0.00      0.00
+  P6                   0.00      0.00      0.00
+  P7                  21.00      2.67     93.31
+  PU1                264.00      0.00    979.16  Pump
+  PRV1               140.41      7.95      0.00  PRV
+  TCV1                75.59      9.62     23.59  TCV
+  FCV1                 3.00      0.38     40.11  FCV
+  GPV1                43.74      5.57     10.93  GPV
+   
+   
+  Node Results at 3:00:00 hrs:
+  --------------------------------------------------------
+                     Demand      Head  Pressure       AGE
+  Node                  L/s         m       kPa       hrs
+  --------------------------------------------------------
+  J1                   0.00   -919.16  -9499.60      0.00
+  J2                  48.00   -954.43  -9796.28      0.02
+  J3                  72.00   -954.43  -9747.27      0.02
+  J4                  36.00   -978.02  -9998.12      0.02
+  J5                  60.00  -1001.34 -10187.47      0.03
+  J6                  24.00   -988.96 -10036.68      0.02
+  J7                  24.00  -1018.14 -10332.50      0.04
+  Source            -264.00     60.00     -0.00      0.00  Reservoir
+  Tower                0.00     76.00      9.80      3.00  Tank
+   
+   
+  Link Results at 3:00:00 hrs:
+  ----------------------------------------------
+                       Flow  Velocity  Headloss
+  Link                  L/s       m/s    /1000m
+  ----------------------------------------------
+  P1                 264.00      5.38    117.56
+  P2                  68.41      3.87    117.96
+  P3                  61.26      3.47     93.27
+  P4                 -19.74      2.51     82.56
+  P5                   0.00      0.00      0.00
+  P6                   0.00      0.00      0.00
+  P7                  21.00      2.67     93.31
+  PU1                264.00      0.00    979.16  Pump
+  PRV1               140.41      7.95      0.00  PRV
+  TCV1                75.59      9.62     23.59  TCV
+  FCV1                 3.00      0.38     40.11  FCV
+  GPV1                43.74      5.57     10.93  GPV
+   
+  Analysis ended Thu Dec 24 04:39:01 2026
