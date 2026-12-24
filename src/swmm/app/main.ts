@@ -44,6 +44,8 @@ import type { Box, LinkKind, Network, Point } from './network';
 import { fieldRow, fillPanel } from './panel';
 import { placeAt, placeText, pointOf, readPlace, readSpot, spotOf, spotText, tileUrl, tilesOf, zonesOf } from './place';
 import type { Place } from './place';
+import { watchData } from './data';
+import type { DataForm } from './data';
 import { watchRules } from './rules';
 import type { RulesForm } from './rules';
 import { watchSheet } from './sheet';
@@ -2717,6 +2719,7 @@ function removeSelected(): void {
 /** The table of all parts, once the page is listening. */
 let sheet: Sheet | null = null;
 let rulesForm: RulesForm | null = null;
+let dataForm: DataForm | null = null;
 
 let paneled: { doc: Doc; ref: Ref | null; group: Ref[]; measured: boolean } | null = null;
 function showPanel(): void {
@@ -2851,6 +2854,7 @@ function refresh(): void {
     showPanel();
     showPlace();
     sheet?.show();
+    dataForm?.show();
     rulesForm?.show();
   });
 }
@@ -3319,6 +3323,7 @@ byId('forget').addEventListener('click', () => {
 });
 watchVersions();
 watchPlace();
+dataForm = watchData({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 rulesForm = watchRules({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 sheet = watchSheet({
   doc: () => project?.doc ?? null,

@@ -48,7 +48,50 @@ export function setSeries(doc: Doc, name: string, text: string): Outcome {
     rows.push([name, ...(date === null ? [] : [date]), time, value]);
   }
   if (rows.length === 0) return { problem: 'A series needs at least one reading.' };
-  return replaceRows(doc, 'TIMESERIES', named(name), rows);
+  const next = replaceRows(doc, 'TIMESERIES', named(name), rows);
+  const problem = orderProblem(seriesPoints(modelOf(next), name), 'series');
+  return problem === null ? next : { problem };
+}
+
+export interface Point { x: number; y: number }
+
+/** The readings of a series as hours from the start of its first day, and their values. Nothing for one that is read from a file. */
+export function seriesPoints(model: Model, name: string): Point[] {
+  const series = seriesOf(model, name);
+  if ('file' in series) return [];
+  let day = 0;
+  let first: number | null = null;
+  return series.text.split('\n').flatMap((line) => {
+    const words = line.split(/\s+/);
+    const [time, value] = words.slice(-2) as [string, string];
+    if (words.length === 3) {
+      const [month, date, year] = (words[0] as string).split(/[/-]/).map(Number) as [number, number, number];
+      const at = Date.UTC(year, month - 1, date) / 3_600_000;
+      first ??= at;
+      day = at - first;
+    }
+    const parts = time.split(':').map(Number);
+    const hours = parts.length === 1 ? Number(time) : (parts[0] ?? 0) + (parts[1] ?? 0) / 60 + (parts[2] ?? 0) / 3600;
+    return numberOf(value) === null || !Number.isFinite(hours) ? [] : [{ x: day + hours, y: Number(value) }];
+  });
+}
+
+/** The points of a curve: the first number of each line and the second. */
+export const curvePoints = (model: Model, name: string): Point[] => curveOf(model, name).text.split('\n').flatMap((line) => {
+  const [x, y] = line.split(/\s+/).map((word) => numberOf(word));
+  return x === null || x === undefined || y === null || y === undefined ? [] : [{ x, y }];
+});
+
+/**
+ * What SWMM stops at in the numbers of a table: the times of a series and the first numbers of a curve go up, each
+ * more than the one before (table_validate in table.c).
+ */
+export function orderProblem(points: readonly Point[], kind: 'series' | 'curve'): string | null {
+  const at = points.findIndex((point, i) => i > 0 && point.x <= (points[i - 1] as Point).x);
+  if (at < 0) return null;
+  return kind === 'series'
+    ? `Reading ${at + 1} is not later than reading ${at}. The times of a series go up, and a date before a time says which day it is.`
+    : `Line ${at + 1} begins with ${points[at]?.x}, after ${points[at - 1]?.x}. The first numbers of a curve go up.`;
 }
 
 export const CURVE_TYPES = ['STORAGE', 'SHAPE', 'DIVERSION', 'TIDAL', 'PUMP1', 'PUMP2', 'PUMP3', 'PUMP4', 'PUMP5', 'RATING', 'CONTROL', 'WEIR'] as const;
@@ -82,6 +125,8 @@ export function setCurve(doc: Doc, name: string, type: string, text: string, [fi
     pairs.push(found as [string, string]);
   }
   if (pairs.length === 0) return { problem: 'A curve needs at least one line.' };
+  const problem = orderProblem(pairs.map(([x, y]) => ({ x: Number(x), y: Number(y) })), 'curve');
+  if (problem !== null) return { problem };
   return replaceRows(doc, 'CURVES', named(name), pairs.map(([x, y], i) => (i === 0 ? [name, type, x, y] : [name, x, y])));
 }
 

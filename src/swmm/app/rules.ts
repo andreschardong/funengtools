@@ -62,7 +62,6 @@ const exampleOf = (ask: string): string => (ask === 'CLOCKTIME' ? '22:45' : ask 
 type Control = HTMLInputElement | HTMLSelectElement;
 
 export function watchRules(host: Host): RulesForm {
-  const part = byId('rules-part');
   const box = byId('rules');
   const lists = byId('rules-lists');
   const note = byId('rules-note');
@@ -200,7 +199,6 @@ export function watchRules(host: Host): RulesForm {
 
   function show(force = false): void {
     const doc = host.doc();
-    part.hidden = doc === null;
     if (!doc) {
       drawn = '';
       return;

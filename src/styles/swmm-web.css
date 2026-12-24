@@ -295,8 +295,8 @@
 .rule { padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
 .rule-head { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
 .rule-head > .edit { margin-left: auto; }
-.rule :is(input, select), .rules-text-part textarea { height: 38px; min-width: 0; max-width: 100%; padding: 0 6px; border: 2px solid var(--muted); border-radius: 6px; background: var(--field); color: var(--field-ink); font-size: 1rem; font-weight: 500; font-variant-numeric: tabular-nums; }
-.rule [aria-invalid='true'] { border-color: var(--bad); }
+.rule :is(input, select), .rules-text-part textarea, .table-card :is(input, select, textarea), .table-pick select, .data-show select { height: 38px; min-width: 0; max-width: 100%; padding: 0 6px; border: 2px solid var(--muted); border-radius: 6px; background: var(--field); color: var(--field-ink); font-size: 1rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.rule [aria-invalid='true'], .table-card [aria-invalid='true'] { border-color: var(--bad); }
 .rule-name input { width: 12em; font-weight: 650; }
 .rule-priority input { width: 4.5em; }
 .rule-part { margin-top: 10px; }
@@ -329,7 +329,46 @@ span.clause-join { padding-left: 2px; line-height: 38px; }
 .rules-text-part { margin-top: 16px; }
 .rules-text-part summary { font-weight: 650; cursor: pointer; }
 .rules-text-part .hint { max-width: 48em; margin-top: 6px; }
-.rules-text-part textarea { display: block; width: 100%; height: auto; margin: 8px 0; padding: 8px 10px; font: 400 0.9375rem/1.45 ui-monospace, Consolas, 'Courier New', monospace; resize: vertical; white-space: pre; overflow-x: auto; }
+.rules-text-part textarea, .table-numbers textarea { display: block; width: 100%; height: auto; margin: 8px 0; padding: 8px 10px; font: 400 0.9375rem/1.45 ui-monospace, Consolas, 'Courier New', monospace; resize: vertical; white-space: pre; overflow-x: auto; }
+
+/* The Data tab: a menu says what it shows. A table is its name, its kind, its numbers as text and a picture of them. */
+.data-head { justify-content: flex-start; }
+.data-head > h2 { flex: 1 0 100%; }
+.data-head > .edit { margin-left: auto; }
+.data-show select { max-width: min(16em, 100%); font-weight: 650; }
+.tables-part > .hint { max-width: 48em; margin-top: 8px; }
+.tables { display: grid; gap: 12px; margin-top: 12px; }
+.tables:empty { display: none; }
+.table-pick { justify-content: start; }
+.table-pick select { max-width: min(18em, 100%); }
+.table-count { color: var(--muted); font-weight: 400; }
+.table-card { padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.table-head { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+.table-head > .edit { margin-left: auto; }
+.table-name input { width: 12em; font-weight: 650; }
+.table-type select { max-width: min(19em, 100%); }
+.table-uses { margin-top: 8px; color: var(--muted); max-width: 48em; overflow-wrap: anywhere; }
+.table-problem { font-size: 0.9375rem; line-height: 1.35; }
+.table-file { margin-top: 8px; max-width: 48em; }
+.table-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 24px; margin-top: 10px; align-items: start; }
+.table-numbers > label { font-weight: 600; }
+.table-numbers textarea { margin: 4px 0 6px; white-space: pre; overflow-x: auto; }
+.table-figure { margin: 0; min-width: 0; }
+.table-figure figcaption { font-weight: 600; }
+.table-chart { display: block; width: 100%; max-width: 520px; height: auto; margin-top: 4px; overflow: visible; }
+.tc-grid { stroke: var(--line); }
+.tc-grid.is-base { stroke: var(--muted); }
+.tc-tick { fill: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.tc-line { fill: none; stroke: var(--s1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.tc-dot { fill: var(--s1); stroke: var(--paper); stroke-width: 2; }
+.tc-bar { fill: var(--s1); }
+@media (min-width: 700px) {
+  .table-body { grid-template-columns: minmax(13em, 19em) minmax(0, 1fr); }
+}
+/* The picture is drawn 440 wide, and a phone shows it smaller. */
+@media (max-width: 699px) {
+  .tc-tick { font-size: 16px; }
+}
 
 /* The numbers of the part that is selected. */
 .props-part { min-width: 0; }
@@ -749,7 +788,7 @@ pre { margin: 12px 0 0; max-height: 70vh; overflow: auto; padding: 14px; border:
   .pane > * { flex: none; }
   .pane > :not(.pane-empty) + * { margin-top: 18px; }
   .pane-empty { color: var(--muted); max-width: 44em; }
-  .desk:not(.has-run) :is(#pane-chart, #pane-profile) > .pane-empty, #pane-profile:has(> #profile-part[hidden]) > .pane-empty, #pane-table:has(> #sheet-part[hidden]) > .pane-empty, #pane-data:has(> #rules-part[hidden]) > .pane-empty { display: block; }
+  .desk:not(.has-run) :is(#pane-chart, #pane-profile) > .pane-empty, #pane-profile:has(> #profile-part[hidden]) > .pane-empty, #pane-table:has(> #sheet-part[hidden]) > .pane-empty, #pane-data:has(> #data-part[hidden]) > .pane-empty { display: block; }
   .part-head { gap: 6px 16px; }
 
   /* The graph: its numbers on the left, and the picture as high as the drawer. */
@@ -789,6 +828,7 @@ pre { margin: 12px 0 0; max-height: 70vh; overflow: auto; padding: 14px; border:
   .pane > .sheet-part { flex: 1 0 auto; display: flex; flex-direction: column; }
   /* The tab is the heading, and the button that opens the table. */
   .sheet-part > .part-head { display: none; }
+  .data-head > h2 { display: none; }
   .sheet-part > .sheet-lead { order: 2; margin-top: 10px; }
   #sheet-body { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
   .sheet-bar, .sheet-many, .sheet-pages { margin-top: 10px; }

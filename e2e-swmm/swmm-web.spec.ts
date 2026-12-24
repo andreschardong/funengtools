@@ -84,7 +84,7 @@ async function drawSmall(page: Page): Promise<void> {
 
 type Pane = 'chart' | 'profile' | 'table' | 'data' | 'versions' | 'report';
 /**
- * On a wide screen the chart, the pipes from the side, the table, the rules, the versions and the report take turns in a drawer
+ * On a wide screen the chart, the pipes from the side, the table, the data, the versions and the report take turns in a drawer
  * under the map, and this opens one of them. A narrow screen has them all on the page, with nothing to open.
  */
 async function tab(page: Page, pane: Pane): Promise<void> {
@@ -2258,6 +2258,7 @@ test('lets only its scripts run the engine, and has a page for lost visitors', a
 test('builds a control rule by its fields, and SWMM runs by it', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
   await open(page);
   await tab(page, 'data');
+  await page.selectOption('#data-show', 'rules');
   const rules = page.locator('#rules .rule');
   const status = page.locator('#rules-note');
   const text = page.locator('#rules-text');
@@ -2372,4 +2373,111 @@ test('builds a control rule by its fields, and SWMM runs by it', { tag: '@engine
   await tab(page, 'data');
   await page.click('#rule-add');
   await expect(page.locator('#rules-problem')).toHaveText('A rule acts on a link: a pump, an orifice, a weir, an outlet or a conduit. The model has none yet.');
+});
+
+test('edits the time series, the curves and the patterns of a model in one place', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  await tab(page, 'data');
+  const menu = page.locator('#data-show');
+  const pick = page.locator('#table-pick');
+  const name = page.locator('#tables [data-field="name"]');
+  const kind = page.locator('#tables [data-field="type"]');
+  const numbers = page.locator('#table-numbers');
+  const wrong = page.locator('#tables .table-problem');
+  const caption = page.locator('.table-figure figcaption');
+  const peak = page.locator('#tiles .tile').nth(2);
+
+  // The storm first: the one series of the example, what it is of and what uses it.
+  await expect(menu).toHaveValue('series');
+  await expect(menu.locator('option')).toHaveText(['Time series (1)', 'Curves (1)', 'Patterns (0)', 'Control rules (0)']);
+  await expect(pick).toHaveValue('Storm');
+  await expect(page.locator('.table-uses')).toHaveText('It is the rain of Gauge.');
+  await expect(caption).toHaveText('Rain in mm/h by time');
+  await expect(page.locator('.tc-dot')).toHaveCount(9);
+  await expect(page.locator('#rules-part')).toBeHidden();
+  await expect(peak).toContainText('373 L/s');
+  // Half the storm, as a spreadsheet gives it when it is pasted, and SWMM runs with it.
+  await numbers.fill('0:00\t5\n0:10\t10\n0:20\t26\n0:30\t54\n0:40\t32\n0:50\t17\n1:00\t9\n1:10\t5\n1:20\t0');
+  await name.focus();
+  await expect(page.locator('.table-chart')).toHaveAttribute('aria-label', 'Rain in mm/h by time: 9 points, from 0 to 54.');
+  await expect(peak).not.toContainText('373 L/s');
+  // A time that goes back is what SWMM stops at: it is said, and the file keeps what it had.
+  await numbers.fill('0:00 5\n0:20 10\n0:10 26');
+  await name.focus();
+  await expect(wrong).toContainText('Reading 3 is not later than reading 2.');
+  await expect(numbers).toHaveAttribute('aria-invalid', 'true');
+  await page.click('#undo');
+  await expect(peak).toContainText('373 L/s');
+  await expect(numbers).toHaveValue(/0:30 {2}108/);
+  await expect(wrong).toHaveText('');
+
+  // Another name goes to the rain gauge that uses it, so the model runs as before.
+  await name.fill('Design_storm');
+  await name.press('Enter');
+  await expect(pick).toHaveValue('Design_storm');
+  await expect(note(page)).toContainText('Storm is now Design_storm, and what uses it has the new name.');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  // A table that is used stays, and the page says what uses it.
+  await page.getByRole('button', { name: 'Remove the time series Design_storm' }).click();
+  await expect(wrong).toHaveText('Design_storm is the rain of Gauge. Give that another time series first.');
+
+  // The curves: the pond's, with what its two numbers are.
+  await menu.selectOption('curve');
+  await expect(pick).toHaveValue('Pond_area');
+  await expect(kind).toHaveValue('STORAGE');
+  await expect(page.locator('#table-hint')).toContainText('the depth in m, then the area in m²');
+  await expect(page.locator('.table-uses')).toHaveText('It is the area of Pond.');
+  // A new one is a curve that SWMM takes as it stands, and the keyboard is in its name.
+  await page.click('#table-add');
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue('Curve2');
+  await expect(menu.locator('option').nth(1)).toHaveText('Curves (2)');
+  await expect(pick.locator('option')).toHaveText(['Pond_area', 'Curve2']);
+  await kind.selectOption('PUMP2');
+  await expect(caption).toHaveText('Flow in L/s by depth in m');
+  // Decimal commas are read as a spreadsheet in Europe writes them.
+  await numbers.fill('0 0\n0,5 20\n1 20\n1,5 45');
+  await name.focus();
+  await expect(numbers).toHaveValue('0  0\n0.5  20\n1  20\n1.5  45');
+  await expect(page.locator('.tc-dot')).toHaveCount(4);
+  await numbers.fill('0 0\n2 20\n1 20');
+  await name.focus();
+  await expect(wrong).toHaveText('Line 3 begins with 1, after 2. The first numbers of a curve go up.');
+  expect((await new AxeBuilder({ page }).include('#data-part').analyze()).violations.map(({ id }) => id)).toEqual([]);
+  // One that nothing uses goes with its button, and the one beside it is shown.
+  await page.getByRole('button', { name: 'Remove the curve Curve2' }).click();
+  await expect(pick).toHaveValue('Pond_area');
+  await expect(note(page)).toContainText('The curve Curve2 is out. Undo brings it back.');
+  await expect(menu.locator('option').nth(1)).toHaveText('Curves (1)');
+
+  // The example has no pattern. A new one is a day of ones, and another kind has the multipliers of that kind.
+  await menu.selectOption('pattern');
+  await expect(page.locator('#tables-note')).toHaveText('The model has no patterns yet.');
+  await expect(pick).toHaveCount(0);
+  await page.click('#table-add');
+  await expect(name).toHaveValue('Pattern1');
+  await expect(page.locator('.tc-bar')).toHaveCount(24);
+  await kind.selectOption('DAILY');
+  await expect(page.locator('.tc-bar')).toHaveCount(7);
+  await expect(page.locator('#table-hint')).toHaveText('Seven multipliers, one a line, Sunday first.');
+  await numbers.fill('0.8\n1\n1\n1');
+  await name.focus();
+  await expect(wrong).toHaveText('This kind of pattern has 7 multipliers, one for each day of the week, Sunday first. Here are 4.');
+  await numbers.fill('0.7 1 1 1 1 1 0.8');
+  await name.focus();
+  await expect(page.locator('.table-chart')).toHaveAttribute('aria-label', 'Multiplier by day of the week: 7 multipliers, from 0.7 to 1.');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+
+  // What the tab shows is there on the next visit, with the model.
+  await page.reload();
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await tab(page, 'data');
+  await expect(menu).toHaveValue('pattern');
+  await expect(name).toHaveValue('Pattern1');
+  // The rules are one more thing that the menu shows.
+  await menu.selectOption('rules');
+  await expect(page.locator('#rules-part')).toBeVisible();
+  await expect(page.locator('#tables-part')).toBeHidden();
+  await expect(page.locator('#rule-add')).toBeVisible();
+  await expect(page.locator('#table-add')).toBeHidden();
 });
