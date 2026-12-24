@@ -7,6 +7,8 @@ import type { Doc } from './doc';
 import { HOME, addStorm, cell, familyOf, find, lastRowOf, methodOf, named, namesOf, optionText, place, rowOf, setCell, setOption, template, write } from './objects';
 import type { Kind, Ref } from './objects';
 import { patternsOf, seriesFor, tablesOf } from './named';
+import { aquifersOf, flowFormulas, groundwaterOf, groundwaterValue, setGroundwater } from './groundwater';
+import type { GroundwaterField } from './groundwater';
 import { coverOf, landusesOf, loadOf, massOf, pollutantsOf, setCover, setLoad } from './quality';
 import { addTransect, transectsOf } from './transects';
 import { curveOf, curvesOf, freeName, plain, seriesNames, seriesOf, setCurve, setSeries } from './tables';
@@ -475,6 +477,36 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
       const outlets = [...nodes, ...namesOf(model, 'subcatchment').filter((name) => key(name) !== key(id))];
       const method = methodOf(model, rowOf(model, 'INFILTRATION', id)?.[6]);
       const soak = (label: string, index: number, extra: { unit?: string; check?: Check; hint?: string } = {}): Field => number(label, 'INFILTRATION', index, extra);
+      // The ground under it, once the model has an aquifer: which one, the node that its water goes to, and by what numbers.
+      const under = groundwaterOf(model, id);
+      const formula = flowFormulas(model, id).lateral;
+      const seep = (field: GroundwaterField, label: string, hint?: string, of = ''): Field => ({
+        id: `gw-${field}`, label, type: 'number', value: under ? groundwaterValue(under, field) : '', ...(of === '' ? {} : { unit: of }), ...(hint === undefined ? {} : { hint }),
+        set: (now, typed) => setGroundwater(now, id, field, typed),
+      });
+      const water: Group[] = aquifersOf(model).length === 0 && !under ? [] : [{
+        title: 'Groundwater', fields: [
+          {
+            id: 'gw-aquifer', label: 'Sits on the aquifer', type: 'choice', ...chosen(under?.aquifer ?? '', [['', 'None'], ...aquifersOf(model).map((one) => [one.name, one.name] as const)], false),
+            ...(under ? {} : { hint: 'With one, the rain that soaks in fills the ground under it, and the ground gives water to a node.' }),
+            set: (now, typed) => setGroundwater(now, id, 'aquifer', typed),
+          },
+          ...(!under ? [] : [
+            { id: 'gw-node', label: 'Its groundwater goes to', type: 'choice' as const, ...chosen(under.node, nodes.map((name) => [name, name] as const), false), set: (now: Doc, typed: string): Outcome => setGroundwater(now, id, 'node', typed) },
+            seep('ground', 'Level of its ground', 'Not below the water table.', unit.length),
+            seep('a1', 'From the ground: coefficient (A1)', `What the ground gives to the node, in ${unit.metric ? 'm³/s for each hectare' : 'cfs for each acre'}, whatever the flow unit of the model: A1 times the height of the water table over the threshold, to the power B1.${formula === null ? '' : ` A formula in the file takes the place of these numbers: ${formula}`}`),
+            seep('b1', 'From the ground: power (B1)'),
+            seep('a2', 'Back into the ground: coefficient (A2)', 'Taken off: A2 times the height of the water at the node over the threshold, to the power B2.'),
+            seep('b2', 'Back into the ground: power (B2)'),
+            seep('a3', 'The two together (A3)', 'Added: A3 times the two heights.'),
+            seep('fixed', 'Depth of water at the node', '0 for the depth that SWMM works out there.', unit.length),
+            seep('threshold', 'Nothing flows below the level', 'Empty for the invert of the node.', unit.length),
+            seep('bottom', 'Bottom of the aquifer here', 'Empty for the aquifer’s own.', unit.length),
+            seep('table', 'Water table at the start', 'Empty for the aquifer’s own.', unit.length),
+            seep('moisture', 'Moisture above it at the start', 'Empty for the aquifer’s own.'),
+          ]),
+        ],
+      }];
       // What lies on it, once the model has land uses: how much of it is of each, and what is on the ground at the start.
       const uses = landusesOf(model);
       const ground: Group[] = uses.length === 0 ? [] : [
@@ -527,6 +559,7 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
           ],
         },
         { title: `Soaking in (${words([method])[0]?.[1]})`, fields: infiltration },
+        ...water,
         ...ground,
       ];
     }
@@ -577,6 +610,28 @@ const OPTION_DEFAULTS: Record<string, string> = {
 const isDate = (word: string): boolean => /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(word);
 const isClock = (word: string): boolean => /^\d{1,2}:[0-5]\d(:[0-5]\d)?$/.test(word);
 
+const EVAPORATION_KINDS = ['CONSTANT', 'MONTHLY', 'TIMESERIES', 'TEMPERATURE', 'FILE'] as const;
+const evaporationKind = (row: Row | undefined): typeof EVAPORATION_KINDS[number] | undefined => EVAPORATION_KINDS.find((kind) => key(row?.[0] ?? '').startsWith(kind));
+/** How the file says that water evaporates: the last line that says a way counts, and with none SWMM takes a steady 0. */
+export function evaporationOf(model: Model): { kind: typeof EVAPORATION_KINDS[number]; rate: string } {
+  const row = rowsOf(model, 'EVAPORATION').filter((one) => evaporationKind(one) !== undefined).at(-1);
+  const kind = evaporationKind(row) ?? 'CONSTANT';
+  return { kind, rate: kind === 'CONSTANT' ? row?.[1] ?? '0' : '' };
+}
+/** Sets a steady evaporation, where the file has no other way of saying it. */
+export function setEvaporation(doc: Doc, typed: string): Outcome {
+  const model = modelOf(doc);
+  const word = plain(typed.trim());
+  const rate = numberOf(word);
+  if (rate === null) return { problem: `${typed.trim() || 'Nothing'} is not a number.` };
+  if (rate < 0) return { problem: 'It cannot be below 0.' };
+  const now = evaporationOf(model);
+  if (now.kind !== 'CONSTANT') return { problem: 'The file says the evaporation another way, and that is kept.' };
+  if (now.rate === word) return doc;
+  const steady = (row: Row): boolean => evaporationKind(row) === 'CONSTANT';
+  return rowsOf(model, 'EVAPORATION').some(steady) ? changeRows(doc, 'EVAPORATION', (row) => (steady(row) ? [row[0] as string, word, ...row.slice(2)] : undefined)) : addRows(doc, 'EVAPORATION', [['CONSTANT', word]]);
+}
+
 /** What can be changed about the run as a whole. */
 export function modelFields(doc: Doc): Group[] {
   const model = modelOf(doc);
@@ -620,6 +675,12 @@ export function modelFields(doc: Doc): Group[] {
         choice('Rain soaks in by', 'INFILTRATION', [['HORTON', 'Horton'], ['MODIFIED_HORTON', 'Modified Horton'], ['GREEN_AMPT', 'Green-Ampt'], ['MODIFIED_GREEN_AMPT', 'Modified Green-Ampt'], ['CURVE_NUMBER', 'Curve number']],
           'The numbers of each subcatchment stay as they are, so check them after a change here.'),
         choice('Water that comes out of a node', 'ALLOW_PONDING', [['NO', 'Is lost'], ['YES', 'Ponds and flows back in']]),
+        // A file that says the evaporation by month, by a series or from a climate file keeps that, and has no field here.
+        ...(evaporationOf(model).kind !== 'CONSTANT' ? [] : [{
+          id: 'evaporation', label: 'Evaporation', type: 'number' as const, value: evaporationOf(model).rate, unit: isMetric(model) ? 'mm/day' : 'in/day',
+          hint: 'A steady rate, from puddles, ponds and the ground. 0 for none.',
+          set: (now: Doc, typed: string): Outcome => setEvaporation(now, typed),
+        }]),
       ],
     },
     {

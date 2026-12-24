@@ -48,6 +48,8 @@ import { watchData } from './data';
 import type { DataForm } from './data';
 import { watchLids } from './lids';
 import type { LidForm } from './lids';
+import { watchAquifers } from './groundwater';
+import type { AquiferForm } from './groundwater';
 import { watchQuality } from './quality';
 import type { QualityForm } from './quality';
 import { watchRules } from './rules';
@@ -1115,6 +1117,11 @@ function partOf({ report, done }: Ran, chosen: Chosen): { title: string; facts: 
       { title: `Rain (${unit.rain}/h)`, hanging: true, lines: [line('Rain', output.series('subcatchment', index, 'rainfall'), 'bars', 'water')] },
       { title: `Runoff (${unit.flow})`, lines: [line('Runoff', output.series('subcatchment', index, 'runoff'))] },
     ];
+    // The ground under it, where it sits on an aquifer: SWMM writes 0 for both where it does not.
+    const [seeping, table] = [output.series('subcatchment', index, 'groundwaterFlow'), output.series('subcatchment', index, 'groundwaterElevation')];
+    if (Array.prototype.some.call(table, (value: number) => value !== 0) || Array.prototype.some.call(seeping, (value: number) => value !== 0)) {
+      strips.push({ title: `From the ground to its node (${unit.flow})`, lines: [line('From the ground', seeping)] }, { title: `Water table (${unit.depth})`, lines: [line('Water table', table)] });
+    }
   } else if (chosen.kind === 'node') {
     const { index } = chosen;
     const id = nameOf(done, chosen);
@@ -2733,6 +2740,7 @@ let rulesForm: RulesForm | null = null;
 let dataForm: DataForm | null = null;
 let lidForm: LidForm | null = null;
 let qualityForm: QualityForm | null = null;
+let aquiferForm: AquiferForm | null = null;
 
 let paneled: { doc: Doc; ref: Ref | null; group: Ref[]; measured: boolean } | null = null;
 function showPanel(): void {
@@ -2872,6 +2880,7 @@ function refresh(): void {
     dataForm?.show();
     lidForm?.show();
     qualityForm?.show();
+    aquiferForm?.show();
     rulesForm?.show();
   });
 }
@@ -3344,6 +3353,7 @@ dataForm = watchData({ doc: () => project?.doc ?? null, apply: (next, note) => a
 rulesForm = watchRules({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 lidForm = watchLids({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 qualityForm = watchQuality({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
+aquiferForm = watchAquifers({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 sheet = watchSheet({
   doc: () => project?.doc ?? null,
   selected: () => selected,

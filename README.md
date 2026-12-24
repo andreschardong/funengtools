@@ -137,6 +137,18 @@ new name goes to every line that names a pollutant, and into the formula of a tr
 the name for the concentration, R_ and the name for what is removed. A pollutant that another line still names is not
 removed. Treatment and the pollutants of a node's inflows have no form yet and stay as the file has them.
 
+Aquifers are one more part of the Data tab (`src/swmm/edit/groundwater.ts`, `src/swmm/app/groundwater.ts`), and the
+form of a subcatchment has the aquifer that it sits on, the node that its groundwater goes to and the numbers of the
+flow ([AQUIFERS], [GROUNDWATER]). The lines are read as `gwater.c` reads them: thirteen words for an aquifer and
+eleven for a subcatchment, stars for what is left to the aquifer, the last line of a subcatchment in place of an
+earlier one, and one error number for eleven different things wrong with a soil, which the page tells apart. Two
+things in the code are not what one would take from the manual. The coefficients of the flow count in m³/s for each
+hectare (cfs for each acre) whatever the flow unit of the model: a test asks the engine. And the tension slope is
+divided by the factor for feet and metres, not by the one for inches and millimetres: that is how `gwater.c` reads
+it, and the manual says inches or mm. The
+model's own form has a steady evaporation ([EVAPORATION] CONSTANT) where the file says it no other way. A formula of
+[GWF] is kept as the file has it, and the form says when one takes the place of the numbers.
+
 The forms of the Data tab are drawn again one frame after a change, and by then the keyboard can be in the next field
 with half a number typed. `typingOf` and `retype` (`src/shared/dom.ts`) carry that typing and its selection over to the
 new field. The browsers differ here: Chrome reports a change for a field that leaves the page with typing in it, and
@@ -385,7 +397,7 @@ real ones.
 | `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
 | `what-changed-in-that-swmm-model/`, `src/compare/` | The SWMM comparison: reading a model (`model.ts`), what its sections mean (`parts.ts`), the differences (`diff.ts`) and the checks (`checks.ts`) |
 | `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the desk and its drawer of tabs (`main.ts`), the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the colours of a number (`theme.ts`), the street map (`place.ts`), the drawings behind the map and the map as a file (`layers.ts`, `mapfile.ts`), several parts at once (`group.ts`), their lines in one chart (`together.ts`), measured values and how a run fits them (`measured.ts`), the Data tab with the tables of a model (`data.ts`), the form of the control rules (`rules.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
-| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), every table and where it is used (`named.ts`), the cross-sections of channels (`transects.ts`), LID controls and where they are put (`lids.ts`), pollutants and land uses (`quality.ts`), control rules (`rules.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
+| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), every table and where it is used (`named.ts`), the cross-sections of channels (`transects.ts`), LID controls and where they are put (`lids.ts`), pollutants and land uses (`quality.ts`), aquifers and groundwater (`groundwater.ts`), control rules (`rules.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
 | `engine/`, `src/swmm/engine/` | EPA SWMM 5.2.4 as WebAssembly: how it is built (`engine/build.mjs`, `shim.c`), the compiled engine, and the worker that runs a model (`run.ts`) |
 | `src/swmm/results/` | Reading SWMM's results file (`read.ts`) and report (`report.ts`), peaks and volumes (`summary.ts`), and two runs side by side (`compare.ts`) |
 | `epanet-web/`, `src/epanet/app/` | The page at epanet-web.funengtools.com: its own build (`vite.epanet.config.ts`), Worker and headers, the desk (`main.ts`), its drawer (`drawer.ts`), the verdict (`verdict.ts`), the lowest and highest of every part (`extremes.ts`), the map (`network.ts`, `map.ts`) and its classes (`theme.ts`), the chart (`chart.ts`), the table (`table.ts`), what the file says of a part (`facts.ts`) and the example model |

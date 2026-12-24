@@ -34,23 +34,23 @@ const LEAD: Record<Showing, string> = {
   landuse: 'A land use says how the pollutants build up on the ground between rains and how the runoff washes them off. A subcatchment’s form says how much of it is of each land use.',
 };
 
-const field = (id: string, label: string, control: HTMLElement, unit: string, hint: string, wide = false): HTMLElement => {
+export const field = (id: string, label: string, control: HTMLElement, unit: string, hint: string, wide = false): HTMLElement => {
   if (hint !== '') control.setAttribute('aria-describedby', `${id}-hint`);
   return h('div', { class: wide ? 'field is-wide' : 'field' },
     h('label', { for: id }, label),
     h('div', { class: 'field-box' }, control, unit === '' ? null : h('span', { class: 'unit' }, unit)),
     hint === '' ? null : h('p', { class: 'field-hint', id: `${id}-hint` }, hint));
 };
-const box = (id: string, value: string, data: Record<string, string>): HTMLInputElement => h('input', { id, type: 'text', inputmode: 'decimal', value, autocomplete: 'off', spellcheck: 'false', 'data-key': id, ...data });
-const menu = (id: string, value: string, choices: readonly (readonly [string, string])[], data: Record<string, string>): HTMLSelectElement => h('select', { id, 'data-key': id, ...data },
+export const box = (id: string, value: string, data: Record<string, string>): HTMLInputElement => h('input', { id, type: 'text', inputmode: 'decimal', value, autocomplete: 'off', spellcheck: 'false', 'data-key': id, ...data });
+export const menu = (id: string, value: string, choices: readonly (readonly [string, string])[], data: Record<string, string>): HTMLSelectElement => h('select', { id, 'data-key': id, ...data },
   ...choices.map(([word, words]) => h('option', { value: word, selected: word === value }, words)));
-const some = (names: readonly string[]): string => (names.length <= 3 ? list(names) : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`);
+export const some = (names: readonly string[]): string => (names.length <= 3 ? list(names) : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`);
 /** The second half of a group of fields, a step below the first. */
 const second = (row: HTMLElement): HTMLElement => {
   row.classList.add('is-second');
   return row;
 };
-const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
+export const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 /** A name as a part of an id: letters and digits stay, and the place among its kind keeps two names apart. */
 const slug = (name: string, at: number): string => `${at}-${name.replace(/[^A-Za-z0-9]/g, '')}`;
 

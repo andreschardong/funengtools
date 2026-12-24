@@ -2389,7 +2389,7 @@ test('edits the time series, the curves and the patterns of a model in one place
 
   // The storm first: the one series of the example, what it is of and what uses it.
   await expect(menu).toHaveValue('series');
-  await expect(menu.locator('option')).toHaveText(['Time series (1)', 'Curves (1)', 'Patterns (0)', 'Transects (0)', 'Control rules (0)', 'LID controls (0)', 'Pollutants (0)', 'Land uses (0)']);
+  await expect(menu.locator('option')).toHaveText(['Time series (1)', 'Curves (1)', 'Patterns (0)', 'Transects (0)', 'Control rules (0)', 'LID controls (0)', 'Pollutants (0)', 'Land uses (0)', 'Aquifers (0)']);
   await expect(pick).toHaveValue('Storm');
   await expect(page.locator('.table-uses')).toHaveText('It is the rain of Gauge.');
   await expect(caption).toHaveText('Rain in mm/h by time');
@@ -2940,6 +2940,92 @@ test('adds a pollutant and a land use, gives a subcatchment the land use, and fi
   await page.getByRole('button', { name: 'Remove the pollutant Lead' }).click();
   await page.getByRole('button', { name: 'Remove the pollutant TSS' }).click();
   await expect(menu.locator('option:checked')).toHaveText('Pollutants (0)');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+});
+
+test('adds an aquifer, puts a subcatchment on it, and sees the ground give water to its node', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  const menu = page.locator('#data-show');
+  const frame = page.locator('#aquifers');
+  const name = frame.locator('[data-field="name"]');
+  const wrong = frame.locator('.table-problem');
+  const uses = frame.locator('.table-uses');
+  const box = (label: string) => frame.getByLabel(label, { exact: true });
+  const typed = async (control: Locator, value: string): Promise<void> => {
+    await control.fill(value);
+    await control.press('Enter');
+  };
+
+  // Without an aquifer the form of a subcatchment says nothing of groundwater.
+  await page.selectOption('#find', { label: 'Maple_1' });
+  await expect(field(page, 'Area')).toHaveValue('1.10');
+  await expect(field(page, 'Sits on the aquifer')).toHaveCount(0);
+
+  await tab(page, 'data');
+  await menu.selectOption('aquifer');
+  await expect(menu.locator('option:checked')).toHaveText('Aquifers (0)');
+  await expect(page.locator('#aquifers-note')).toHaveText('The model has no aquifers yet.');
+  await page.click('#aquifer-add');
+  await expect(name).toHaveValue('Aquifer1');
+  await expect(name).toBeFocused();
+  await expect(menu.locator('option:checked')).toHaveText('Aquifers (1)');
+  await expect(uses).toContainText('No subcatchment sits on it yet');
+  // It lies under the lowest node of the model, the outfall at 97.9.
+  await expect(box('Bottom')).toHaveValue('94.9');
+  await expect(box('Water table')).toHaveValue('96.4');
+  await typed(box('Field capacity'), '0,6');
+  await expect(wrong).toHaveText('Its field capacity, 0.6, is not below its porosity, 0.46.');
+  await expect(box('Field capacity')).toHaveAttribute('aria-invalid', 'true');
+  await typed(box('Field capacity'), '0,25');
+  await expect(wrong).toBeEmpty();
+  await expect(box('Field capacity')).toHaveValue('0.25');
+  await typed(name, 'Sand');
+  await expect(page.locator('#aquifer-pick')).toHaveValue('Sand');
+  // The water table above the invert of MH1, which is at 103.
+  await typed(box('Water table'), '104');
+  await expect(box('Water table')).toHaveValue('104');
+  expect((await new AxeBuilder({ page }).include('#data-part').analyze()).violations.map(({ id }) => id)).toEqual([]);
+
+  // Maple_1 on it: its water goes where its runoff goes, and its ground is the rim of that node.
+  await page.selectOption('#find', { label: 'Maple_1' });
+  await field(page, 'Sits on the aquifer').selectOption('Sand');
+  await expect(field(page, 'Its groundwater goes to')).toHaveValue('MH1');
+  await expect(field(page, 'Level of its ground')).toHaveValue('105.4');
+  await type(page, 'Level of its ground', '103,5');
+  await expect(page.locator('#f-gw-ground-problem')).toHaveText('Its ground, at 103.5, is below the water table of Sand, at 104.');
+  await type(page, 'Level of its ground', '105,4');
+  await expect(page.locator('#f-gw-ground-problem')).toBeEmpty();
+  await type(page, 'From the ground: coefficient (A1)', '0,001');
+  await type(page, 'From the ground: power (B1)', '1');
+  await expect(field(page, 'From the ground: power (B1)')).toHaveValue('1');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  expect((await new AxeBuilder({ page }).include('#props').analyze()).violations.map(({ id }) => id)).toEqual([]);
+  await tab(page, 'chart');
+  await expect(page.locator('#chart svg')).toHaveAttribute('aria-label', /^Subcatchment Maple_1: .* and From the ground to its node \(L\/s\) and Water table \(m\) at every report time/);
+  await openReport(page);
+  const given = /Groundwater Continuity[\s\S]*?Groundwater Flow \.+\s+[\d.]+\s+([\d.]+)/.exec(await page.locator('#report').textContent() ?? '');
+  expect(Number(given?.[1])).toBeGreaterThan(0);
+
+  // The aquifer stays while a subcatchment sits on it, and its water table stays under the ground of that one.
+  await tab(page, 'data');
+  await expect(uses).toHaveText('Maple_1 sits on it.');
+  await page.getByRole('button', { name: 'Remove the aquifer Sand' }).click();
+  await expect(wrong).toHaveText('Sand is under Maple_1. Take it off it first, in the form of the subcatchment.');
+  await typed(box('Water table'), '106');
+  await expect(wrong).toHaveText('That puts the water table above the ground of Maple_1, which is at 105.4.');
+  await typed(box('Water table'), '104');
+  await expect(wrong).toBeEmpty();
+
+  // Off it again, and the aquifer can go.
+  await page.selectOption('#find', { label: 'Maple_1' });
+  await field(page, 'Sits on the aquifer').selectOption('');
+  await expect(field(page, 'Its groundwater goes to')).toHaveCount(0);
+  await tab(page, 'data');
+  await expect(uses).toContainText('No subcatchment sits on it yet');
+  await page.getByRole('button', { name: 'Remove the aquifer Sand' }).click();
+  await expect(menu.locator('option:checked')).toHaveText('Aquifers (0)');
   await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
   await expect(verdict(page)).toHaveText('3 nodes flood');
 });
