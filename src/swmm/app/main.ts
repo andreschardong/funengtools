@@ -5,7 +5,7 @@ import type { Difference } from '../../compare/diff';
 import { flowUnits, isMetric, key, looksLikeModel, numberOf, parseModel, rowsOf } from '../../compare/model';
 import type { Model } from '../../compare/model';
 import { count, list } from '../../compare/words';
-import { byId, h } from '../../shared/dom';
+import { byId, h, s } from '../../shared/dom';
 import type { Child } from '../../shared/dom';
 import { digits, numeral } from '../../shared/numbers';
 import { BLANK_NAME, blank } from '../edit/blank';
@@ -30,7 +30,11 @@ import type { FlowUnit } from '../results/units';
 import { draw } from './chart';
 import type { Drawn, Line, Strip } from './chart';
 import { EXAMPLE, EXAMPLE_NAME } from './example';
+import { LayerError, around, cornersOfPicture, drawingMatrix, drawingOf, laid as carried, layerFileOf, pictureMatrix, readDxf, readGeoJson, readShapefile, readWorld, stemOf, worldOver } from './layers';
+import type { Drawing, Ground, LayerFile, Shapes, World } from './layers';
 import { drawMap, fit } from './map';
+import { mapFile } from './mapfile';
+import type { Column } from './mapfile';
 import type { Draft, DrawnMap, Marks, Tint, View } from './map';
 import { filesOf, networkOf } from './network';
 import type { Box, LinkKind, Network, Point } from './network';
@@ -243,7 +247,14 @@ async function load(chosenFiles: Iterable<File>): Promise<void> {
   const files = [...chosenFiles];
   if (files.length === 0) return;
   byId('problem').textContent = '';
-  const read = await Promise.all(files.map(async (file) => ({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })));
+  const given = await Promise.all(files.map(async (file) => ({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })));
+  // Drawings and pictures are for behind the map, and not files of the model.
+  const read = given.filter(({ name }) => layerFileOf(name) === null);
+  const behind = given.filter(({ name }) => layerFileOf(name) !== null);
+  if (read.length === 0) {
+    await addLayers(behind);
+    return;
+  }
   // The model is the first file that reads as one. A file named .inp is tried before the others.
   const order = [...read].sort((a, b) => Number(/\.inp$/i.test(b.name)) - Number(/\.inp$/i.test(a.name)));
   const found = order.map((file) => {
@@ -269,8 +280,10 @@ async function load(chosenFiles: Iterable<File>): Promise<void> {
     compared();
     void runVersions();
   } else {
-    byId('problem').textContent = `${files.length === 1 ? `${files[0]?.name} is not` : 'None of these is'} a SWMM model. The page needs an .inp file, with [OPTIONS], [JUNCTIONS] and the rest.`;
+    byId('problem').textContent = `${read.length === 1 ? `${read[0]?.name} is not` : 'None of these is'} a SWMM model. The page needs an .inp file, with [OPTIONS], [JUNCTIONS] and the rest.`;
   }
+  // After the model: a picture that comes with its model lies where the model says.
+  if (behind.length) await addLayers(behind);
 }
 
 /** Puts a model on the page: one that was dropped in, the example, an empty one or the one from the last visit. */
@@ -1698,7 +1711,8 @@ function extent(): Box {
   const [minX, minY, maxX, maxY] = sizes;
   const sheet: Box = sizes.length === 4 && minX != null && minY != null && maxX != null && maxY != null && maxX > minX && maxY > minY ? { minX, minY, maxX, maxY } : { minX: 0, minY: 0, maxX: 1000, maxY: 700 };
   const { box } = networkNow();
-  if (!box) return sheet;
+  // An empty map with a drawing behind it shows the drawing: that is what the model will be drawn over.
+  if (!box) return around(layers.filter(({ shown }) => shown).map(layerBox)) ?? sheet;
   // One node, or a few in a row, still need ground around them to draw on.
   const [across, up] = [box.maxX - box.minX, box.maxY - box.minY];
   const least = Math.max(across, up) > 0 ? Math.max(across, up) * 0.4 : (sheet.maxX - sheet.minX) / 2;
@@ -1773,6 +1787,7 @@ function showMap(): void {
   if (old) old.replaceWith(map.svg);
   else box.append(map.svg);
   showStreets(box, width, height);
+  showLayers(width, height);
   box.classList.toggle('is-drawing', tool !== 'select');
   // With everything in view and nothing in hand, a finger on the map scrolls the page, as it would anywhere else.
   box.classList.toggle('is-still', whole && tool === 'select' && selected === null);
@@ -2436,6 +2451,269 @@ function refresh(): void {
   });
 }
 
+// ---------------------------------------------------------------- drawings and pictures behind the map
+
+interface ShapeLayer {
+  kind: 'shapes';
+  id: number;
+  name: string;
+  shown: boolean;
+  shapes: Shapes;
+  /** Null while nothing says where the layer goes: it is in degrees and the model is not. */
+  drawing: Drawing | null;
+  /** The coordinates of the model that the drawing was made for, in a word. */
+  made: string;
+  group: SVGGElement;
+}
+interface PictureLayer {
+  kind: 'picture';
+  id: number;
+  name: string;
+  shown: boolean;
+  address: string;
+  width: number;
+  height: number;
+  world: World;
+  /** Whether a world file or the model said where the picture is. Without that it lies over what the map showed. */
+  placed: boolean;
+  image: SVGImageElement;
+}
+type Layer = ShapeLayer | PictureLayer;
+let layers: Layer[] = [];
+let layerCount = 0;
+/** What the list of layers says, to write it again only when that changes. */
+let layersListed = '';
+const under = h('div', { class: 'under', 'aria-hidden': 'true' });
+const underDrawing = s('svg', {});
+under.append(underDrawing);
+/** The inks of the drawings, one after another. */
+const LAYER_INKS = 4;
+
+const groundNow = (): Ground => ({ place: project?.place ?? null, box: project ? networkNow().box : null });
+
+/** Makes the drawing of a layer for the coordinates that the model has now. */
+function lay(layer: ShapeLayer): void {
+  const ground = groundNow();
+  // Without a place, a layer in degrees lies as it is over a model in degrees or an empty one, and waits over any other.
+  const made = JSON.stringify([ground.place, layer.shapes.degrees && ground.place === null ? carried(layer.shapes, ground) !== null : null]);
+  if (made === layer.made) return;
+  layer.made = made;
+  const found = carried(layer.shapes, ground);
+  layer.drawing = found ? drawingOf(found) : null;
+  const [lines, dots] = [...layer.group.children];
+  lines?.setAttribute('d', layer.drawing?.lines ?? '');
+  dots?.setAttribute('d', layer.drawing?.dots ?? '');
+}
+
+/** Around a layer on the map, or null while it has no place there. */
+function layerBox(layer: Layer): Box | null {
+  if (layer.kind === 'shapes') {
+    lay(layer);
+    return layer.drawing?.box ?? null;
+  }
+  const corners = cornersOfPicture(layer.world, layer.width, layer.height);
+  return { minX: Math.min(...corners.map(({ x }) => x)), minY: Math.min(...corners.map(({ y }) => y)), maxX: Math.max(...corners.map(({ x }) => x)), maxY: Math.max(...corners.map(({ y }) => y)) };
+}
+
+/** Lays the drawings and pictures between the streets and the model, at the view of the map. */
+function showLayers(width: number, height: number): void {
+  // Only while there is something to lay there.
+  if (layers.length === 0) under.remove();
+  else if (!under.isConnected) streets.after(under);
+  underDrawing.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  underDrawing.setAttribute('width', String(width));
+  underDrawing.setAttribute('height', String(height));
+  for (const layer of layers) {
+    if (layer.kind === 'shapes') {
+      lay(layer);
+      layer.group.style.display = layer.shown && layer.drawing ? '' : 'none';
+      if (layer.drawing && view) layer.group.setAttribute('transform', drawingMatrix(layer.drawing, view, width, height));
+    } else {
+      layer.image.style.display = layer.shown ? '' : 'none';
+      if (view) layer.image.setAttribute('transform', pictureMatrix(layer.world, view, width, height));
+    }
+  }
+  showLayerList();
+}
+
+/** What there is to say about a layer, under its name. */
+function layerNote(layer: Layer): string {
+  if (layer.kind === 'picture') return layer.placed ? '' : 'Laid over what the map showed. For its true place, add its world file (.pgw or .jgw).';
+  if (!layer.drawing) return 'In longitude and latitude. Say what the coordinates of the model are, under Streets behind it, and it falls into place.';
+  return layer.shapes.left.length ? `Left out: ${list(layer.shapes.left)}.` : '';
+}
+
+function showLayerList(): void {
+  // A tick does not write the list again: the box that was ticked keeps the keyboard.
+  const told = JSON.stringify(layers.map((layer) => [layer.id, layerNote(layer)]));
+  if (told === layersListed) return;
+  layersListed = told;
+  const all = byId('layers');
+  all.hidden = layers.length === 0;
+  all.replaceChildren(...layers.map((layer) => {
+    const tick = h('input', { type: 'checkbox', id: `layer-${layer.id}` });
+    tick.checked = layer.shown;
+    tick.addEventListener('change', () => {
+      layer.shown = tick.checked;
+      refresh();
+    });
+    const remove = h('button', { class: 'edit', type: 'button', 'aria-label': `Remove ${layer.name}` }, 'Remove');
+    remove.addEventListener('click', () => {
+      removeLayer(layer);
+      byId('layer-files').focus();
+    });
+    const note = layerNote(layer);
+    return h('li', { class: `layer is-ink-${((layer.id - 1) % LAYER_INKS) + 1}` },
+      h('label', { for: `layer-${layer.id}` }, tick, layer.kind === 'shapes' && h('span', { class: 'layer-mark' }), h('span', { class: 'layer-name' }, layer.name)),
+      remove,
+      note && h('span', { class: 'layer-note' }, note));
+  }));
+}
+
+function removeLayer(layer: Layer): void {
+  if (layer.kind === 'picture') {
+    URL.revokeObjectURL(layer.address);
+    layer.image.remove();
+  } else layer.group.remove();
+  layers = layers.filter((other) => other !== layer);
+  refresh();
+}
+
+/** A layer that comes again under its name takes the place of the one before it. */
+function replaced(name: string): void {
+  const old = layers.find((layer) => key(layer.name) === key(name));
+  if (old) removeLayer(old);
+}
+
+function putShapes(name: string, shapes: Shapes): void {
+  replaced(name);
+  layerCount += 1;
+  const group = s('g', { class: `is-ink-${((layerCount - 1) % LAYER_INKS) + 1}` }, s('path', { class: 'layer-lines', d: '' }), s('path', { class: 'layer-dots', d: '' }));
+  underDrawing.append(group);
+  const layer: ShapeLayer = { kind: 'shapes', id: layerCount, name, shown: true, shapes, drawing: null, made: '', group };
+  lay(layer);
+  layers.push(layer);
+}
+
+/** Where the model itself says its picture is: [BACKDROP] names a file and the corners of it. */
+function backdropWorld(name: string, width: number, height: number): World | null {
+  const rows = rowsOf(modelNow(), 'BACKDROP');
+  const row = (word: string): readonly string[] | undefined => rows.find(([first]) => key(first ?? '') === word)?.slice(1);
+  const file = (row('FILE') ?? []).join(' ').replace(/^"|"$/g, '').split(/[\\/]/).at(-1) ?? '';
+  const [minX, minY, maxX, maxY] = (row('DIMENSIONS') ?? []).map((word) => numberOf(word));
+  if (key(file) !== key(name) || minX == null || minY == null || maxX == null || maxY == null || maxX <= minX || maxY <= minY) return null;
+  return worldOver({ minX, minY, maxX, maxY }, width, height);
+}
+
+const PICTURE_TYPES: readonly [RegExp, string][] = [[/\.png$/i, 'image/png'], [/\.jpe?g$/i, 'image/jpeg'], [/\.gif$/i, 'image/gif'], [/\.webp$/i, 'image/webp'], [/\.bmp$/i, 'image/bmp']];
+
+async function putPicture(name: string, bytes: Uint8Array, world: World | null): Promise<void> {
+  const type = PICTURE_TYPES.find(([end]) => end.test(name))?.[1] ?? 'image/png';
+  const address = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
+  const picture = new Image();
+  // Its load event says whether the browser can show it.
+  const came = await new Promise<boolean>((resolve) => {
+    picture.addEventListener('load', () => resolve(true), { once: true });
+    picture.addEventListener('error', () => resolve(false), { once: true });
+    picture.src = address;
+  });
+  if (!came) {
+    URL.revokeObjectURL(address);
+    throw new LayerError('cannot be shown as a picture by this browser');
+  }
+  const [width, height] = [picture.naturalWidth, picture.naturalHeight];
+  if (!width || !height) {
+    URL.revokeObjectURL(address);
+    throw new LayerError('is a picture without a size');
+  }
+  const where = world ?? backdropWorld(name, width, height);
+  // With nothing that says where it is, it lies in the middle of what the map shows, in its own proportions.
+  const fallback = (): World => {
+    const [across, up] = [mapSize.width / (view?.scale ?? 1), mapSize.height / (view?.scale ?? 1)];
+    const size = Math.min((across * 0.8) / width, (up * 0.8) / height) || 1;
+    const [x, y] = [view?.x ?? 0, view?.y ?? 0];
+    return worldOver({ minX: x - (width * size) / 2, minY: y - (height * size) / 2, maxX: x + (width * size) / 2, maxY: y + (height * size) / 2 }, width, height);
+  };
+  replaced(name);
+  layerCount += 1;
+  const image = s('image', { href: address, width, height, preserveAspectRatio: 'none' });
+  // Pictures lie under the drawings.
+  underDrawing.prepend(image);
+  layers.push({ kind: 'picture', id: layerCount, name, shown: true, address, width, height, world: where ?? fallback(), placed: where !== null, image });
+}
+
+/** Files that are not of the model but for behind it. What cannot be read is said under the list. */
+async function addLayers(files: readonly { name: string; bytes: Uint8Array }[]): Promise<void> {
+  const problems: string[] = [];
+  const alone: string[] = [];
+  const all = files.map((file) => ({ ...file, kind: layerFileOf(file.name), stem: stemOf(file.name) }));
+  const beside = (stem: string, kind: LayerFile): Uint8Array | undefined => all.find((file) => file.kind === kind && file.stem === stem)?.bytes;
+  const empty = project !== null && networkNow().box === null;
+  for (const file of all) {
+    try {
+      if (file.kind === 'geojson' || file.kind === 'dxf' || file.kind === 'shapefile') {
+        if (file.bytes.length > 120e6) throw new LayerError('is over 120 MB, which is more than a web page can take in');
+        const projection = beside(file.stem, 'projection');
+        putShapes(file.name, file.kind === 'geojson' ? readGeoJson(decode(file.bytes)) : file.kind === 'dxf' ? readDxf(decode(file.bytes)) : readShapefile(file.bytes, projection ? decode(projection) : ''));
+      } else if (file.kind === 'picture') {
+        const numbers = beside(file.stem, 'world');
+        const world = numbers ? readWorld(decode(numbers)) : null;
+        if (numbers && !world) problems.push(`The world file of ${file.name} should have six numbers, and does not.`);
+        await putPicture(file.name, file.bytes, world);
+      } else if (file.kind === 'world' && !beside(file.stem, 'picture')) {
+        // A world file that comes after its picture puts the picture where it belongs.
+        const picture = layers.find((layer): layer is PictureLayer => layer.kind === 'picture' && stemOf(layer.name) === file.stem);
+        const world = readWorld(decode(file.bytes));
+        if (!world) problems.push(`${file.name} should have six numbers, and does not.`);
+        else if (!picture) problems.push(`${file.name} says where a picture is. Add the picture with it.`);
+        else [picture.world, picture.placed] = [world, true];
+      } else if ((file.kind === 'projection' || file.kind === 'beside') && !beside(file.stem, 'shapefile')) alone.push(file.name);
+    } catch (error) {
+      if (!(error instanceof LayerError)) throw error;
+      problems.push(`${file.name} ${error.message}.`);
+    }
+  }
+  // The files that travel with a shapefile draw nothing by themselves.
+  if (alone.length) problems.push(`${list(alone)} ${alone.length === 1 ? 'goes' : 'go'} with a .shp file, which has the shapes. Add them together.`);
+  byId('layer-problem').textContent = problems.join(' ');
+  // On an empty map the drawing is what there is to look at, and to draw over.
+  if (empty && layers.length) whole = true;
+  refresh();
+}
+
+/** The map as a file for a GIS, with every number that the page can colour a part by. */
+function saveMap(): void {
+  if (!project) return;
+  const model = modelNow();
+  const run = ran(outcome) && fresh() ? outcome : null;
+  const columns: Column[] = MEASURES.flatMap((measure) => {
+    if (measure.from === 'run' && !run) return [];
+    const unit = unitOf(measure.unit, model);
+    const values = measure.from === 'run' && run ? ofRun(measure, { output: run.done.output, summary: run.done.summary, report: run.report }) : ofModel(model, measure);
+    return [{ of: measure.of, name: `${measure.name}${unit && ` (${unit})`}`, values }];
+  });
+  const file = mapFile(networkNow(), project.place, columns, baseOf(project.name));
+  const note = byId('save-map-note');
+  if (file.parts === 0) {
+    note.textContent = file.left ? 'Nothing was saved: no part of the model is on Earth in the coordinates that Streets behind it was told.' : 'Nothing was saved: the map is empty.';
+    return;
+  }
+  download(`${baseOf(project.name)}.geojson`, [file.text], 'application/geo+json');
+  note.textContent = `Saved ${count(file.parts, 'part')}${run ? ', with the results of the run' : ', without results: the model has not run since it changed'}. ${
+    file.degrees ? 'The file is in longitude and latitude.' : 'The file has the coordinates of the model as they are: say what they are, under Streets behind it, and the next one is in longitude and latitude.'}${
+    file.left ? ` ${count(file.left, 'part')} left out: not on Earth in those coordinates.` : ''}`;
+}
+
+function watchLayers(): void {
+  const input = byId<HTMLInputElement>('layer-files');
+  input.addEventListener('change', () => {
+    const files = [...(input.files ?? [])];
+    input.value = '';
+    void load(files);
+  });
+  byId('save-map').addEventListener('click', saveMap);
+}
+
 // ---------------------------------------------------------------- taking it away
 
 function download(name: string, parts: BlobPart[], type: string): void {
@@ -2703,6 +2981,7 @@ watchChart();
 watchProfile();
 watchWhen();
 watchColours();
+watchLayers();
 const PICTURES = ['map', 'chart', 'profile'] as const;
 let widths = '';
 let redraw = 0;

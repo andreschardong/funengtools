@@ -44,6 +44,17 @@ for each kind of part, light to dark on paper and the other way round in the dar
 darker. The box lists each class with its count, and a part that gets its name on the map has the number beside it. The
 peaks are SWMM's own, from its report. The choice stays in the browser (`swmm-web.colours`).
 
+"Drawings behind it" lays the visitor's own files under the model: GeoJSON, a shapefile (.shp, with its .prj when it
+has one), an ASCII DXF drawing, or a picture with its world file. The page reads them itself (`layers.ts`): no library,
+and nothing is sent anywhere. They have to be in the coordinates of the model; a file in longitude and latitude is
+carried over with the projection of the street map once the page knows what the model's coordinates are, and waits
+until then. Of a DXF drawing the lines, polylines, circles, arcs, splines and points of model space are drawn, and the
+texts, blocks, hatches and dimensions are counted and named as left out. A picture named in the model's `[BACKDROP]`
+lies at the corners given there. An empty map fits itself to the drawing, so that a network can be drawn over it. The
+layers last until the page is closed and never go into the .inp file. "Save the map" (`mapfile.ts`) writes every node,
+link, subcatchment and rain gauge as GeoJSON with its kind, its name and every number that "Colour by" knows, in
+longitude and latitude when the place of the model is known and in the model's own coordinates when it is not.
+
 To see what a change does, a version of the model is kept beside the one on the map: "Keep this version", or "Compare
 with a file" for a model on disk. Both are run, and the page says what is different in the model and in what SWMM made of
 it: the nodes that flood now and the ones that no longer do, the pipes that run full now and the ones that no longer do,
@@ -88,6 +99,11 @@ the chart; it is set by either slider, by Play or by a click in the chart.
   small turn of the streets. At most 40 tiles are on the page. What a file's coordinates are is kept in the browser by
   the file's name (`swmm-web.places`), and with a model that is kept between visits. The tests answer every tile
   themselves: none of them asks OpenStreetMap for anything.
+- A layer behind the map is drawn once, as one path of lines and one of points counted from its own corner, and then
+  only moved: a matrix on its group follows the view (`drawingMatrix` in `layers.ts`), with `vector-effect:
+  non-scaling-stroke` to keep the lines thin. A picture gets the six numbers of its world file as a matrix. A file of
+  more than 600,000 corners is refused with what to do about it. The page's policy lets pictures in from `blob:` for
+  this, and from nowhere else new.
 - The marks of the map shrink before they touch (`typicalLength` in `map.ts`): a town of a thousand manholes is
   readable from far away, and the marks are their full size again close up.
 - The table of all parts has the fields of the form (`src/swmm/edit/sheet.ts`), so a row refuses what the form refuses.
@@ -273,7 +289,7 @@ real ones.
 | `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/`, `will-the-street-flood/`, `how-big-a-pond/`, `how-big-a-rain-garden/`, `can-you-spot-a-100-year-storm/` | The page of each tool |
 | `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
 | `what-changed-in-that-swmm-model/`, `src/compare/` | The SWMM comparison: reading a model (`model.ts`), what its sections mean (`parts.ts`), the differences (`diff.ts`) and the checks (`checks.ts`) |
-| `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the desk and its drawer of tabs (`main.ts`), the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the colours of a number (`theme.ts`), the street map (`place.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
+| `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the desk and its drawer of tabs (`main.ts`), the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the colours of a number (`theme.ts`), the street map (`place.ts`), the drawings behind the map and the map as a file (`layers.ts`, `mapfile.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
 | `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
 | `engine/`, `src/swmm/engine/` | EPA SWMM 5.2.4 as WebAssembly: how it is built (`engine/build.mjs`, `shim.c`), the compiled engine, and the worker that runs a model (`run.ts`) |
 | `src/swmm/results/` | Reading SWMM's results file (`read.ts`) and report (`report.ts`), peaks and volumes (`summary.ts`), and two runs side by side (`compare.ts`) |

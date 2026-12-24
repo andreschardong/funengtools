@@ -1761,11 +1761,161 @@ test('fits every screen', { tag: '@engines' }, async ({ page }) => {
   }
 });
 
+const data = (name: string, text: string, mimeType = 'text/plain') => ({ name, mimeType, buffer: Buffer.from(text) });
+/** A picture of four pixels by three. */
+const PHOTO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVR42mOYtqoCjhimbamAI4Zp+yrgCACY4hUZOPNNBwAAAABJRU5ErkJggg==', 'base64');
+/** A lot, a road edge and a survey point that lies on MH1 of the example. */
+const LOTS = JSON.stringify({ type: 'FeatureCollection', features: [
+  { type: 'Feature', properties: { lot: 12 }, geometry: { type: 'Polygon', coordinates: [[[60, 410], [106, 410], [106, 470], [60, 470], [60, 410]]] } },
+  { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[40, 392], [420, 392]] } },
+  { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [100, 400] } },
+] });
+/** A road edge, the circle of a turnaround and a street name, as a CAD program writes them. */
+const ROADS = ['0', 'SECTION', '2', 'ENTITIES', '0', 'LINE', '8', 'ROAD', '10', '40', '20', '408', '11', '420', '21', '408',
+  '0', 'CIRCLE', '8', 'ROAD', '10', '60', '20', '300', '40', '22', '0', 'TEXT', '8', 'NAMES', '10', '200', '20', '420', '40', '5', '1', 'Maple Court', '0', 'ENDSEC', '0', 'EOF'].join('\r\n');
+/** Where a part of the drawings behind the map and a part of the map are on the screen, and how far apart their middles. */
+const apart = (page: Page, behind: string, onMap: string) => page.evaluate(([first, second]) => {
+  const middle = (part: Element): [number, number] => {
+    const box = part.getBoundingClientRect();
+    return [box.left + box.width / 2, box.top + box.height / 2];
+  };
+  const [a, b] = [middle(document.querySelector(first as string)!), middle(document.querySelector(second as string)!)];
+  return Math.hypot(a[0] - b[0], a[1] - b[1]);
+}, [behind, onMap]);
+
+test('puts drawings and a picture behind the map', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  const rows = page.locator('#layers li');
+  const drawn = page.locator('#map .under g');
+  await expect(page.locator('#layers')).toBeHidden();
+  await expect(page.locator('#map .under')).toHaveCount(0);
+  await page.setInputFiles('#layer-files', [data('lots.geojson', LOTS, 'application/geo+json'), data('roads.dxf', ROADS)]);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('lots.geojson');
+  await expect(rows.nth(1)).toContainText('roads.dxf');
+  // What a drawing has and the page does not draw is said, and not passed over.
+  await expect(rows.nth(1)).toContainText('Left out: 1 text.');
+  await expect(drawn).toHaveCount(2);
+  // A drawing is not a model: the one on the page stays, and nothing is called a mistake.
+  await expect(page.locator('#loaded')).toContainText('maple-court.inp');
+  await expect(page.locator('#problem')).toBeEmpty();
+  await expect(page.locator('#layer-problem')).toBeEmpty();
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+
+  // The survey point has the coordinates of MH1, and lies on it: as the map opens, and closer.
+  await page.locator('#floods .pick').first().click();
+  await expect(page.locator('#map > svg .chosen')).toHaveCount(1);
+  expect(await apart(page, '#map .under .layer-dots', '#map > svg .chosen')).toBeLessThan(1.5);
+  const placed = await drawn.first().getAttribute('transform');
+  await page.click('#zoom-in');
+  await expect.poll(() => drawn.first().getAttribute('transform')).not.toBe(placed);
+  expect(await apart(page, '#map .under .layer-dots', '#map > svg .chosen')).toBeLessThan(1.5);
+
+  // Out of sight and back, with the keyboard still on the box that was ticked.
+  const tick = rows.nth(0).getByRole('checkbox');
+  await tick.focus();
+  await page.keyboard.press('Space');
+  await expect(drawn.nth(0)).toBeHidden();
+  await expect(drawn.nth(1)).toBeVisible();
+  await expect(tick).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(drawn.nth(0)).toBeVisible();
+
+  // A picture with its world file. It comes from the visitor's own computer, which the security policy lets through.
+  await page.setInputFiles('#layer-files', [{ name: 'air.png', mimeType: 'image/png', buffer: PHOTO }, data('air.pgw', '100\n0\n0\n-100\n100\n450\n')]);
+  const pictures = page.locator('#map .under image');
+  await expect(pictures).toHaveCount(1);
+  await expect(pictures).toHaveAttribute('href', /^blob:/);
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(2)).toHaveText(/^air\.png\s*Remove$/);
+  await expect(page.locator('#layer-problem')).toBeEmpty();
+  // Pixels of 100 m, with the middle of the first at 100, 450: that is the ground from 50 to 450 and from 200 to 500.
+  expect(await page.evaluate(() => document.querySelector('#map .under image')!.getBoundingClientRect().width)).toBeGreaterThan(100);
+
+  // A picture alone lies over what the map shows, and says so. Its world file, when it comes, puts it in its place.
+  await page.setInputFiles('#layer-files', [{ name: 'photo.png', mimeType: 'image/png', buffer: PHOTO }]);
+  await expect(rows.nth(3)).toContainText('Laid over what the map showed.');
+  await page.setInputFiles('#layer-files', [data('photo.pgw', '100\n0\n0\n-100\n100\n450\n')]);
+  await expect(rows.nth(3)).toHaveText(/^photo\.png\s*Remove$/);
+  await expect(pictures).toHaveCount(2);
+
+  // A file that cannot be read is named, with what is wrong with it. The others stay.
+  await page.setInputFiles('#layer-files', [data('broken.geojson', '{ "type": '), data('lost.pgw', '1\n0\n0\n-1\n0\n0\n'), data('roads.dbf', 'x')]);
+  await expect(page.locator('#layer-problem')).toHaveText('broken.geojson is not JSON that can be read. lost.pgw says where a picture is. Add the picture with it. roads.dbf goes with a .shp file, which has the shapes. Add them together.');
+  await expect(rows).toHaveCount(4);
+
+  // Removed one by one. With the last, nothing is left behind the map.
+  await rows.nth(1).getByRole('button', { name: 'Remove roads.dxf' }).click();
+  await expect(rows).toHaveCount(3);
+  await expect(drawn).toHaveCount(1);
+  for (const name of ['lots.geojson', 'air.png', 'photo.png']) await page.getByRole('button', { name: `Remove ${name}` }).click();
+  await expect(page.locator('#layers')).toBeHidden();
+  await expect(page.locator('#map .under')).toHaveCount(0);
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  expect((await new AxeBuilder({ page }).include('.map-key').analyze()).violations.map(({ id }) => id)).toEqual([]);
+});
+
+test('carries a drawing in longitude and latitude to where the model is', { tag: '@engines' }, async ({ page }) => {
+  const asked = await streets(page);
+  await page.goto('/');
+  await page.setInputFiles('#files', data('toronto.inp', moved(629707, 4833202)));
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  // A block at the foot of the tower, as a web map gives it. The model is in metres, and says nothing of where.
+  const block = [[-79.388, 43.642], [-79.3862, 43.642], [-79.3862, 43.6432], [-79.388, 43.6432], [-79.388, 43.642]];
+  await page.setInputFiles('#layer-files', [data('block.geojson', JSON.stringify({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [block] } }))]);
+  const row = page.locator('#layers li');
+  await expect(row).toContainText('In longitude and latitude.');
+  await expect(page.locator('#map .under g')).toBeHidden();
+  expect(asked).toEqual([]);
+
+  await page.selectOption('#place-system', 'utm');
+  await expect(page.locator('#place-zone')).toHaveValue('17');
+  await expect(row).toHaveText(/^block\.geojson\s*Remove$/);
+  await expect(page.locator('#map .under g')).toBeVisible();
+  // The block lies in the model now: about 145 m wide, inside the 620 m of the example.
+  await expect.poll(() => page.evaluate(() => {
+    const [map, block] = ['#map', '#map .under .layer-lines'].map((part) => document.querySelector(part)!.getBoundingClientRect()) as [DOMRect, DOMRect];
+    return block.width > 30 && block.left > map.left && block.right < map.right && block.top > map.top && block.bottom < map.bottom;
+  })).toBe(true);
+  // And it waits again when the page is told that nobody knows where the model is.
+  await page.selectOption('#place-system', '');
+  await expect(row).toContainText('In longitude and latitude.');
+});
+
+test('fits an empty map to a drawing, and saves the map for a GIS', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#save-map')]);
+  expect(download.suggestedFilename()).toBe('maple-court.geojson');
+  const saved = JSON.parse(readFileSync((await download.path())!, 'utf8')) as { features: { geometry: { type: string; coordinates: unknown }; properties: Record<string, string | number> }[] };
+  const named = (name: string) => saved.features.find(({ properties }) => properties['name'] === name)!;
+  expect(named('MH1').geometry).toEqual({ type: 'Point', coordinates: [100, 400] });
+  expect(named('MH1').properties['kind']).toBe('junction');
+  expect(named('P4').geometry.type).toBe('LineString');
+  // The numbers are those of the map: the label of P4 there says 845.
+  expect(Math.round(named('P4').properties['Peak flow (L/s)'] as number)).toBe(845);
+  expect(named('P4').properties['Diameter or height (m)']).toBeGreaterThan(0);
+  expect(saved.features.filter(({ properties }) => properties['kind'] === 'subcatchment').every(({ geometry }) => geometry.type === 'Polygon')).toBe(true);
+  expect(saved.features.filter(({ properties }) => properties['kind'] === 'subcatchment').length).toBeGreaterThan(0);
+  await expect(page.locator('#save-map-note')).toHaveText(new RegExp(`^Saved ${saved.features.length} parts, with the results of the run\\. The file has the coordinates of the model as they are`));
+
+  // An empty map with a drawing behind it shows the drawing, to draw the network over.
+  await page.click('#new');
+  await page.setInputFiles('#layer-files', [data('lots.geojson', LOTS, 'application/geo+json')]);
+  await expect(page.locator('#layers li')).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => {
+    const [map, lines] = ['#map', '#map .under .layer-lines'].map((part) => document.querySelector(part)!.getBoundingClientRect()) as [DOMRect, DOMRect];
+    return lines.width > map.width * 0.5 && lines.left >= map.left && lines.right <= map.right && lines.top >= map.top && lines.bottom <= map.bottom;
+  })).toBe(true);
+  // Nothing to save on an empty map, and the page says so in place of an empty file.
+  await page.click('#save-map');
+  await expect(page.locator('#save-map-note')).toHaveText('Nothing was saved: the map is empty.');
+});
+
 test('lets only its scripts run the engine, and has a page for lost visitors', async ({ page, request }) => {
   const home = await request.get('/');
   expect(home.headers()['content-security-policy']).toContain("script-src 'self';");
-  // Pictures from this site, and street tiles from OpenStreetMap: from nowhere else.
-  expect(home.headers()['content-security-policy']).toContain("img-src 'self' https://tile.openstreetmap.org;");
+  // Pictures from this site, from the visitor's own computer (blob:), and street tiles from OpenStreetMap: from nowhere else.
+  expect(home.headers()['content-security-policy']).toContain("img-src 'self' blob: https://tile.openstreetmap.org;");
   expect(home.headers()['content-security-policy']).not.toContain('wasm-unsafe-eval');
   const script = /src="(\/assets\/[^"]+\.js)"/.exec(await home.text())?.[1];
   expect((await request.get(script!)).headers()['content-security-policy']).toContain("script-src 'self' 'wasm-unsafe-eval'");

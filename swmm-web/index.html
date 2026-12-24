@@ -125,6 +125,15 @@
             </form>
             <p id="place-problem" class="field-problem" role="alert"></p>
             <p id="place-note" class="hint place-note"></p>
+            <div class="layers-part">
+              <h3 id="layers-title">Drawings behind it</h3>
+              <ul id="layers" class="layer-list" aria-labelledby="layers-title" hidden></ul>
+              <p class="layers-row"><label class="edit drop"><span>Add a drawing or a picture</span><input id="layer-files" type="file" class="visually-hidden" multiple></label></p>
+              <p id="layer-problem" class="field-problem" role="alert"></p>
+              <p class="hint">GeoJSON, a shapefile (.shp), a DXF drawing, or a picture with its world file, in the coordinates of the model. They can be dropped on the page too. They stay until the page is closed, and are not written into the .inp file.</p>
+              <p class="layers-row"><button id="save-map" class="edit" type="button">Save the map (.geojson)</button></p>
+              <p id="save-map-note" class="hint" role="status">Every node, link and subcatchment with its numbers, for a GIS.</p>
+            </div>
           </section>
         </div>
 
@@ -299,6 +308,8 @@
         <p>To see what a change does, press “Keep this version” first, or “Compare with a file” for a model you have on disk. Both are under Versions on the desk. The page runs both and lists what is different: in the model, and in what SWMM made of it. A difference under 1% is left out, because SWMM’s own tolerances move a number that far.</p>
         <p>“Colour by”, on the map, gives every link, node or subcatchment the colour of one of its numbers: the peak flow or the velocity of a pipe, the depth of the water in a node, the runoff of a subcatchment, or something the model says itself, such as a diameter, a slope or an invert. The numbers fall into at most five classes with round edges, light for little and dark for much, and the box lists each class with the number of parts in it. Where the map has room for names, the number is written beside them. With a time picked, the map shows that time in the same classes, so a colour means the same from the first minute to the last. A part in the colour of a number no longer shows whether it flooded or ran full: pick “Whether they ran full” or “Whether they flooded” to have that back.</p>
         <p>“Streets behind it” puts a street map under the model, once you say what its coordinates are: longitude and latitude, UTM or Canada’s MTM. An empty map can start at any place you give it by latitude and longitude, and what you draw there gets real coordinates, and its lengths from them.</p>
+        <p>“Drawings behind it” puts your own lines under the model: the lots, the road edges or the survey, from a GeoJSON file, a shapefile or a DXF drawing, or an air photo with its world file. They have to be in the coordinates of the model. The one exception is a file in longitude and latitude, which the page carries over once “Streets behind it” knows what the model’s coordinates are. On an empty map the drawing fills the view, so a network can be drawn over it. Of a DXF drawing the lines, polylines, circles, arcs and points are shown; texts, blocks and hatches are counted and left out. Nothing of this goes into the .inp file, and none of it is sent anywhere.</p>
+        <p>“Save the map” writes every node, link and subcatchment into a GeoJSON file, with its kind, its name and the numbers that “Colour by” knows: the results of the last run and the numbers of the model. With a place set under “Streets behind it” the file is in longitude and latitude, and any GIS puts it in the right spot.</p>
         <p>The table of all parts lists all the junctions, all the pipes or all the subcatchments, with the same numbers as the form beside the map. Tick rows to give them one value, to add to what they have or to multiply it: every invert down by 0.3 m, every roughness to 0.013. A change to a thousand rows is one step for Undo.</p>
         <p>Up to six versions can be kept, each under a name of your own: the street as it is, the larger pipe, the pond. A table puts them side by side with the model on the map. The dot in it picks the one that everything else on the page compares with, and “Open” puts a version back on the map.</p>
         <p>A model that you draw or change is kept in this browser, so a reload does not lose it. It is nowhere else: save the .inp file to keep it. What the page has no form for, such as control rules, pollutants or LID units, stays in the file as it was and runs as it was.</p>
