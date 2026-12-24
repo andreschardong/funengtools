@@ -27,8 +27,8 @@ can be undone, SWMM runs again after it, and the model is saved as an `.inp` fil
 and its data files never leave the visitor's computer.
 
 From 1100 px of width the page is a desk, as high as the window: a toolbar with the file and the run, what SWMM found at
-the left, the map in the middle and the form of what is selected at the right. Under the map a drawer has five tabs:
-Chart, Profile, Table, Versions and Report. A tab can be shut, share the height with the map (the bar between them is
+the left, the map in the middle and the form of what is selected at the right. Under the map a drawer has six tabs:
+Chart, Profile, Table, Rules, Versions and Report. A tab can be shut, share the height with the map (the bar between them is
 dragged, or moved with the arrow keys) or have all of it; the table and the report open with all of it, and "show it on
 the map" gives the map its half back. The tab and the heights stay in the browser (`swmm-web.dock`). A window lower than
 800 px starts with the drawer shut. On a narrower screen there is no drawer, and the same parts come one under the
@@ -90,6 +90,15 @@ the kind of part that the names are, and a menu corrects it. The values are draw
 are of, and a table under the chart gives the peaks, their times, the volumes, Nash–Sutcliffe and the root mean square
 error, with the run read at the times of the measurements on a straight line between two report times (`fitOf`). They
 stay until the page is closed and are not written into the .inp file.
+
+Control rules have a form (`src/swmm/edit/rules.ts`, `src/swmm/app/rules.ts`): the Rules tab shows each rule as its
+conditions, what it does and what it does otherwise, with a menu for the kind of thing, its name, what is asked of it
+and the comparison. The rules are read the way SWMM 5.2 reads them (`controls.c`: a word is a keyword when it begins
+with the keyword's letters, in the engine's order), and the tests ask the engine itself about some ninety clauses: the
+page marks a clause exactly where SWMM stops. A change is one line of the file, so the notes and the spacing of every
+other line stay; what SWMM would stop at is said under the clause and goes nowhere. A new kind of thing takes the rest
+of its clause along (`fitCondition`, `fitAction`), so one change never leaves a rule that stops the run. Named values,
+formulas and notes are written in "The rules as text", which is the whole section as EPA's own program shows it.
 
 "Streets behind it" lays a street map under the model. A SWMM file has no word for where on Earth it is, so the visitor
 says what the coordinates are: longitude and latitude, UTM, or the MTM zones of Canada. An empty map can start at a
@@ -314,8 +323,8 @@ real ones.
 | `how-rare-was-that-storm/`, `how-much-water-runs-off/`, `how-big-a-pipe/`, `will-the-street-flood/`, `how-big-a-pond/`, `how-big-a-rain-garden/`, `can-you-spot-a-100-year-storm/` | The page of each tool |
 | `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
 | `what-changed-in-that-swmm-model/`, `src/compare/` | The SWMM comparison: reading a model (`model.ts`), what its sections mean (`parts.ts`), the differences (`diff.ts`) and the checks (`checks.ts`) |
-| `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the desk and its drawer of tabs (`main.ts`), the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the colours of a number (`theme.ts`), the street map (`place.ts`), the drawings behind the map and the map as a file (`layers.ts`, `mapfile.ts`), several parts at once (`group.ts`), their lines in one chart (`together.ts`), measured values and how a run fits them (`measured.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
-| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
+| `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the desk and its drawer of tabs (`main.ts`), the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the colours of a number (`theme.ts`), the street map (`place.ts`), the drawings behind the map and the map as a file (`layers.ts`, `mapfile.ts`), several parts at once (`group.ts`), their lines in one chart (`together.ts`), measured values and how a run fits them (`measured.ts`), the form of the control rules (`rules.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
+| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), control rules (`rules.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
 | `engine/`, `src/swmm/engine/` | EPA SWMM 5.2.4 as WebAssembly: how it is built (`engine/build.mjs`, `shim.c`), the compiled engine, and the worker that runs a model (`run.ts`) |
 | `src/swmm/results/` | Reading SWMM's results file (`read.ts`) and report (`report.ts`), peaks and volumes (`summary.ts`), and two runs side by side (`compare.ts`) |
 | `epanet-web/`, `src/epanet/app/` | The page at epanet-web.funengtools.com: its own build (`vite.epanet.config.ts`), Worker and headers, the desk (`main.ts`), its drawer (`drawer.ts`), the verdict (`verdict.ts`), the lowest and highest of every part (`extremes.ts`), the map (`network.ts`, `map.ts`) and its classes (`theme.ts`), the chart (`chart.ts`), the table (`table.ts`), what the file says of a part (`facts.ts`) and the example model |

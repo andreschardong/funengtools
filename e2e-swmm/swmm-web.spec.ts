@@ -82,9 +82,9 @@ async function drawSmall(page: Page): Promise<void> {
   await expect(note(page)).toContainText('Subcatchment S1 is drawn and drains to J1');
 }
 
-type Pane = 'chart' | 'profile' | 'table' | 'versions' | 'report';
+type Pane = 'chart' | 'profile' | 'table' | 'data' | 'versions' | 'report';
 /**
- * On a wide screen the chart, the pipes from the side, the table, the versions and the report take turns in a drawer
+ * On a wide screen the chart, the pipes from the side, the table, the rules, the versions and the report take turns in a drawer
  * under the map, and this opens one of them. A narrow screen has them all on the page, with nothing to open.
  */
 async function tab(page: Page, pane: Pane): Promise<void> {
@@ -1481,7 +1481,7 @@ test('stops a long run when asked', { tag: '@engines' }, async ({ page }) => {
   await expect(verdict(page)).toHaveText('3 nodes flood');
 });
 
-test('shares the room under the map between five tabs on a wide screen', { tag: '@engines' }, async ({ page }) => {
+test('shares the room under the map between six tabs on a wide screen', { tag: '@engines' }, async ({ page }) => {
   await open(page);
   const dock = page.locator('#dock');
   const split = page.locator('#split');
@@ -2253,4 +2253,123 @@ test('lets only its scripts run the engine, and has a page for lost visitors', a
   await expect(page.locator('h1')).toHaveText('404');
   await page.click('a.button');
   await expect(verdict(page)).toHaveText('3 nodes flood');
+});
+
+test('builds a control rule by its fields, and SWMM runs by it', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  await tab(page, 'data');
+  const rules = page.locator('#rules .rule');
+  const status = page.locator('#rules-note');
+  const text = page.locator('#rules-text');
+  const said = (part: string) => rules.locator(`.clause[data-part="${part}"]`);
+  const of = (part: string, field: string, nth = 0) => said(part).nth(nth).locator(`[data-field="${field}"]`);
+  /** Types into a field of a rule and leaves it with Enter. */
+  const typed = async (part: string, field: string, value: string, nth = 0): Promise<void> => {
+    await of(part, field, nth).fill(value);
+    await of(part, field, nth).press('Enter');
+  };
+  await expect(status).toContainText('The model has no rules');
+  const peak = page.locator('#tiles .tile').nth(2);
+  await expect(peak).toContainText('373 L/s');
+
+  // A new rule is one that SWMM takes as it stands: from the start of the run, the gate of the pond is open.
+  await page.click('#rule-add');
+  await expect(rules).toHaveCount(1);
+  await expect(status).toHaveText('1 rule. SWMM takes it as it stands.');
+  await expect(rules.locator('[data-field="name"]')).toBeFocused();
+  await expect(rules.locator('[data-field="name"]')).toHaveValue('R1');
+  await expect(text).toHaveValue('RULE R1\nIF SIMULATION TIME > 0\nTHEN ORIFICE O1 SETTING = 1');
+  await expect(note(page)).toContainText('The rule R1 is added');
+  // A rule needs a condition and something to do, so neither can be taken out.
+  await expect(rules.locator('.clause-out')).toHaveCount(0);
+
+  // Another kind of thing takes the rest of the condition along: a node, the pond first, and its depth in metres.
+  await of('if', 'subject').selectOption('NODE');
+  await expect(of('if', 'id')).toHaveValue('Pond');
+  await expect(of('if', 'ask')).toHaveValue('DEPTH');
+  await expect(of('if', 'ask').locator('option')).toHaveText(['depth', 'head', 'volume', 'lateral inflow', 'full depth']);
+  await of('if', 'relation').selectOption('<');
+  await typed('if', 'value', '5');
+  await expect(said('if').first().locator('.unit')).toHaveText('m');
+  // The pond is never 5 m deep, so the gate stays shut and the water leaves over the weir: SWMM runs by the rule.
+  await typed('then', 'value', '0');
+  await expect(text).toHaveValue('RULE R1\nIF NODE Pond DEPTH < 5\nTHEN ORIFICE O1 SETTING = 0');
+  await expect(peak).not.toContainText('373 L/s');
+  await expect(verdict(page)).toContainText('flood');
+
+  // What SWMM would stop at is said under the clause, and the file keeps what it had.
+  await typed('then', 'value', '7');
+  await expect(said('then').first().locator('.field-problem')).toHaveText('The setting of an orifice goes from 0, shut, to 1, fully open. 7 is outside that.');
+  await expect(of('then', 'value')).toHaveAttribute('aria-invalid', 'true');
+  await expect(text).toHaveValue(/SETTING = 0$/);
+  await typed('then', 'value', '0.5');
+  await expect(said('then').first().locator('.field-problem')).toHaveText('');
+  await typed('if', 'value', 'deep');
+  await expect(said('if').first().locator('.field-problem')).toHaveText('“deep” is not a number.');
+  await typed('if', 'value', '1.5');
+
+  // One more condition, with "or" before it, and what the rule does otherwise: the opposite, to start from.
+  await rules.getByRole('button', { name: 'Add a condition' }).click();
+  await expect(said('if')).toHaveCount(2);
+  await expect(of('if', 'subject', 1)).toBeFocused();
+  await of('if', 'join', 1).selectOption('OR');
+  await of('if', 'ask', 1).selectOption('CLOCKTIME');
+  // A value that the new thing can be compared with stays: 0 is midnight.
+  await expect(of('if', 'value', 1)).toHaveValue('0');
+  await typed('if', 'value', 'noon', 1);
+  await expect(said('if').nth(1).locator('.field-problem')).toContainText('“noon” is not a time.');
+  await typed('if', 'value', '12:00', 1);
+  await rules.getByRole('button', { name: 'Add what it does otherwise' }).click();
+  await expect(of('else', 'value')).toHaveValue('1');
+  await rules.locator('[data-field="priority"]').fill('2');
+  await rules.locator('[data-field="priority"]').press('Enter');
+  await rules.locator('[data-field="name"]').fill('Gate');
+  await rules.locator('[data-field="name"]').press('Enter');
+  await expect(text).toHaveValue('RULE Gate\nIF NODE Pond DEPTH < 1.5\nOR SIMULATION CLOCKTIME > 12:00\nTHEN ORIFICE O1 SETTING = 0.5\nELSE ORIFICE O1 SETTING = 1\nPRIORITY 2');
+  await expect(status).toHaveText('1 rule. SWMM takes it as it stands.');
+  await rules.locator('[data-field="priority"]').fill('first');
+  await rules.locator('[data-field="priority"]').press('Enter');
+  await expect(rules.locator('.rule-problem')).toHaveText('“first” is not a number. A rule with a higher number wins.');
+  await rules.locator('[data-field="priority"]').fill('2');
+  await rules.locator('[data-field="priority"]').press('Enter');
+  await expect(rules.locator('.rule-problem')).toHaveText('');
+  // A condition goes with its button, and the keyboard goes to the one that adds another.
+  await said('if').nth(1).locator('.clause-out').click();
+  await expect(said('if')).toHaveCount(1);
+  await expect(rules.getByRole('button', { name: 'Add a condition' })).toBeFocused();
+  expect((await new AxeBuilder({ page }).include('#rules-part').analyze()).violations.map(({ id }) => id)).toEqual([]);
+
+  // The text of the rules takes what the form has no fields for, and says where SWMM would stop.
+  await page.locator('#rules-text-part summary').click();
+  await text.fill('VARIABLE Deep = NODE Pond DEPTH\n; the gate\nRULE Gate\nIF Deep < 1.5\nAND NODE Nowhere DEPTH > 1\nTHEN ORIFICE O1 SETTING = 0.5\n');
+  await page.click('#rules-take');
+  await expect(status).toHaveText('1 rule. SWMM would stop at 1 place, marked below, and not run.');
+  await expect(page.locator('.rules-aside code')).toHaveText('VARIABLE Deep = NODE Pond DEPTH');
+  await expect(of('if', 'text', 0)).toHaveValue('Deep < 1.5');
+  await expect(said('if').nth(1).locator('.field-problem')).toHaveText('The model has no node “Nowhere”.');
+  await typed('if', 'text', 'NODE MH1 DEPTH > 1', 1);
+  await expect(status).toHaveText('1 rule. SWMM takes it as it stands.');
+  await expect(of('if', 'id', 1)).toHaveValue('MH1');
+  await expect(text).toHaveValue('VARIABLE Deep = NODE Pond DEPTH\n; the gate\nRULE Gate\nIF Deep < 1.5\nAND NODE MH1 DEPTH > 1\nTHEN ORIFICE O1 SETTING = 0.5');
+  await page.locator('#rules-text-part').evaluate((part) => { (part as HTMLDetailsElement).open = false; });
+  // Undo and Redo go through the rules as through any other change.
+  await page.click('#undo');
+  await expect(said('if').nth(1).locator('.field-problem')).toHaveText('The model has no node “Nowhere”.');
+  await page.click('#redo');
+  await expect(status).toHaveText('1 rule. SWMM takes it as it stands.');
+
+  // The rule goes with its button, and Undo brings it back.
+  await rules.getByRole('button', { name: 'Remove the rule Gate' }).click();
+  await expect(rules).toHaveCount(0);
+  await expect(note(page)).toContainText('The rule Gate is out. Undo brings it back.');
+  await expect(page.locator('#rule-add')).toBeFocused();
+  await page.click('#undo');
+  await expect(rules).toHaveCount(1);
+
+  // A rule moves a link, and an empty map has none.
+  await page.click('#new');
+  await expect(verdict(page)).toHaveText('An empty map');
+  await tab(page, 'data');
+  await page.click('#rule-add');
+  await expect(page.locator('#rules-problem')).toHaveText('A rule acts on a link: a pump, an orifice, a weir, an outlet or a conduit. The model has none yet.');
 });

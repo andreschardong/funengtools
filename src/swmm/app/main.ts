@@ -44,6 +44,8 @@ import type { Box, LinkKind, Network, Point } from './network';
 import { fieldRow, fillPanel } from './panel';
 import { placeAt, placeText, pointOf, readPlace, readSpot, spotOf, spotText, tileUrl, tilesOf, zonesOf } from './place';
 import type { Place } from './place';
+import { watchRules } from './rules';
+import type { RulesForm } from './rules';
 import { watchSheet } from './sheet';
 import type { Sheet } from './sheet';
 import { drawSide } from './profile';
@@ -2714,6 +2716,7 @@ function removeSelected(): void {
 /** What the panel was last made from. */
 /** The table of all parts, once the page is listening. */
 let sheet: Sheet | null = null;
+let rulesForm: RulesForm | null = null;
 
 let paneled: { doc: Doc; ref: Ref | null; group: Ref[]; measured: boolean } | null = null;
 function showPanel(): void {
@@ -2848,6 +2851,7 @@ function refresh(): void {
     showPanel();
     showPlace();
     sheet?.show();
+    rulesForm?.show();
   });
 }
 
@@ -3130,14 +3134,14 @@ const saveModel = (): void => {
 
 // ---------------------------------------------------------------- the drawer under the map
 
-const PANES = ['chart', 'profile', 'table', 'versions', 'report'] as const;
+const PANES = ['chart', 'profile', 'table', 'data', 'versions', 'report'] as const;
 type Pane = typeof PANES[number];
 const ROOMS = ['shut', 'half', 'full'] as const;
 type Room = typeof ROOMS[number];
 /** Where the tab of the drawer and its height are kept between visits. */
 const DOCK = 'swmm-web.dock';
 /** A picture shares the height with the map. A table and a report are read without it, until somebody says otherwise. */
-const ROOMY: Record<Pane, Room> = { chart: 'half', profile: 'half', table: 'full', versions: 'half', report: 'full' };
+const ROOMY: Record<Pane, Room> = { chart: 'half', profile: 'half', table: 'full', data: 'half', versions: 'half', report: 'full' };
 /** The tab that is open, how much room each tab gets, and the share of the height of one that has the map over it. */
 let drawer: { pane: Pane; rooms: Record<Pane, Room>; share: number } = { pane: 'chart', rooms: { ...ROOMY }, share: 42 };
 
@@ -3315,6 +3319,7 @@ byId('forget').addEventListener('click', () => {
 });
 watchVersions();
 watchPlace();
+rulesForm = watchRules({ doc: () => project?.doc ?? null, apply: (next, note) => apply(next, note) });
 sheet = watchSheet({
   doc: () => project?.doc ?? null,
   selected: () => selected,

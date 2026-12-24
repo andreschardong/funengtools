@@ -135,9 +135,11 @@ const HEADS: Partial<Record<Section, readonly string[]>> = {
 };
 
 /** Puts rows at the end of a section. A section that the file does not have yet is started where EPA's program would put it. */
-export function addRows(doc: Doc, section: Section, rows: readonly (readonly string[])[]): Doc {
-  if (rows.length === 0) return doc;
-  const added = rows.map((row) => lineOf(row));
+export const addRows = (doc: Doc, section: Section, rows: readonly (readonly string[])[]): Doc => addLines(doc, section, rows.map((row) => lineOf(row)));
+
+/** The same with lines as they are to stand in the file, for the sections that are not columns. */
+export function addLines(doc: Doc, section: Section, added: readonly string[]): Doc {
+  if (added.length === 0) return doc;
   const parts = [...doc.parts];
   const at = parts.findLastIndex((part) => part.name === section);
   if (at >= 0) {

@@ -286,6 +286,51 @@
 /* Two lines are kept for it, so that the map does not jump when it says more. */
 .map-note { min-height: 2.9em; margin-top: 8px; display: grid; align-content: center; line-height: 1.4; color: var(--ink); }
 
+/* The control rules: a rule is a card, and a clause a row of small fields that wraps where the screen is narrow. */
+.rules-part > .hint { max-width: 48em; margin-top: 4px; }
+.rules-note { margin-top: 10px; font-weight: 600; }
+.rules-note.is-wrong { color: var(--bad); }
+.rules { display: grid; gap: 14px; margin-top: 12px; }
+.rules:empty { display: none; }
+.rule { padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.rule-head { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+.rule-head > .edit { margin-left: auto; }
+.rule :is(input, select), .rules-text-part textarea { height: 38px; min-width: 0; max-width: 100%; padding: 0 6px; border: 2px solid var(--muted); border-radius: 6px; background: var(--field); color: var(--field-ink); font-size: 1rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.rule [aria-invalid='true'] { border-color: var(--bad); }
+.rule-name input { width: 12em; font-weight: 650; }
+.rule-priority input { width: 4.5em; }
+.rule-part { margin-top: 10px; }
+.rule-part > .text-button { min-height: 36px; margin-top: 2px; font-weight: 650; }
+.clauses { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+/* The word that a clause begins with stays at its left and the button that takes it out at its right, however its fields wrap between them. */
+.clause { display: grid; grid-template-columns: 4.6em minmax(0, 1fr) auto; grid-template-areas: 'join fields out' 'problem problem problem'; gap: 4px 8px; align-items: start; min-width: 0; }
+.clause.is-wrong { padding-left: 8px; border-left: 3px solid var(--bad); }
+.clause-join { grid-area: join; width: 100%; font-weight: 650; }
+span.clause-join { padding-left: 2px; line-height: 38px; }
+.clause-fields { grid-area: fields; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.clause-name { width: 7.2em; }
+.clause-value { width: 5.2em; }
+.clause-amount { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.clause-value.is-setting { width: 11em; }
+.clause-text { flex: 1 1 16em; font-family: ui-monospace, Consolas, 'Courier New', monospace; }
+.clause .unit, .clause-word { color: var(--muted); }
+.clause > .clause-out { grid-area: out; min-width: 38px; min-height: 38px; padding: 0; font-size: 1.25rem; line-height: 1; }
+.clause > .field-problem { grid-area: problem; }
+.clause > .field-problem, .rule-problem { font-size: 0.9375rem; line-height: 1.35; }
+@media (max-width: 699px) {
+  .clause { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'join out' 'fields fields' 'problem problem'; }
+  .clause-join { width: 4.6em; }
+  .clause + .clause { padding-top: 6px; border-top: 1px solid var(--line); }
+}
+.rules-aside { padding: 10px 14px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.rules-aside h3 { font-size: 1rem; }
+.rules-aside ul { margin: 6px 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.rules-aside code, .rules-text-part code { font: 400 0.9375rem/1.45 ui-monospace, Consolas, 'Courier New', monospace; overflow-wrap: anywhere; }
+.rules-text-part { margin-top: 16px; }
+.rules-text-part summary { font-weight: 650; cursor: pointer; }
+.rules-text-part .hint { max-width: 48em; margin-top: 6px; }
+.rules-text-part textarea { display: block; width: 100%; height: auto; margin: 8px 0; padding: 8px 10px; font: 400 0.9375rem/1.45 ui-monospace, Consolas, 'Courier New', monospace; resize: vertical; white-space: pre; overflow-x: auto; }
+
 /* The numbers of the part that is selected. */
 .props-part { min-width: 0; }
 .props h2 { overflow-wrap: anywhere; }
@@ -704,7 +749,7 @@ pre { margin: 12px 0 0; max-height: 70vh; overflow: auto; padding: 14px; border:
   .pane > * { flex: none; }
   .pane > :not(.pane-empty) + * { margin-top: 18px; }
   .pane-empty { color: var(--muted); max-width: 44em; }
-  .desk:not(.has-run) :is(#pane-chart, #pane-profile) > .pane-empty, #pane-profile:has(> #profile-part[hidden]) > .pane-empty, #pane-table:has(> #sheet-part[hidden]) > .pane-empty { display: block; }
+  .desk:not(.has-run) :is(#pane-chart, #pane-profile) > .pane-empty, #pane-profile:has(> #profile-part[hidden]) > .pane-empty, #pane-table:has(> #sheet-part[hidden]) > .pane-empty, #pane-data:has(> #rules-part[hidden]) > .pane-empty { display: block; }
   .part-head { gap: 6px 16px; }
 
   /* The graph: its numbers on the left, and the picture as high as the drawer. */
