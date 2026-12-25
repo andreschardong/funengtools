@@ -214,7 +214,7 @@ describe('changing the air', () => {
     expect(lying(await report(cold))).toBeGreaterThan(0);
     expect(setAirSeries(cold, 'Cold')).toBe(cold);
     // The series of the rain gauge is the rain, and SWMM stops when anything else uses it.
-    expect(problemOf(setAirSeries(warm, 'Storm'))).toBe('Storm is the series of a rain gauge, and SWMM stops when anything else uses that.');
+    expect(problemOf(setAirSeries(warm, 'Storm'))).toBe('Storm is the rain of Gauge. SWMM stops when the series of a rain gauge in use is anything else as well.');
     expect(problemOf(setAirSeries(warm, 'Frost'))).toBe('The model has no time series Frost.');
     expect(rows(done(setAirSeries(cold, '')), 'TEMPERATURE')).toEqual([]);
     expect(setAirSeries(warm, '')).toBe(warm);

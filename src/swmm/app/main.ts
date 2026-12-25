@@ -13,11 +13,12 @@ import { modelOf, parseDoc, replaceRows, writeDoc } from '../edit/doc';
 import type { Doc } from '../edit/doc';
 import { NAMES, factsOf, fieldsOf, modelFields } from '../edit/fields';
 import { addArea, addGage, addLink, addNode, areaOf, familyOf, find, lengthOf, measure, nameProblem, namesOf, perArea, place, remove, removeMany, rename, reverse, rowOf, sameRef, setBends, setCell, setOutline, troubleOf, write } from '../edit/objects';
+import { seriesFor } from '../edit/named';
 import { bendIsStraight, cornerIsStraight, pulled } from '../edit/handles';
 import type { Grip } from '../edit/handles';
 import { joinPipes, joinable, measurePipes, splitPipe } from '../edit/pipes';
 import { setSlope, slopeOf } from '../edit/slopes';
-import type { Family, Kind, Ref } from '../edit/objects';
+import type { Family, Kind, Rain, Ref } from '../edit/objects';
 import { CRASHED } from '../engine/result';
 import { runModel } from '../engine/run';
 import type { RunResult } from '../engine/run';
@@ -1127,6 +1128,13 @@ function partOf({ report, done }: Ran, chosen: Chosen): { title: string; facts: 
     facts = [['Rain', amount(rain, unit.rain)], ['Ran off', amount(system.runoffVolume, unit.volume)], ['Came out of nodes', flood > 0 ? amount(flood, unit.volume) : 'nothing'], ['Left by the outfalls', amount(out, unit.volume)]];
     // The rain that leaked into the sewers, where unit hydrographs brought any.
     if (report.leaked && report.leaked.volume > 0) facts.splice(2, 0, ['Leaked into the sewers', `${amount(report.leaked.volume, unit.volume)}, ${percent(report.leaked.share)} of the rain there`]);
+    // What evaporated, where any did: from the surface and the aquifers as depths like the rain, from the rest as a volume.
+    const { surface, aquifers, network } = report.evaporated;
+    const depths: [string, string][] = [];
+    if (surface !== null && surface > 0) depths.push(['Evaporated from the surface', amount(surface, unit.rain)]);
+    if (aquifers !== null && aquifers > 0) depths.push(['Evaporated from the aquifers', `${amount(aquifers, unit.rain)} over them`]);
+    facts.splice(1, 0, ...depths);
+    if (network !== null && network > 0) facts.push(['Evaporated from ponds and open channels', amount(network, unit.volume)]);
     strips = [
       { title: `Rain (${unit.rain}/h)`, hanging: true, lines: [line('Rain', output.series('system', 0, 'rainfall'), 'bars', 'water')] },
       { title: `Flow (${unit.flow})`, lines: [line('Flooding', output.series('system', 0, 'flooding'), 'area', 'water'), line('Runoff', output.series('system', 0, 'runoff')), line('Out of the outfalls', output.series('system', 0, 'outfallFlow'), 'line', 'second')] },
@@ -2618,13 +2626,16 @@ function endDrawing(): void {
   setTool('select');
 }
 
+/** What the first gauge of a model reads, for the note that says it was made. */
+const rainWords = ({ series, madeUp }: Rain): string => (madeUp ? 'with a made-up storm: put in your own' : `with the rain of the time series ${series}`);
+
 function closeArea(): void {
   if (!project) return;
-  const made = addArea(project.doc, corners.map(rounded), measured, decimals());
+  const made = addArea(project.doc, corners.map(rounded), measured, decimals(), seriesFor(project.doc, 'rain')[0]);
   [corners, hover] = [[], null];
   selected = { kind: 'subcatchment', id: made.id };
   const outlet = rowsOf(modelOf(made.doc), 'SUBCATCHMENTS').find(([id]) => id === made.id)?.[2] ?? '';
-  apply(made.doc, `Subcatchment ${made.id} is drawn${outlet ? ` and drains to ${outlet}` : ', and drains to nothing yet'}.${made.gage ? ` The model had no rain, so it got the gauge ${made.gage} with a made-up storm: put in your own.` : ''}`);
+  apply(made.doc, `Subcatchment ${made.id} is drawn${outlet ? ` and drains to ${outlet}` : ', and drains to nothing yet'}.${made.rain ? ` The model had no rain, so it got the gauge ${made.rain.gage} ${rainWords(made.rain)}.` : ''}`);
 }
 
 /** What a tap on the map does, with the tool that is in hand. */
@@ -2649,9 +2660,9 @@ function tapAt(clientX: number, clientY: number, more = false): void {
     return;
   }
   if (tool === 'gage') {
-    const made = addGage(doc, at, decimals());
+    const made = addGage(doc, at, decimals(), seriesFor(doc, 'rain')[0]);
     selected = { kind: 'gage', id: made.id };
-    apply(made.doc, `Rain gauge ${made.id} is on the map.`);
+    apply(made.doc, `Rain gauge ${made.id} is on the map${made.rain ? `, ${rainWords(made.rain)}` : ''}.`);
     return;
   }
   if (tool === 'subcatchment') {

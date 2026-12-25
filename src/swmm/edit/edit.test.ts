@@ -10,8 +10,10 @@ import { readReport } from '../results/report';
 import { blank } from './blank';
 import { addRows, changeRows, modelOf, parseDoc, setTitle, titleOf, writeDoc } from './doc';
 import type { Doc } from './doc';
+import { setEvaporationKind } from './evaporation';
 import { factsOf, fieldsOf, modelFields } from './fields';
 import type { Field } from './fields';
+import { seriesFor } from './named';
 import { addArea, addGage, addLink, addNode, find, measure, nameProblem, namesOf, newName, place, remove, removeMany, rename, reverse, rowOf, setCell, troubleOf } from './objects';
 import type { Kind, Ref } from './objects';
 import { curveOf, seriesOf, setCurve, setSeries } from './tables';
@@ -93,7 +95,7 @@ describe('building a model', () => {
     expect(namesOf(modelOf(doc), 'link')).toEqual(['C1', 'C2', 'C3']);
     const area = addArea(doc, [{ x: 50, y: 410 }, { x: 150, y: 410 }, { x: 150, y: 510 }, { x: 50, y: 510 }], true);
     doc = area.doc;
-    expect(area.gage).toBe('Gauge');
+    expect(area.rain).toEqual({ gage: 'Gauge', series: 'Storm', madeUp: true });
     expect(rowOf(modelOf(doc), 'SUBCATCHMENTS', area.id)).toEqual(['S1', 'Gauge', 'J1', '1', '25', '100', '0.5', '0']);
     expect(troubleOf(modelOf(doc))).toEqual([]);
     const { result, report } = await run(doc);
@@ -139,6 +141,29 @@ describe('building a model', () => {
     const { doc, id } = addGage(parseDoc(EXAMPLE), { x: 10, y: 20 });
     expect(rowOf(modelOf(doc), 'RAINGAGES', id)).toEqual(['Gauge1', 'INTENSITY', '0:10', '1.0', 'TIMESERIES', 'Storm']);
     expect(rowOf(modelOf(doc), 'SYMBOLS', id)).toEqual(['Gauge1', '10', '20']);
+  });
+
+  it('gives the first gauge a series that nothing else uses, or a storm, and says which', async () => {
+    // Two pipes and an outfall, and a series that the evaporation follows: SWMM stops when a gauge reads that.
+    let doc = parseDoc(blank(true));
+    for (const x of [0, 100]) doc = addNode(doc, 'junction', { x, y: 0 }).doc;
+    doc = addNode(doc, 'outfall', { x: 200, y: 0 }).doc;
+    for (const [from, to] of [['J1', 'J2'], ['J2', 'Out1']] as const) doc = addLink(doc, 'conduit', from, to, 100).doc;
+    const follows = setEvaporationKind(doc, 'TIMESERIES') as Doc;
+    expect(rowsOf(modelOf(follows), 'TIMESERIES').map(([name]) => name)).toEqual(['Evaporation']);
+    const free = (now: Doc): string | undefined => seriesFor(now, 'rain')[0];
+    expect(free(follows)).toBeUndefined();
+    const field = [{ x: 0, y: 10 }, { x: 100, y: 10 }, { x: 100, y: 110 }, { x: 0, y: 110 }];
+    const area = addArea(follows, field, true, 3, free(follows));
+    expect(area.rain).toEqual({ gage: 'Gauge', series: 'Storm', madeUp: true });
+    expect((await run(area.doc)).report.errors).toEqual([]);
+    // The series of the evaporation as the rain is what SWMM stops at.
+    expect((await run(setCell(area.doc, 'RAINGAGES', 'Gauge', 5, 'Evaporation'))).report.errors.join()).toContain('ERROR 158');
+    // A series that is there for the taking is the rain, and the page says that this is what it took.
+    const mine = parseDoc(writeDoc(follows).replace('[TIMESERIES]', '[TIMESERIES]\nMine 0:00 20\nMine 1:00 0'));
+    const gauge = addGage(mine, { x: 1, y: 2 }, 3, free(mine));
+    expect(gauge.rain).toEqual({ gage: 'Gauge', series: 'Mine', madeUp: false });
+    expect(rowOf(modelOf(gauge.doc), 'RAINGAGES', 'Gauge')?.at(-1)).toBe('Mine');
   });
 });
 

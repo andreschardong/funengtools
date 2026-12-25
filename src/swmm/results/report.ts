@@ -45,6 +45,12 @@ export interface Report {
   continuity: { runoff: number | null; routing: number | null; groundwater: number | null; quality: number[] };
   /** The rain that leaked into the sewers by unit hydrographs (RDII): the rain on the areas that leak, what came in of it, and that share. Nothing where SWMM worked none out. */
   leaked: { rain: number; volume: number; share: number } | null;
+  /**
+   * What evaporated. From the surface of the subcatchments as a depth over all of them, and from the aquifers as a depth
+   * over those that have one, both in the unit of the rain. From the ponds and the open channels as a volume. Null where
+   * the report has no such line.
+   */
+  evaporated: { surface: number | null; aquifers: number | null; network: number | null };
   subcatchmentRunoff: SubcatchmentRunoffRow[] | null;
   nodeDepth: NodeDepthRow[] | null;
   nodeInflow: NodeInflowRow[] | null;
@@ -81,6 +87,17 @@ function block(lines: readonly string[], title: string): string[] | null {
   return lines.slice(from, end < 0 ? undefined : end);
 }
 
+/**
+ * The lines of a balance ("Flow Routing Continuity"), from under its heading to the next line of stars. Where the runoff
+ * was read from a file its balance is one line that says so, and whoever looks on finds the numbers of the next balance.
+ */
+export function balanceIn(lines: readonly string[], title: string): readonly string[] {
+  const start = lines.findIndex((line, i) => line.trim().startsWith(title) && /^\s*\*{3,}/.test(lines[i - 1] ?? ''));
+  if (start < 0) return [];
+  const end = lines.findIndex((line, i) => i > start + 1 && /^\s*\*{3,}/.test(line));
+  return lines.slice(start + 2, end < 0 ? undefined : end);
+}
+
 function table<T>(lines: readonly string[], title: string, pattern: RegExp, make: (words: string[]) => T): T[] | null {
   const found = block(lines, title);
   if (!found) return null;
@@ -112,14 +129,14 @@ export function readReport(text: string): Report {
   // Tables give volumes in millions of gallons or of litres, with SWMM's own 7.48 gallons to a cubic foot.
   const volume = (word: string | undefined): number => num(word) * (metric ? 1000 : 1e6 / 7.48);
 
+  /** The first word of a line of a balance after its dots, or the second, which is the finer: a depth, or millions of litres or gallons. */
+  const inBalance = (title: string, label: string, column: 1 | 2): string | undefined => {
+    const line = balanceIn(lines, title).find((one) => one.trim().startsWith(`${label} ..`));
+    return line?.split(/\.{2,}/)[1]?.trim().split(/\s+/)[column - 1];
+  };
   const errorOf = (title: string): number | null => {
-    const start = lines.findIndex((line) => line.includes(title));
-    if (start < 0) return null;
-    for (const line of lines.slice(start + 1, start + 30)) {
-      const match = /Continuity Error \(%\) \.+\s*(\S+)/.exec(line);
-      if (match) return num(match[1]);
-    }
-    return null;
+    const error = inBalance(title, 'Continuity Error (%)', 1);
+    return error === undefined ? null : num(error);
   };
   const quality = lines.flatMap((line, i) => (/^\s*\*+/.test(line) && lines[i + 1]?.includes('Quality Routing Continuity')
     ? [lines.slice(i + 2, i + 25).find((next) => next.includes('Continuity Error'))] : []))
@@ -129,6 +146,10 @@ export function readReport(text: string): Report {
   const leak = (label: string): string | undefined => new RegExp(`${label} \\.+\\s+\\S+\\s+(\\S+)`).exec(text)?.[1];
   const leakShare = /RDII Ratio \.+\s+(\S+)/.exec(text)?.[1];
 
+  const surface = inBalance('Runoff Quantity Continuity', 'Evaporation Loss', 2);
+  const zones = ['Upper Zone ET', 'Lower Zone ET'].map((label) => inBalance('Groundwater Continuity', label, 2));
+  const network = inBalance('Flow Routing Continuity', 'Evaporation Loss', 2);
+
   const linkFlow = block(lines, 'Link Flow Summary')?.flatMap((line) => linkRow(line) ?? []) ?? null;
 
   return {
@@ -136,6 +157,11 @@ export function readReport(text: string): Report {
     errors: lines.map((line) => line.trim()).filter((line) => /^ERROR \d+/.test(line)),
     warnings: lines.map((line) => line.trim()).filter((line) => /^WARNING \d+/.test(line)),
     leaked: leakShare === undefined ? null : { rain: volume(leak('Sewershed Rainfall')), volume: volume(leak('RDII Produced')), share: num(leakShare) },
+    evaporated: {
+      surface: surface === undefined ? null : num(surface),
+      aquifers: zones.includes(undefined) ? null : zones.reduce((sum, zone) => sum + num(zone), 0),
+      network: network === undefined ? null : volume(network),
+    },
     continuity: {
       runoff: errorOf('Runoff Quantity Continuity'),
       routing: errorOf('Flow Routing Continuity'),

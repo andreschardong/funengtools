@@ -7,7 +7,7 @@ import { EXAMPLE } from '../app/example';
 import { runCore } from '../engine/core';
 import { changeRows, modelOf, parseDoc, writeDoc } from './doc';
 import type { Doc } from './doc';
-import { addTable, orderOf, patternOf, patternsOf, pointsOf, removeTable, renameTable, setCurveType, setNumbers, setPattern, setPatternType, tableNamed, tablesOf, usesOf } from './named';
+import { addTable, patternOf, patternsOf, pointsOf, removeTable, renameTable, setCurveType, setNumbers, setPattern, setPatternType, tableNamed, tableProblem, tablesOf, takenLabel, usesOf } from './named';
 import type { Table, TableKind } from './named';
 import { curveOf, seriesOf, setCurve, setSeries } from './tables';
 
@@ -94,6 +94,15 @@ describe('where a table is used', () => {
   });
 });
 
+describe('a time series that is something else already', () => {
+  it('is named with that in a menu, and so is one that the model has not', () => {
+    const doc = build([['EVAPORATION', 'TIMESERIES Storm']]);
+    expect(takenLabel(doc, 'other', 'storm')).toBe('storm, which is the rain of Gauge and the evaporation as well');
+    expect(takenLabel(doc, 'rain', 'Storm')).toBe('Storm, which is the evaporation as well');
+    expect(takenLabel(doc, 'other', 'Snowfall')).toBe('Snowfall (not in the model)');
+  });
+});
+
 describe('the tables of a model', () => {
   const doc = build([['CURVES', 'Lift  PUMP4  0  0\nLift  2  50'], ['PATTERNS', `Hours  HOURLY  ${ONES(6)}\nHours  ${ONES(6)}\nHours  ${ONES(6)}\nHours  ${ONES(6)}\nDays  daily  ${ONES(7)}`]]);
 
@@ -171,7 +180,7 @@ describe('the numbers of a table', () => {
     expect(errorsOf(await report(asWritten('CURVES', 'Lift', 'Lift PUMP4 0 0\nLift 2 50\nLift 2 60')))).toMatch(/ERROR \d+/);
     // A date before a time says which day it is, and the day after may begin at midnight again.
     const days = must(setNumbers(doc, table('series', 'Storm'), '07/01/2026 23:00 5\n07/02/2026 0:00 9\n1:00 2'));
-    expect(orderOf(modelOf(days), table('series', 'Storm'))).toBeNull();
+    expect(tableProblem(modelOf(days), table('series', 'Storm'))).toBeNull();
     expect(pointsOf(modelOf(days), table('series', 'Storm'))).toEqual([{ x: 23, y: 5 }, { x: 24, y: 9 }, { x: 25, y: 2 }]);
     expect(errorsOf(await report(days))).toBe('');
   });

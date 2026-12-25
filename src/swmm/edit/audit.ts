@@ -5,22 +5,26 @@
 import { hasElevationOffsets, isDynamic, isMetric, key, numberOf, rowsOf } from '../../compare/model';
 import type { Model, Row, Section } from '../../compare/model';
 import { count } from '../../compare/words';
+import { balanceIn } from '../results/report';
 import { modelOf } from './doc';
 import type { Doc } from './doc';
 import { aquifersOf, groundwaterOf, restingOn } from './groundwater';
 import { lidsOf, spotsFor } from './lids';
-import { KIND_NAME, tablesOf, usesOf } from './named';
+import { KIND_NAME, tableHazard, tableProblem, tablesOf, usesOf } from './named';
 import { HOME, find, namesOf, optionText, rowOf, troubleOf, write } from './objects';
+import { evaporationHazards, evaporationOf, idleRecovery } from './evaporation';
 import { hydrographsOf, leakOf, leaksCount, strayLeaks, takersOf } from './rdii';
+import type { Table } from './named';
 import type { Kind, Ref } from './objects';
 import { airOf, lyingOn, packTrouble, snowpacksOf } from './snow';
 
-export const FINDING_KINDS = ['stops', 'run', 'uphill', 'flat', 'gentle', 'steep', 'offset', 'rim', 'crest', 'smaller', 'deadend', 'alone', 'ground', 'never', 'unused'] as const;
+export const FINDING_KINDS = ['stops', 'run', 'wrong', 'uphill', 'flat', 'gentle', 'steep', 'offset', 'rim', 'crest', 'smaller', 'deadend', 'alone', 'ground', 'never', 'unused'] as const;
 export type FindingKind = typeof FINDING_KINDS[number];
 /** What each kind of finding is called at the head of its list. The lists come in the order of `FINDING_KINDS`. */
 export const FINDING_TITLES: Record<FindingKind, string> = {
   stops: 'SWMM would stop here',
   run: 'From the last run',
+  wrong: 'Goes wrong without a word',
   uphill: 'Pipes that run uphill',
   flat: 'Pipes with no fall',
   gentle: 'Pipes below the least slope',
@@ -40,6 +44,7 @@ export const FINDING_TITLES: Record<FindingKind, string> = {
 export const FINDING_NOTES: Record<FindingKind, string> = {
   stops: 'SWMM does not run a model that has these.',
   run: 'What SWMM said, or showed, when it ran the model as it is now.',
+  wrong: 'SWMM runs with these and has no warning for them, and its numbers are not what the file means.',
   uphill: 'SWMM’s dynamic wave runs such a pipe all the same. Water that runs down it, from its end to its start, has a minus in the results. A pipe that was drawn the wrong way round looks just like this.',
   flat: 'SWMM gives each a fall of 0.001 ft, a third of a millimetre, and says so in its report (warning 04).',
   gentle: 'SWMM works with the least slope in their place, and says so in its report (warning 05).',
@@ -196,9 +201,19 @@ export function auditOf(doc: Doc): Finding[] {
   const shown = (inFeet: number): string => `${write(feet.back(inFeet), 3)} ${unit}`;
   const level = (inFeet: number): string => write(feet.back(inFeet), 3);
 
+  const called = ({ kind, name }: Table): string => `${KIND_NAME[kind].charAt(0).toUpperCase()}${KIND_NAME[kind].slice(1)} ${name}`;
+  for (const table of tablesOf(model)) {
+    const problem = tableProblem(model, table);
+    const hazard = problem === null ? tableHazard(model, table) : null;
+    if (problem !== null) say('stops', null, `${called(table)}: ${problem}`);
+    if (hazard !== null) say('wrong', null, `${called(table)}: ${hazard}`);
+  }
   for (const pack of snowpacksOf(model)) if (pack.problem) say('stops', null, `Snow pack ${pack.name}: ${pack.problem}`);
   const air = airOf(model);
   if (air.problem) say('stops', null, air.problem);
+  const evaporation = evaporationOf(model);
+  if (evaporation.problem) say('stops', null, evaporation.problem);
+  for (const says of evaporationHazards(doc)) say('wrong', null, says);
   for (const aquifer of aquifersOf(model)) if (aquifer.problem) say('stops', null, `Aquifer ${aquifer.name}: ${aquifer.problem}`);
   for (const lid of lidsOf(model)) if (lid.problem) say('stops', null, `LID control ${lid.name}: ${lid.problem}`);
   for (const hydrograph of hydrographsOf(model)) if (hydrograph.problem) say('stops', null, `Unit hydrograph ${hydrograph.name}: ${hydrograph.problem}`);
@@ -323,6 +338,8 @@ export function auditOf(doc: Doc): Finding[] {
     say('never', null, 'Snow packs lie on the ground and the air follows no temperature, so nothing ever falls as snow. The Data tab has the air, under Snow packs.');
   }
   for (const pack of snowpacksOf(model)) if (pack.hazard) say('never', null, `Snow pack ${pack.name}: ${pack.hazard}`);
+  const drying = idleRecovery(model);
+  if (drying !== null) say('never', null, drying);
   // Rain that leaks in and brings nothing: an area of 0, a response with no time to its peak, a model that says to leave it out.
   const leaking = namesOf(model, 'node').filter((node) => leakOf(model, node)?.problem === null);
   for (const node of leaking) if (numberOf(leakOf(model, node)?.area) === 0) say('never', find(model, 'node', node) ?? null, `${node} takes the rain that leaks in from an area of 0, which brings nothing.`);
@@ -385,7 +402,7 @@ export function warningsIn(report: string): Warning[] {
 const OFF = 5;
 /** The share of routing steps that SWMM left without an answer, in percent: more than this and the page says so. */
 const UNSETTLED = 5;
-const BALANCES: readonly (readonly [RegExp, string])[] = [[/Runoff Quantity Continuity/, 'runoff'], [/Flow Routing Continuity/, 'flow routing'], [/Groundwater Continuity/, 'groundwater']];
+const BALANCES: readonly (readonly [heading: string, words: string])[] = [['Runoff Quantity Continuity', 'runoff'], ['Flow Routing Continuity', 'flow routing'], ['Groundwater Continuity', 'groundwater']];
 
 /**
  * What the last run adds: the warnings of SWMM that the file did not already give away, a balance of water that does not
@@ -400,9 +417,9 @@ export function auditOfRun(report: string, model: Model, before: readonly Findin
     const ref = family && family !== 'rule' && id !== '' ? find(model, family, id) : null;
     found.push({ kind: 'run', ref, warning: number, says: (WARNING_WORDS[number] ?? `SWMM gave its warning ${number} for $.`).replace('$', id === '' ? 'the model' : id) });
   }
+  const lines = report.split(/\r\n|\n|\r/);
   for (const [heading, words] of BALANCES) {
-    const part = heading.exec(report);
-    const error = part ? /Continuity Error \(%\) \.+\s+(-?[\d.]+)/.exec(report.slice(part.index)) : null;
+    const error = /Continuity Error \(%\) \.+\s*(-?[\d.]+)/.exec(balanceIn(lines, heading).join('\n'));
     if (error && Math.abs(Number(error[1])) >= OFF) {
       found.push({ kind: 'run', ref: null, says: `The ${words} does not add up: SWMM’s own balance is ${Math.abs(Number(error[1]))}% off. Past some 10% its manual says the results must be questioned. Steps that are too long and pipes that are too short are the usual reasons.` });
     }

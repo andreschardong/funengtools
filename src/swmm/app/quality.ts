@@ -10,7 +10,7 @@ import type { Doc } from '../edit/doc';
 import { optionText } from '../edit/objects';
 import { unitsOf } from '../edit/fields';
 import type { Units } from '../edit/fields';
-import { seriesFor } from '../edit/named';
+import { clashOf, seriesFor, takenLabel } from '../edit/named';
 import {
   CONCENTRATIONS, CONCENTRATION_WORDS, addLanduse, addPollutant, buildupOf, coveredBy, coverOf, landuseNamed, landuseTrouble, landusesOf, massOf, pollutantNamed, pollutantUses, pollutantValue, pollutantsOf,
   removeLanduse, removePollutant, renameLanduse, renamePollutant, setBuildup, setPollutant, setSweeping, setWashoff, strayLines, washoffOf,
@@ -125,9 +125,12 @@ export function watchQuality(host: Host): QualityForm {
     const data = (kind: 'buildup' | 'washoff', name: string): Record<string, string> => ({ 'data-field': kind, 'data-pollutant': pollutant.name, 'data-part': name });
     const grows = (name: BuildupField, label: string, of: string, hint = ''): HTMLElement => field(`up-${id}-${name}`, label, box(`up-${id}-${name}`, up.numbers[{ c1: 0, c2: 1, c3: 2 }[name as 'c1' | 'c2' | 'c3']] ?? '', data('buildup', name)), of, hint);
     const goes = (name: WashoffField, label: string, of: string, hint = ''): HTMLElement => field(`off-${id}-${name}`, label, box(`off-${id}-${name}`, off.numbers[{ c1: 0, c2: 1, sweep: 2, bmp: 3 }[name as 'c1' | 'c2' | 'sweep' | 'bmp']] ?? '', data('washoff', name)), of, hint);
-    const series = seriesFor(host.doc() as Doc, 'other');
+    const doc = host.doc() as Doc;
+    const series = seriesFor(doc, 'other');
     const dry = (Number(optionText(model, 'DRY_DAYS')) || 0) === 0;
     const follows = up.numbers[2];
+    const isTaken = up.kind === 'EXT' && !series.some((name) => key(name) === key(follows));
+    const clash = isTaken ? clashOf(doc, 'other', follows) : null;
     const said = [up.problem, off.problem].filter((one): one is string => one !== null).join(' ');
     return h('div', { class: 'lid-layer quality-pair', role: 'group', 'aria-label': pollutant.name, 'data-pollutant': pollutant.name },
       h('h3', null, pollutant.name),
@@ -142,7 +145,7 @@ export function watchQuality(host: Host): QualityForm {
         ...(up.kind === 'EXP' ? [grows('c2', 'Rate', 'a day', 'The part of what is still missing that comes in a day, roughly.')] : []),
         ...(up.kind === 'SAT' ? [grows('c3', 'Half of it is there after', 'days')] : []),
         ...(up.kind === 'EXT' ? [
-          field(`up-${id}-c3`, 'Time series', menu(`up-${id}-c3`, follows, [...(series.some((name) => key(name) === key(follows)) ? [] : [[follows, `${follows}, which is not free for it`] as const]), ...series.map((name) => [name, name] as const)], data('buildup', 'c3')), '', `What builds up in a day, in ${per}, as the series has it.`, true),
+          field(`up-${id}-c3`, 'Time series', menu(`up-${id}-c3`, follows, [...(isTaken ? [[follows, takenLabel(doc, 'other', follows)] as const] : []), ...series.map((name) => [name, name] as const)], data('buildup', 'c3')), '', `What builds up in a day, in ${per}, as the series has it.${clash ? ` ${clash.why} Pick another, or make one under Time series in the menu above.` : ''}`, true),
           grows('c2', 'The series is multiplied by', ''),
         ] : []),
         field(`up-${id}-per`, 'Counted for each', menu(`up-${id}-per`, up.per, [['AREA', `${units.area === 'ha' ? 'hectare' : 'acre'} of the land use`], ['CURB', 'unit of curb length']], data('buildup', 'per')), '', '', true),
@@ -217,8 +220,10 @@ export function watchQuality(host: Host): QualityForm {
       return;
     }
     const model = modelOf(doc);
-    // What the form says depends on every line of the six sections, on the series that are free and on the units.
-    const sign = JSON.stringify([what, picked[what], (['POLLUTANTS', 'LANDUSES', 'BUILDUP', 'WASHOFF', 'COVERAGES', 'LOADINGS', 'TREATMENT'] as const).map((section) => rowsOf(model, section)), pollutantsOf(model).map((one) => pollutantUses(model, one.name)), seriesFor(doc, 'other'), unitsOf(model), optionText(model, 'DRY_DAYS')]);
+    // What the form says depends on every line of these sections, on the series that are free, on what else the series of a
+    // build-up is, which its menu says by the names of the parts that have it, and on the units.
+    const taken = rowsOf(model, 'BUILDUP').flatMap((row) => (key(row[2] ?? '').startsWith('EXT') ? [[takenLabel(doc, 'other', row[5] ?? ''), clashOf(doc, 'other', row[5] ?? '')]] : []));
+    const sign = JSON.stringify([what, picked[what], (['POLLUTANTS', 'LANDUSES', 'BUILDUP', 'WASHOFF', 'COVERAGES', 'LOADINGS', 'TREATMENT'] as const).map((section) => rowsOf(model, section)), pollutantsOf(model).map((one) => pollutantUses(model, one.name)), seriesFor(doc, 'other'), taken, unitsOf(model), optionText(model, 'DRY_DAYS')]);
     if (!force && sign === drawn) return;
     drawn = sign;
     draw(doc, what);

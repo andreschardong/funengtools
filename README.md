@@ -115,16 +115,18 @@ at or under the limit, none smaller than it was, and the example's flooding gone
 
 The Audit tab is a second look at the model (`src/swmm/edit/audit.ts`, `src/swmm/app/audit.ts`), made from the file
 before SWMM runs. It has a list for each kind of finding. First what SWMM would stop at: what the page's own forms
-mark, an outfall with more than one link, and under a kinematic wave or steady flow a pipe that runs uphill, a
-junction with two ways out and an orifice, weir or outlet that leaves a node which is no storage. Then what SWMM runs
-with and warns of: a flat pipe (warning 04), a pipe below MIN_SLOPE (05), a pipe that falls more than it is long (08),
-an end below the bottom of its node (03), a rim below the top of a link (02) and an opening below the node it leads to
-(10). Then what SWMM runs with and has no word for: a pipe that runs uphill under the dynamic wave, a round pipe
-smaller than one that runs into it, a node that nothing leaves or that has no link, a subcatchment with no width or no
-slope, snow packs with no air temperature, a build-up with no dry days before the run, and gauges, tables, aquifers,
-snow packs, LID controls and unit hydrographs that nothing uses. Under a kinematic wave SWMM takes the water at a node that nothing
-leaves out of the model, as at an outfall, and reports it as outflow; the audit says where. A line with a part has a
-button that shows it on the map.
+mark, a line of a time series, a curve or a pattern that it cannot read, an outfall with more than one link, and under
+a kinematic wave or steady flow a pipe that runs uphill, a junction with two ways out and an orifice, weir or outlet
+that leaves a node which is no storage. Then what SWMM runs with and gets wrong without a word, such as an evaporation
+that shares its time series or a date that it takes for a time. Then what it runs with and warns of: a flat pipe
+(warning 04), a pipe below MIN_SLOPE (05), a pipe that falls more than it is long (08), an end below the bottom of its
+node (03), a rim below the top of a link (02) and an opening below the node it leads to (10). Then what SWMM runs with
+and has no word for: a pipe that runs uphill under the dynamic wave, a round pipe smaller than one that runs into it, a
+node that nothing leaves or that has no link, a subcatchment with no width or no slope, snow packs with no air
+temperature, a build-up with no dry days before the run, a pattern for the drying ground that is not of twelve months,
+and gauges, tables, aquifers, snow packs, LID controls and unit hydrographs that nothing uses. Under a kinematic wave
+SWMM takes the water at a node that nothing leaves out of the model, as at an outfall, and reports it as outflow; the
+audit says where. A line with a part has a button that shows it on the map.
 
 The six warnings are worked out as SWMM works them out (`link.c`, `node.c`): in feet, with its least fall of 0.001 ft,
 and with its two ways of turning a length into feet, a division for round shapes and a product for the rest, which
@@ -161,13 +163,29 @@ error, with the run read at the times of the measurements on a straight line bet
 stay until the page is closed and are not written into the .inp file.
 
 The Data tab (`src/swmm/app/data.ts`) has what a model keeps under a name of its own, and a menu says which it shows:
-time series, curves, patterns, transects or the control rules. A table is its name, its kind, its numbers as lines of text and a
-picture of them (`src/swmm/edit/named.ts`). The places where a line of the file names a table are the places where
-SWMM 5.2 looks one up (every `project_findObject` for a series, a curve or a pattern in its source), and the tests ask
-the engine about each of the twenty-six: with another name in its own section alone the run stops, and with another
-name through the page it runs as before, because the name goes to every line that uses it, the rules among them. A
-table that is still used is not removed, and the page says what uses it. The times of a series and the first numbers of
-a curve go up (`table_validate` in `table.c`), which the forms of a rain gauge and of a pond now refuse as well.
+time series, curves, patterns, transects or the control rules. A table is its name, its kind, its numbers as lines of
+text and a picture of them (`src/swmm/edit/named.ts`). The places where a line of the file names a table are the places
+where SWMM 5.2 looks one up (every `project_findObject` for a series, a curve or a pattern in its source), and the
+tests ask the engine about each of the twenty-six: with another name in its own section alone the run stops, and with
+another name through the page it runs as before, because the name goes to every line that uses it, the rules among
+them. A table that is still used is not removed, and the page says what uses it. The times of a series and the first
+numbers of a curve go up (`table_validate` in `table.c`), which the forms of a rain gauge and of a pond now refuse as
+well. The curve of a shape has rules of its own, and SWMM keeps to them whether a pipe has the shape or not
+(`shape.c`).
+
+The lines of a time series are read word for word as SWMM reads them (`readSeries` in `src/compare/rain.ts`, after
+`table_readTimeseries` in `table.c`), and that is not as a person does. A date has its month first: 13/06/2026 is none,
+and SWMM takes it for a time of 13 hours. It stops at the clock time that comes after it, and with the value straight
+after it runs on. 07/01/26 is a day of the year 26, and 1:00PM is 1:00. A number ends at the first letter beyond ASCII:
+5° is 5, but −5 with the minus sign of a printed text is 0. A time counts from the midnight of the last date before it,
+and with none from the start of the run. Of a line SWMM reads forty words and says nothing of the others, and it takes
+no more than 1,023 bytes at once: the rest is a line of its own to it, at which it stops, or which gives readings to a
+series that nobody made, or which begins another section with the lines below. The page says these things at the table
+and in the audit, and also what SWMM stops at in a line, whether anything uses the table or not. The tests put the
+series to the engine as the inflow at a node and compare what comes in there through the run. What is typed or pasted
+has to be a plain date and a plain time. What was read stays for as long as the lines of its section do (`onceIn` in
+`src/swmm/edit/doc.ts`), so that a series of a hundred thousand readings is not read again after every change to a
+pipe.
 
 A transect is the fourth kind of table (`src/swmm/edit/transects.ts`): the cross-section of a channel in the HEC-2
 lines of [TRANSECTS], with its ground as text and as a picture, the roughness of the channel and of the two banks, and
@@ -208,15 +226,14 @@ removed. Treatment and the pollutants of a node's inflows have no form yet and s
 
 Aquifers are one more part of the Data tab (`src/swmm/edit/groundwater.ts`, `src/swmm/app/groundwater.ts`), and the
 form of a subcatchment has the aquifer that it sits on, the node that its groundwater goes to and the numbers of the
-flow ([AQUIFERS], [GROUNDWATER]). The lines are read as `gwater.c` reads them: thirteen words for an aquifer and
-eleven for a subcatchment, stars for what is left to the aquifer, the last line of a subcatchment in place of an
-earlier one, and one error number for eleven different things wrong with a soil, which the page tells apart. Two
-things in the code are not what one would take from the manual. The coefficients of the flow count in m³/s for each
-hectare (cfs for each acre) whatever the flow unit of the model: a test asks the engine. And the tension slope is
-divided by the factor for feet and metres, not by the one for inches and millimetres: that is how `gwater.c` reads
-it, and the manual says inches or mm. The
-model's own form has a steady evaporation ([EVAPORATION] CONSTANT) where the file says it no other way. A formula of
-[GWF] is kept as the file has it, and the form says when one takes the place of the numbers.
+flow ([AQUIFERS], [GROUNDWATER]). The lines are read as `gwater.c` reads them: thirteen words for an aquifer and eleven
+for a subcatchment, stars for what is left to the aquifer, the last line of a subcatchment in place of an earlier one,
+and one error number for eleven different things wrong with a soil, which the page tells apart. Two things in the code
+are not what one would take from the manual. The coefficients of the flow count in m³/s for each hectare (cfs for each
+acre) whatever the flow unit of the model: a test asks the engine. And the tension slope is divided by the factor for
+feet and metres, not by the one for inches and millimetres: that is how `gwater.c` reads it, and the manual says inches
+or mm. The model's own form has the evaporation. A formula of [GWF] is kept as the file has it, and the form says when
+one takes the place of the numbers.
 
 Snow packs are one more part of the Data tab (`src/swmm/edit/snow.ts`, `src/swmm/app/snow.ts`): the melt on the plowed
 part of the paved ground, on the rest of it and on the open ground, where the plow takes the snow ([SNOWPACKS]), and
@@ -243,6 +260,28 @@ word, and the page says that it is. On a change the page writes the lines of one
 its gauge, all months, then the months. The report reader (`results/report.ts`) takes the volume that leaked in and its
 share of the rain from the report, and the chart of the whole model has them among its numbers.
 
+The evaporation is a group of the model's own form (`src/swmm/edit/evaporation.ts`): a steady rate, twelve rates by the
+month or a time series ([EVAPORATION] CONSTANT, MONTHLY, TIMESERIES), whether anything evaporates from the surface
+while it rains (DRY_ONLY) and the monthly pattern by which the ground dries (RECOVERY). The lines are read as
+`climate.c` reads them: a keyword by its beginning, a later way in place of an earlier one, and the two ways that need
+a climate file shown where the file has one and not offered otherwise. A change is one line of the file, and its
+comment stays. From one way to another the page keeps the rates that the run has: a month's rate becomes a series with
+a reading for each month of the run, and a series becomes its mean. Rates that stand in a file it does not read, and
+the form says that any other way begins at 0 then.
+
+SWMM runs with four things in an evaporation that follows a time series, or goes below 0, and gets them wrong without a
+word. Under way a reading holds from its time until the next one, but at the start SWMM does not look back for the
+reading that holds then (`climate_initState`): it begins with the first of the series, or the first from the day of the
+start on, so that a series with one reading a month can give a whole run the rate of two months before. A series keeps
+one place for everything that follows it (`thisEntry` in `table.c`), so an inflow, an outfall or an unused gauge on the
+series of the evaporation moves it on for both. What the file adds by the month ([ADJUSTMENTS]) is added again at every
+step. And a rate below 0 makes water. `ratesBy` goes through the readings as the engine does, the tests hold the two
+side by side, the audit names all four, and the form says the first of them under the readings and makes none of the
+others. Readings that stand in a file are not checked: the form says at the name of the file what to look for in it.
+The report reader takes what evaporated from the surface and from the aquifers (depths) and from ponds and open
+channels (a volume), each from its own balance: with a runoff that comes from a file that of the runoff is not there,
+and the first line of evaporation in the report is another's (`balanceIn` in `results/report.ts`).
+
 The forms of the Data tab are drawn again one frame after a change, and by then the keyboard can be in the next field
 with half a number typed. `typingOf` and `retype` (`src/shared/dom.ts`) carry that typing and its selection over to the
 new field. The browsers differ here: Chrome reports a change for a field that leaves the page with typing in it, and
@@ -254,9 +293,9 @@ runs.
 The form of a junction, a pond or a divider has the water that comes in by itself (`comingIn` in
 `src/swmm/edit/fields.ts`): the steady inflow of [DWF] with a menu for each kind of pattern that the model has, and an
 inflow that follows a time series ([INFLOWS]) with what each reading is multiplied by. SWMM stops when the series of a
-rain gauge is used by anything else (`gage_validate` in `gage.c`), so `seriesFor` offers a gauge the series that
-nothing else uses, and an inflow or an outfall the series that no gauge reads. The table of all parts has the same
-fields as columns.
+rain gauge is used by anything else (`gage_validate` in `gage.c`), and the evaporation needs a series of its own, so
+`seriesFor` offers a gauge, the evaporation and everything else only the series that nothing of another sort uses. One
+that a file shares all the same is shown with what else it is. The table of all parts has the same fields as columns.
 
 Control rules have a form (`src/swmm/edit/rules.ts`, `src/swmm/app/rules.ts`): the Data tab shows each rule as its
 conditions, what it does and what it does otherwise, with a menu for the kind of thing, its name, what is asked of it
@@ -491,7 +530,7 @@ real ones.
 | `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
 | `what-changed-in-that-swmm-model/`, `src/compare/` | The SWMM comparison: reading a model (`model.ts`), what its sections mean (`parts.ts`), the differences (`diff.ts`) and the checks (`checks.ts`) |
 | `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the desk and its drawer of tabs (`main.ts`), the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the colours of a number (`theme.ts`), the street map (`place.ts`), the drawings behind the map and the map as a file (`layers.ts`, `mapfile.ts`), several parts at once (`group.ts`), their lines in one chart (`together.ts`), measured values and how a run fits them (`measured.ts`), the Data tab with the tables of a model (`data.ts`), the form of the control rules (`rules.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
-| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), every table and where it is used (`named.ts`), the cross-sections of channels (`transects.ts`), LID controls and where they are put (`lids.ts`), pollutants and land uses (`quality.ts`), aquifers and groundwater (`groundwater.ts`), snow packs and the air (`snow.ts`), unit hydrographs and the rain that leaks into a sewer (`rdii.ts`), splitting and joining pipes (`pipes.ts`), a slope for a pipe (`slopes.ts`), bends and corners (`handles.ts`), sizes from a run (`sizing.ts`), the audit (`audit.ts`), control rules (`rules.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
+| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), every table and where it is used (`named.ts`), the cross-sections of channels (`transects.ts`), LID controls and where they are put (`lids.ts`), pollutants and land uses (`quality.ts`), aquifers and groundwater (`groundwater.ts`), snow packs and the air (`snow.ts`), unit hydrographs and the rain that leaks into a sewer (`rdii.ts`), the evaporation (`evaporation.ts`), splitting and joining pipes (`pipes.ts`), a slope for a pipe (`slopes.ts`), bends and corners (`handles.ts`), sizes from a run (`sizing.ts`), the audit (`audit.ts`), control rules (`rules.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
 | `engine/`, `src/swmm/engine/` | EPA SWMM 5.2.4 as WebAssembly: how it is built (`engine/build.mjs`, `shim.c`), the compiled engine, and the worker that runs a model (`run.ts`) |
 | `src/swmm/results/` | Reading SWMM's results file (`read.ts`) and report (`report.ts`), peaks and volumes (`summary.ts`), and two runs side by side (`compare.ts`) |
 | `epanet-web/`, `src/epanet/app/` | The page at epanet-web.funengtools.com: its own build (`vite.epanet.config.ts`), Worker and headers, the desk (`main.ts`), its drawer (`drawer.ts`), the verdict (`verdict.ts`), the lowest and highest of every part (`extremes.ts`), the map (`network.ts`, `map.ts`) and its classes (`theme.ts`), the chart (`chart.ts`), the table (`table.ts`), what the file says of a part (`facts.ts`) and the example model |

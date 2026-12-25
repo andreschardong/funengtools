@@ -7,7 +7,7 @@ import { byId, h, retype, typingOf } from '../../shared/dom';
 import { modelOf } from '../edit/doc';
 import type { Doc } from '../edit/doc';
 import { unitsOf } from '../edit/fields';
-import { seriesFor } from '../edit/named';
+import { clashOf, seriesFor, takenLabel } from '../edit/named';
 import { namesOf } from '../edit/objects';
 import {
   SURFACE_WORDS, addSnowpack, airOf, lyingOn, meltValue, removalValue, removeSnowpack, renameSnowpack, setAirSeries, setMelt, setRemoval, setSnow, snowValue, snowpackNamed, snowpacksOf,
@@ -47,17 +47,19 @@ export function watchSnow(host: Host): SnowForm {
     const degree = units.metric ? '°C' : '°F';
     const now = airOf(model);
     const free = seriesFor(doc, 'other');
+    const isTaken = now.source === 'series' && !free.some((one) => key(one) === key(now.name));
+    const clash = isTaken ? clashOf(doc, 'other', now.name) : null;
     const number = (name: MeltField, label: string, of = '', hint = ''): HTMLElement => field(`air-${name}`, label, box(`air-${name}`, meltValue(model, name), { 'data-field': 'melt', 'data-part': name }), of, hint);
     const warm = units.metric ? '21 °C' : '70 °F';
     const follows = now.source === 'file'
       ? h('p', { class: 'table-uses' }, `The air temperature comes from the climate file ${now.name}, which the page keeps as the file names it.`)
       : field('air-series', 'Air temperature follows', menu('air-series', now.source === 'series' ? now.name : '', [
         ['', `Nothing: ${warm} all through`],
-        ...(now.source === 'series' && !free.some((one) => key(one) === key(now.name)) ? [[now.name, `${now.name} (not free for it)`] as const] : []),
+        ...(isTaken ? [[now.name, takenLabel(doc, 'other', now.name)] as const] : []),
         ...free.map((one) => [one, one] as const),
       ], { 'data-field': 'series' }), '', free.length === 0 && now.source !== 'series'
         ? `A time series of temperatures in ${degree}, made under Time series in the menu above. Without one nothing falls as snow.`
-        : `A time series of temperatures in ${degree}. Without one nothing falls as snow.`, true);
+        : `A time series of temperatures in ${degree}. Without one nothing falls as snow.${clash ? ` ${clash.why} Pick another, or make one under Time series in the menu above.` : ''}`, true);
     return h('div', { class: 'table-card quality-card snow-air', role: 'group', 'aria-labelledby': 'air-title' },
       h('h3', { id: 'air-title' }, 'The air, for the whole model'),
       h('p', { class: 'field-problem table-problem', role: 'alert', 'data-said': now.problem ?? '' }, now.problem ?? ''),
@@ -156,7 +158,10 @@ export function watchSnow(host: Host): SnowForm {
       return;
     }
     const model = modelOf(doc);
-    const sign = JSON.stringify([picked, rowsOf(model, 'SNOWPACKS'), rowsOf(model, 'TEMPERATURE'), rowsOf(model, 'SUBCATCHMENTS').map((row) => [row[0], row[8]]), seriesFor(doc, 'other'), unitsOf(model)]);
+    // The menu of the air says what else its series is, by the names of the parts that have it.
+    const { source, name: follows } = airOf(model);
+    const taken = source === 'series' ? [takenLabel(doc, 'other', follows), clashOf(doc, 'other', follows)] : null;
+    const sign = JSON.stringify([picked, rowsOf(model, 'SNOWPACKS'), rowsOf(model, 'TEMPERATURE'), rowsOf(model, 'SUBCATCHMENTS').map((row) => [row[0], row[8]]), seriesFor(doc, 'other'), taken, unitsOf(model)]);
     if (!force && sign === drawn) return;
     drawn = sign;
     draw(doc);

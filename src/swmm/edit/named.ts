@@ -1,17 +1,18 @@
 // The tables that a model keeps under a name of their own: time series, curves, time patterns and transects. Where each is used,
 // a new one, another name for one (which every line that uses it follows) and taking one out. The places where SWMM 5.2
 // looks a table up by its name are from its source: every call of project_findObject for a series, a curve or a pattern.
-import { isMetric, key, numberOf, rowsOf } from '../../compare/model';
+import { MOST_WORDS, isMetric, key, misreadNumber, numberOf, numberRead, rowsOf, sectionOf } from '../../compare/model';
 import type { Model, Row, Section } from '../../compare/model';
-import { addLines, changeLines, changeRows, modelOf, once, replaceRows } from './doc';
+import { count, list } from '../../compare/words';
+import { MOST_BYTES, addLines, asCut, changeLines, changeRows, longRows, modelOf, once, onceIn, replaceRows, rowsNamed } from './doc';
 import type { Doc } from './doc';
 import { rulesOf } from './rules';
-import { CURVE_TYPES, curvePoints, curvesOf, orderProblem, plain, seriesNames, seriesPoints, setCurve, setSeries } from './tables';
+import { CURVE_TYPES, curvePoints, curveProblem, curvesOf, linesOf, plain, seriesNamed, seriesNames, seriesPoints, seriesProblem, seriesRead, setCurve, setSeries } from './tables';
 import type { Outcome, Point } from './tables';
 import { addTransect, removeTransect, setStations, transectNamed, transectsOf } from './transects';
 
 export type TableKind = 'series' | 'curve' | 'pattern' | 'transect';
-const HOME: Record<TableKind, 'TIMESERIES' | 'CURVES' | 'PATTERNS' | 'TRANSECTS'> = { series: 'TIMESERIES', curve: 'CURVES', pattern: 'PATTERNS', transect: 'TRANSECTS' };
+const HOME = { series: 'TIMESERIES', curve: 'CURVES', pattern: 'PATTERNS', transect: 'TRANSECTS' } as const satisfies Record<TableKind, Section>;
 export const KIND_NAME: Record<TableKind, string> = { series: 'time series', curve: 'curve', pattern: 'pattern', transect: 'transect' };
 const begins = (word: string | undefined, keyword: string): boolean => word !== undefined && key(word).startsWith(keyword);
 const named = (name: string) => (row: Row): boolean => key(row[0] ?? '') === key(name);
@@ -60,11 +61,8 @@ const RULE_WORD: Record<TableKind, string | null> = { series: 'TIMESERIES', curv
 export interface Table { kind: TableKind; name: string; /** The kind of a curve or of a pattern, as the file writes it. */ type: string }
 
 /** The patterns of a model with their kind, which the file gives in the first line of each. */
-export const patternsOf = (model: Model): readonly { name: string; type: string }[] => once(model, 'patterns', () => {
-  const found = new Map<string, { name: string; type: string }>();
-  for (const [name, type] of rowsOf(model, 'PATTERNS')) if (name !== undefined && !found.has(key(name))) found.set(key(name), { name, type: PATTERN_TYPES.find((one) => begins(type, one)) ?? key(type ?? '') });
-  return [...found.values()];
-});
+export const patternsOf = (model: Model): readonly { name: string; type: string }[] => onceIn(model, 'PATTERNS', 'patterns', () => [...rowsNamed(model, 'PATTERNS').values()].map(([first]) => ({ name: first?.[0] as string, type: patternType(first?.[1]) })));
+const patternType = (word: string | undefined): string => PATTERN_TYPES.find((one) => begins(word, one)) ?? key(word ?? '');
 
 /** Every table of the model: the time series, then the curves, the patterns and the transects, each in the order of the file. */
 export const tablesOf = (model: Model): readonly Table[] => once(model, 'tables', () => [
@@ -79,8 +77,8 @@ export const tableNamed = (model: Model, kind: TableKind, name: string): Table |
 export function patternOf(model: Model, name: string): { type: string; text: string } {
   const factors: string[] = [];
   let type = '';
-  rowsOf(model, 'PATTERNS').filter(named(name)).forEach((row, i) => {
-    if (i === 0) type = PATTERN_TYPES.find((one) => begins(row[1], one)) ?? key(row[1] ?? '');
+  linesOf(model, 'PATTERNS', name).forEach((row, i) => {
+    if (i === 0) type = patternType(row[1]);
     factors.push(...row.slice(i === 0 ? 2 : 1));
   });
   return { type, text: factors.slice(0, 24).join('\n') };
@@ -111,19 +109,53 @@ const rulesWith = (doc: Doc, kind: TableKind, name: string): string[] => {
 };
 
 /**
- * The time series that can be picked for a use. SWMM stops when the series of a rain gauge is used by anything else
- * (ERR_RAIN_GAGE_TSERIES in gage.c), so a gauge is offered the series that nothing else uses, and anything else the
- * series that no gauge reads.
+ * The sorts of use of a time series that cannot share one. SWMM stops when a gauge in use reads the series of anything
+ * else (ERR_RAIN_GAGE_TSERIES in gage.c). It keeps one place in a series for all that follow it (thisEntry in table.c), and
+ * the evaporation goes through its readings in another way than the rest, so that sharing one can spoil both. An
+ * inflow, a level, a temperature, a build-up and a rule look a moment up, each in its turn, and can share.
  */
-export function seriesFor(doc: Doc, use: 'rain' | 'other'): string[] {
+export type SeriesUse = 'rain' | 'evaporation' | 'other';
+const usersOf = (doc: Doc): ReadonlyMap<string, readonly (readonly [SeriesUse, string])[]> => {
   const model = modelOf(doc);
-  if (use === 'other') {
-    const rain = new Set(rowsOf(model, 'RAINGAGES').filter((row) => begins(row[4], 'TIMESERIES')).map((row) => key(row[5] ?? '')));
-    return seriesNames(model).filter((name) => !rain.has(key(name)));
-  }
-  const others = new Set<string>();
-  for (const { section, at } of PLACES.series) if (section !== 'RAINGAGES') for (const row of rowsOf(model, section)) for (const i of at(row)) others.add(key(row[i] ?? ''));
-  return seriesNames(model).filter((name) => !others.has(key(name)) && rulesWith(doc, 'series', name).length === 0);
+  return once(model, 'series:users', () => {
+    const users = new Map<string, (readonly [SeriesUse, string])[]>();
+    const put = (name: string | undefined, use: SeriesUse, says: string): void => {
+      const known = users.get(key(name ?? ''));
+      if (known) known.push([use, says]);
+      else users.set(key(name ?? ''), [[use, says]]);
+    };
+    for (const { section, at, say } of PLACES.series) for (const row of rowsOf(model, section)) for (const i of at(row)) put(row[i], section === 'RAINGAGES' ? 'rain' : section === 'EVAPORATION' ? 'evaporation' : 'other', say(row));
+    for (const rule of rulesOf(doc).rules) {
+      for (const { action } of rule.clauses) {
+        const [how, which] = action?.value.split(/\s+/) ?? [];
+        if (begins(how, 'TIMESERIES')) put(which, 'other', `the rule ${rule.name}`);
+      }
+    }
+    return users;
+  });
+};
+/** The time series that can be picked for a use: those that nothing of another sort has. */
+export const seriesFor = (doc: Doc, use: SeriesUse): readonly string[] => once(modelOf(doc), `series:for:${use}`, () => {
+  const users = usersOf(doc);
+  return seriesNames(modelOf(doc)).filter((name) => (users.get(key(name)) ?? []).every(([other]) => other === use));
+});
+
+/** What comes of a series that the evaporation shares with anything else. */
+export const ONE_PLACE = 'SWMM keeps one place in a series for all that follow it, and the evaporation and the others move it on for each other, so both can come out wrong.';
+/** Why a series cannot be picked for a use, or null: what else it is, such as "the rain of Gauge", and what SWMM makes of that. */
+export function clashOf(doc: Doc, use: SeriesUse, name: string): { uses: string; why: string } | null {
+  const others = (usersOf(doc).get(key(name)) ?? []).filter(([other]) => other !== use);
+  if (others.length === 0) return null;
+  const uses = [...new Set(others.map(([, says]) => says))];
+  return {
+    uses: uses.length > 4 ? `${uses.slice(0, 3).join(', ')} and ${count(uses.length - 3, 'other thing')}` : list(uses),
+    why: use === 'rain' || others.some(([other]) => other === 'rain') ? 'SWMM stops when the series of a rain gauge in use is anything else as well.' : ONE_PLACE,
+  };
+}
+/** How a menu for a use shows the series that the file has there where it is not one to pick: with what else it is, or as one that the model has not. */
+export function takenLabel(doc: Doc, use: SeriesUse, name: string): string {
+  const clash = seriesNamed(modelOf(doc), name) === undefined ? null : clashOf(doc, use, name);
+  return clash ? `${name}, which is ${clash.uses} as well` : `${name} (not in the model)`;
 }
 
 /** What a table is used for, in words: "the rain of Gauge", "the pump P1", "the rule Gate". */
@@ -200,9 +232,10 @@ export function addTable(doc: Doc, kind: TableKind): { doc: Doc; name: string } 
 }
 
 /** The numbers of a table, for a picture of it: times in hours for a series, the two numbers of a curve, the place in the day, week or year for a pattern. */
-export function pointsOf(model: Model, { kind, name }: Table): Point[] {
-  if (kind === 'pattern') return patternOf(model, name).text.split('\n').flatMap((word, i) => (numberOf(word) === null ? [] : [{ x: i, y: Number(word) }]));
-  if (kind === 'transect') return (transectNamed(model, name)?.points ?? []).flatMap(([station, elevation]) => (numberOf(station) === null || numberOf(elevation) === null ? [] : [{ x: Number(station), y: Number(elevation) }]));
+export function pointsOf(model: Model, { kind, name }: Table): readonly Point[] {
+  const pointOf = (x: number | null, y: number | null): Point[] => (x === null || y === null ? [] : [{ x, y }]);
+  if (kind === 'pattern') return patternOf(model, name).text.split('\n').flatMap((word, i) => pointOf(i, word === '' ? null : numberRead(word)));
+  if (kind === 'transect') return (transectNamed(model, name)?.points ?? []).flatMap(([station, elevation]) => pointOf(numberRead(station), numberRead(elevation)));
   return kind === 'curve' ? curvePoints(model, name) : seriesPoints(model, name);
 }
 
@@ -226,10 +259,79 @@ export function setPatternType(doc: Doc, name: string, type: string): Outcome {
   return setPattern(doc, name, type, Array.from({ length: wanted }, (_, i) => had[i] ?? '1.0').join('\n'));
 }
 
-/** What SWMM stops at in the numbers of a table as the file has it. */
-export const orderOf = (model: Model, table: Table): string | null => (table.kind === 'pattern' ? null
-  : table.kind === 'transect' ? transectNamed(model, table.name)?.problem ?? null
-    : orderProblem(pointsOf(model, table), table.kind));
+/** The words that SWMM reads a number in: those of a curve after its kind, and of a pattern the first twenty-four (inflow_readDwfPattern in inflow.c). */
+const numbersIn = (rows: readonly Row[], kind: 'curve' | 'pattern'): readonly string[] => rows.flatMap((row, i) => row.slice(i === 0 ? 2 : 1, MOST_WORDS)).slice(0, kind === 'pattern' ? 24 : undefined);
+/** What SWMM stops at in the lines of a pattern. */
+function patternProblem(model: Model, name: string): string | null {
+  const rows = linesOf(asCut(model), 'PATTERNS', name);
+  if (rows.some((row) => row.length < 2)) return 'One of its lines has 1 word, and SWMM needs 2.';
+  const wrong = numbersIn(rows, 'pattern').find((word) => numberRead(word) === null);
+  return wrong === undefined ? null : `One of its lines has ${wrong} where a number goes.`;
+}
+/** What SWMM stops at in the lines of a table alone, the rest of a line that is too long for it among them. */
+const ownProblem = (model: Model, table: Table): string | null => {
+  const { kind, name } = table;
+  const read = asCut(model);
+  const type = read === model ? table.type : tableNamed(read, kind, name)?.type ?? '';
+  const kinds: readonly string[] | null = kind === 'curve' ? CURVE_TYPES : kind === 'pattern' ? PATTERN_TYPES : null;
+  if (kinds !== null && !kinds.includes(type)) return `Its first line gives no kind that SWMM knows${type === '' ? '' : `: ${type}`}. Pick one.`;
+  return kind === 'series' ? seriesProblem(model, name) : kind === 'curve' ? curveProblem(model, name) : kind === 'pattern' ? patternProblem(model, name) : transectNamed(model, name)?.problem ?? null;
+};
+/** The sections in which SWMM reads over any line. */
+const UNREAD: readonly Section[] = ['TITLE', 'MAP', 'COORDINATES', 'VERTICES', 'POLYGONS', 'SYMBOLS', 'LABELS', 'BACKDROP', 'TAGS', 'PROFILES'];
+/**
+ * A line of a table that is too long for SWMM. It takes the rest for a line of its own, which is one of a table by the
+ * name of whatever word that begins with, or the head of a section that the lines below are in then.
+ */
+const cutShort = (model: Model, { kind, name }: Table): { says: string; stops: boolean } | null => once(model, `cut:${kind}:${key(name)}`, () => {
+  if (kind === 'transect') return null;
+  const all = longRows(model, HOME[kind]);
+  const long = all.size === 0 ? [] : linesOf(model, HOME[kind], name).flatMap((row) => all.get(row) ?? []);
+  if (long.length === 0) return null;
+  // What is wrong in a table that the file has as well is said there.
+  const read = asCut(model);
+  const ends = long.map(({ bytes, rest, isLast }) => {
+    const says = (end: string, stops: boolean): { says: string; stops: boolean } => ({
+      says: `One of its lines has ${bytes.toLocaleString('en-CA')} characters, as SWMM counts them. It takes ${MOST_BYTES.toLocaleString('en-CA')} of a line, and the rest for a line of its own${end}.`, stops,
+    });
+    for (const [i, [first = '']] of rest.entries()) {
+      const section = first.startsWith('[') ? sectionOf(first) : HOME[kind];
+      if (section === null) return says(', at which it stops', true);
+      if (section !== HOME[kind]) return isLast && i === rest.length - 1 ? says('', false) : says(', which begins another section to it with the lines below', !UNREAD.includes(section));
+      const made = first.startsWith('[') || tableNamed(model, kind, first) ? undefined : tableNamed(read, kind, first);
+      if (made && ownProblem(read, made) !== null) return says(', at which it stops', true);
+    }
+    return says('', false);
+  });
+  return ends.find(({ stops }) => stops) ?? ends[0] ?? null;
+});
+/** What SWMM stops at in a table as the file has it, whether anything uses it or not: at a kind that it does not know, in its numbers, or in what it makes of a line that is too long. */
+export const tableProblem = (model: Model, table: Table): string | null => once(model, `problem:${table.kind}:${key(table.name)}`, () => {
+  const long = cutShort(model, table);
+  return ownProblem(model, table) ?? (long?.stops ? long.says : null);
+});
+/** What SWMM reads in a table in another way than its author meant, without a word. */
+export function tableHazard(model: Model, table: Table): string | null {
+  const { kind, name } = table;
+  const long = cutShort(model, table);
+  if (long) return long.says;
+  if (kind === 'transect') return null;
+  if (kind !== 'series') {
+    const misread = onceIn(model, HOME[kind], `misread:${kind}:${key(name)}`, () => numbersIn(linesOf(model, HOME[kind], name), kind).map(misreadNumber).find((says) => says !== null));
+    if (misread != null) return misread;
+    if (kind === 'pattern') return null;
+  } else {
+    const { misread, loose, file } = seriesRead(model, name);
+    if (file !== null) return null;
+    if (misread !== null) return misread;
+    if (loose !== null) {
+      return loose.date === null || loose.time.includes(':') ? `One of its lines ends with ${loose.time}, which is a time to SWMM. It leaves that out, as no value follows.`
+        : `SWMM takes the ${loose.time} after ${loose.date} for a time, and leaves it out, as no value follows. A time goes between a date and a value, as in ${loose.date} 0:00 ${loose.time}.`;
+    }
+  }
+  const wide = linesOf(model, HOME[kind], name).find((row) => row.length > MOST_WORDS);
+  return wide === undefined ? null : `One of its lines has ${wide.length} words. SWMM reads ${MOST_WORDS} of a line, and leaves the rest out without a word.`;
+}
 
 /** The numbers of a table as they were typed or pasted, one reading, one point or one multiplier a line. */
 export function setNumbers(doc: Doc, table: Table, text: string, columns?: readonly [string, string]): Outcome {

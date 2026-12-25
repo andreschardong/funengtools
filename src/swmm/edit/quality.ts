@@ -383,7 +383,7 @@ export function setBuildup(doc: Doc, landuse: string, pollutant: string, field: 
     // A build-up that follows a time series has the name of one as its third number, and the others have a number there.
     if (wanted === 'EXT') {
       const offered = seriesFor(doc, 'other');
-      if (offered[0] === undefined) return { problem: 'It would follow a time series, and the model has none that is free for it. Make one in the Data tab: the series of a rain gauge cannot be used.' };
+      if (offered[0] === undefined) return { problem: 'It would follow a time series, and the model has none that is free for it. Make one in the Data tab: the series of a rain gauge or of the evaporation cannot be used.' };
       numbers = [numberOf(numbers[0]) === null ? '0' : numbers[0] as string, '1', offered[0]];
     } else {
       if (kind === 'EXT' || numberOf(numbers[2]) === null) numbers = [numbers[0] as string, wanted === 'SAT' ? '0' : numbers[1] as string, '0'];

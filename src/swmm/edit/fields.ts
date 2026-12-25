@@ -6,7 +6,9 @@ import { addRows, changeRows, modelOf, once, replaceRows, setTitle, titleOf } fr
 import type { Doc } from './doc';
 import { HOME, addStorm, cell, familyOf, find, lastRowOf, methodOf, named, namesOf, optionText, place, rowOf, setCell, setOption, template, write } from './objects';
 import type { Kind, Ref } from './objects';
-import { patternsOf, seriesFor, tablesOf } from './named';
+import { evaporationOf, fileOfRates, idleRecovery, setDryOnly, setEvaporation, setEvaporationKind, setEvaporationMonths, setEvaporationReadings, setEvaporationSeries, setRecovery, startTrouble } from './evaporation';
+import { clashOf, patternsOf, seriesFor, tablesOf, takenLabel } from './named';
+import type { SeriesUse } from './named';
 import { aquifersOf, flowFormulas, groundwaterOf, groundwaterValue, setGroundwater } from './groundwater';
 import { hydrographsOf, leakOf, setLeak } from './rdii';
 import { airOf, packOf, setPack, snowpacksOf } from './snow';
@@ -14,7 +16,7 @@ import { slopeFor } from './slopes';
 import type { GroundwaterField } from './groundwater';
 import { coverOf, landusesOf, loadOf, massOf, pollutantsOf, setCover, setLoad } from './quality';
 import { addTransect, transectsOf } from './transects';
-import { curveOf, curvesOf, freeName, plain, seriesNames, seriesOf, setCurve, setSeries } from './tables';
+import { curveOf, curvesOf, freeName, plain, seriesNamed, seriesOf, setCurve, setSeries, setSeriesFile } from './tables';
 import type { Outcome } from './tables';
 
 export interface Field {
@@ -107,6 +109,18 @@ function readStorage(model: Model, row: Row | undefined): Storage {
   return { head, shape, sizes: [5, 6, 7].map((i) => row?.[i] ?? '0'), tail: row?.slice(8) ?? [] };
 }
 const writeStorage = (id: string, { head, shape, sizes, tail }: Storage): string[] => [id, ...head, shape, ...sizes, ...tail];
+
+/**
+ * The menu of time series for a use. Those that something of another sort has are left out, and one of them that the file
+ * has here all the same is said to be what else it is.
+ */
+function seriesMenu(doc: Doc, use: SeriesUse, now: string, none: readonly (readonly [string, string])[] = []): { value: string; choices: readonly (readonly [string, string])[]; hint?: string } {
+  const free = seriesFor(doc, use).map((name) => [name, name] as const);
+  const known = seriesNamed(modelOf(doc), now);
+  const clash = known === undefined ? null : clashOf(doc, use, known);
+  const taken = known !== undefined && clash ? [[known, takenLabel(doc, use, known)] as const] : [];
+  return { ...chosen(now, [...none, ...taken, ...free], false), ...(clash ? { hint: `${clash.why} Pick another, or make one in the Data tab.` } : {}) };
+}
 
 /** One row of a part, read and written whole, for the rows whose columns move with a keyword. */
 function whole<T>(doc: Doc, section: Section, id: string, read: (row: Row | undefined) => T, written: (id: string, value: T) => string[], change: (value: T) => T): Doc {
@@ -245,14 +259,10 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
     }
     const inflow = flowsOf('INFLOWS').get(key(id));
     const series = inflow?.[2] ?? '';
-    const offered = seriesFor(doc, 'other');
-    // The series of a rain gauge is not offered: SWMM stops when anything else uses one.
-    const isRain = series !== '' && !offered.some((name) => key(name) === key(series)) && seriesNames(model).some((name) => key(name) === key(series));
     fields.push({
       id: 'inflow-series', label: 'Inflow that changes', type: 'choice',
-      ...chosen(series, [['', 'None'], ...(isRain ? [[series, `${series}, which a rain gauge reads`] as const] : []), ...offered.map((name) => [name, name] as const)], false),
-      hint: isRain ? 'SWMM stops when the series of a rain gauge is an inflow as well. Pick another, or make one in the Data tab.'
-        : offered.length === 0 ? 'A time series of flow, made in the Data tab, comes in here. The series of a rain gauge cannot.' : `A time series of flow in ${unit.flow}, from the Data tab.`,
+      hint: seriesFor(doc, 'other').length === 0 ? 'A time series of flow, made in the Data tab, comes in here. The series of a rain gauge or of the evaporation cannot.' : `A time series of flow in ${unit.flow}, from the Data tab.`,
+      ...seriesMenu(doc, 'other', series, [['', 'None']]),
       set: (now, value) => {
         const row = rowsOf(modelOf(now), 'INFLOWS').find(isFlow);
         // Without a series, a line stays only for the steady part that it may carry.
@@ -324,8 +334,8 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
           return 'problem' in read ? read : set((old) => ({ ...old, data: read.word }))(now);
         } });
       } else if (outfall.type === 'TIDAL' || outfall.type === 'TIMESERIES') {
-        const names = outfall.type === 'TIDAL' ? tides : seriesFor(doc, 'other');
-        fields.push({ id: 'outfall-data', label: outfall.type === 'TIDAL' ? 'Tide curve' : 'Time series', type: 'choice', ...chosen(outfall.data, names.map((name) => [name, name]), false), set: (now, value) => set((old) => ({ ...old, data: value }))(now) });
+        const menu = outfall.type === 'TIDAL' ? chosen(outfall.data, tides.map((name) => [name, name]), false) : seriesMenu(doc, 'other', outfall.data);
+        fields.push({ id: 'outfall-data', label: outfall.type === 'TIDAL' ? 'Tide curve' : 'Time series', type: 'choice', ...menu, set: (now, value) => set((old) => ({ ...old, data: value }))(now) });
       }
       fields.push({ id: 'outfall-gate', label: 'Flap gate', type: 'choice', ...chosen(outfall.gated, YES_NO, true), hint: 'A gate that keeps the river out of the sewer.', set: (now, value) => set((old) => ({ ...old, gated: value }))(now) });
       return [{ title: 'Where the water leaves', fields }, onMap];
@@ -603,8 +613,6 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
       const format = key(row?.[1] ?? 'INTENSITY');
       const fromFile = key(row?.[4] ?? '') === 'FILE';
       const series = row?.[5] ?? '';
-      const names = seriesNames(model);
-      const forRain = new Set(seriesFor(doc, 'rain').map(key));
       const fields: Field[] = [
         choice('The readings are', home, 1, [['INTENSITY', `Intensity, in ${unit.rate}`], ['VOLUME', `Rain in each interval, in ${unit.depth}`], ['CUMULATIVE', `Rain so far, in ${unit.depth}`]]),
         {
@@ -614,16 +622,16 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
       ];
       if (fromFile) fields.push({ id: 'gage-file', label: 'It reads the file', type: 'text', value: series, hint: 'Drop the file in together with the model.', set: (now, typed) => (typed.trim() === '' ? { problem: 'It needs the name of a file.' } : setCell(now, home, id, 5, typed.trim())) });
       else {
+        const menu = seriesMenu(doc, 'rain', series);
         fields.push({
-          // The series that something else uses are not offered: SWMM stops when a rain gauge reads one of them.
-          id: 'gage-series', label: 'Rain', type: 'choice', ...chosen(series, [...names.filter((name) => key(name) === key(series) || forRain.has(key(name))).map((name) => [name, name] as const), ['\n', 'A new storm to fill in']], false),
+          id: 'gage-series', label: 'Rain', type: 'choice', ...menu, choices: [...menu.choices, ['\n', 'A new storm to fill in']],
           set: (now, value) => {
             if (value !== '\n') return setCell(now, home, id, 5, value);
             const made = addStorm(now);
             return setCell(made.doc, home, id, 5, made.series);
           },
         });
-        const known = names.find((name) => key(name) === key(series));
+        const known = seriesNamed(model, series);
         const table = known === undefined ? null : seriesOf(model, known);
         if (known !== undefined && table && 'text' in table) {
           fields.push({
@@ -631,7 +639,7 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
             hint: `One reading a line: the time since the run started, then the ${format === 'INTENSITY' ? `intensity in ${unit.rate}` : format === 'VOLUME' ? `rain of that interval in ${unit.depth}` : `rain so far in ${unit.depth}`}. Two columns of a spreadsheet can be pasted in.`,
             set: (now, typed) => setSeries(now, known, typed),
           });
-        } else if (table && 'file' in table) fields.push({ id: 'gage-series-file', label: 'That series reads the file', type: 'text', value: table.file, set: (now) => now });
+        } else if (known !== undefined && table && 'file' in table) fields.push(seriesFile('gage-series-file', known, table.file));
       }
       return [{ title: 'The rain', fields }, onMap];
     }
@@ -645,26 +653,66 @@ const OPTION_DEFAULTS: Record<string, string> = {
 const isDate = (word: string): boolean => /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(word);
 const isClock = (word: string): boolean => /^\d{1,2}:[0-5]\d(:[0-5]\d)?$/.test(word);
 
-const EVAPORATION_KINDS = ['CONSTANT', 'MONTHLY', 'TIMESERIES', 'TEMPERATURE', 'FILE'] as const;
-const evaporationKind = (row: Row | undefined): typeof EVAPORATION_KINDS[number] | undefined => EVAPORATION_KINDS.find((kind) => key(row?.[0] ?? '').startsWith(kind));
-/** How the file says that water evaporates: the last line that says a way counts, and with none SWMM takes a steady 0. */
-export function evaporationOf(model: Model): { kind: typeof EVAPORATION_KINDS[number]; rate: string } {
-  const row = rowsOf(model, 'EVAPORATION').filter((one) => evaporationKind(one) !== undefined).at(-1);
-  const kind = evaporationKind(row) ?? 'CONSTANT';
-  return { kind, rate: kind === 'CONSTANT' ? row?.[1] ?? '0' : '' };
-}
-/** Sets a steady evaporation, where the file has no other way of saying it. */
-export function setEvaporation(doc: Doc, typed: string): Outcome {
+/** The file that a time series is read from, where it is not written out in the model. */
+const seriesFile = (id: string, series: string, file: string, more = ''): Field => ({
+  id, label: 'That series reads the file', type: 'text', value: file, hint: `Drop the file in together with the model.${more}`, set: (now, typed) => setSeriesFile(now, series, typed),
+});
+
+/** How water evaporates: the way the file says it, the numbers of that way, and what goes with any way. */
+function evaporationFields(doc: Doc): Group {
   const model = modelOf(doc);
-  const word = plain(typed.trim());
-  const rate = numberOf(word);
-  if (rate === null) return { problem: `${typed.trim() || 'Nothing'} is not a number.` };
-  if (rate < 0) return { problem: 'It cannot be below 0.' };
   const now = evaporationOf(model);
-  if (now.kind !== 'CONSTANT') return { problem: 'The file says the evaporation another way, and that is kept.' };
-  if (now.rate === word) return doc;
-  const steady = (row: Row): boolean => evaporationKind(row) === 'CONSTANT';
-  return rowsOf(model, 'EVAPORATION').some(steady) ? changeRows(doc, 'EVAPORATION', (row) => (steady(row) ? [row[0] as string, word, ...row.slice(2)] : undefined)) : addRows(doc, 'EVAPORATION', [['CONSTANT', word]]);
+  const rate = isMetric(model) ? 'mm/day' : 'in/day';
+  const monthly = patternsOf(model).filter((pattern) => pattern.type === 'MONTHLY');
+  // A climate file is what the page cannot make: its two ways are shown where the file has one of them, and not offered.
+  const fromFile: (readonly [string, string])[] = now.kind === 'TEMPERATURE' ? [['TEMPERATURE', 'By the temperatures of a climate file']] : now.kind === 'FILE' ? [['FILE', 'As a climate file says']] : [];
+  const file = fileOfRates(model);
+  const fields: Field[] = [{
+    id: 'evaporation-kind', label: 'Water evaporates', type: 'choice',
+    ...chosen(now.kind, [['CONSTANT', 'At a steady rate'], ['MONTHLY', 'At a rate for each month'], ['TIMESERIES', 'As a time series says'], ...fromFile], true),
+    hint: `From puddles, ponds, open channels and the ground.${file === null ? '' : ` The page does not read ${file}, so any other way begins at 0 here.`}`,
+    set: (next, value) => setEvaporationKind(next, value),
+  }];
+  if (now.kind === 'CONSTANT') {
+    fields.push({ id: 'evaporation', label: 'Steady rate', type: 'number', value: now.rate, unit: rate, hint: '0 for none.', set: (next, typed) => setEvaporation(next, typed) });
+  } else if (now.kind === 'MONTHLY' || now.kind === 'FILE') {
+    fields.push({
+      id: 'evaporation-months', label: now.kind === 'MONTHLY' ? 'Rate of each month' : 'Multiplied by, in each month', type: 'table', value: now.months.join('\n'),
+      hint: now.kind === 'MONTHLY' ? `Twelve rates in ${rate}, one a line, January first.` : 'Twelve numbers, one a line, January first: what the readings of the climate file are multiplied by.',
+      set: (next, typed) => setEvaporationMonths(next, typed),
+    });
+  } else if (now.kind === 'TIMESERIES') {
+    const known = seriesNamed(model, now.series);
+    fields.push({ id: 'evaporation-series', label: 'The time series', type: 'choice', ...seriesMenu(doc, 'evaporation', now.series), set: (next, typed) => setEvaporationSeries(next, typed) });
+    // The readings of a series that is something else as well are not for this form to change.
+    const table = known === undefined || clashOf(doc, 'evaporation', known) ? null : seriesOf(model, known);
+    if (known !== undefined && table && 'text' in table) {
+      const wrong = startTrouble(model);
+      fields.push({
+        id: 'evaporation-table', label: `Readings of ${known}`, type: 'table', value: table.text,
+        hint: `One reading a line: the time and the rate in ${rate}, which holds until the next reading. Let the first one be for the start of the run: SWMM does not look back for what holds then. A time without a date is on the day of the date above it, or with none above counts from the start of the run.${wrong === null ? '' : ` ${wrong}`}`,
+        set: (next, typed) => setEvaporationReadings(next, typed),
+      });
+    } else if (known !== undefined && table && 'file' in table) {
+      fields.push(seriesFile('evaporation-series-file', known, table.file, ` The page does not check it: let it begin with a reading for the start of the run, for SWMM does not look back for what holds then, and have no rate in ${rate} below 0, which SWMM makes water of.`));
+    }
+  }
+  fields.push({
+    id: 'evaporation-dry', label: 'While it rains', type: 'choice', ...chosen(now.dryOnly ? 'YES' : 'NO', [['NO', 'It evaporates all the same'], ['YES', 'Nothing evaporates from the surface']], true),
+    hint: 'The surface is that of the subcatchments. Ponds and open channels lose water in the rain either way.',
+    set: (next, value) => setDryOnly(next, value === 'YES'),
+  });
+  // How fast the ground dries, once the model has a pattern of twelve months for it.
+  if (monthly.length > 0 || now.recovery !== '') {
+    const idle = idleRecovery(model);
+    fields.push({
+      id: 'evaporation-recovery', label: 'The ground dries faster or slower by', type: 'choice',
+      ...chosen(now.recovery, [['', 'Nothing: the same all year'], ...(idle === null ? [] : [[now.recovery, `${now.recovery}, which is not of twelve months`] as const]), ...monthly.map(({ name }) => [name, name] as const)], false),
+      hint: idle ?? 'A pattern of twelve months, from the Data tab, that multiplies how fast the ground takes water again after rain.',
+      set: (next, typed) => setRecovery(next, typed),
+    });
+  }
+  return { title: 'Evaporation', fields };
 }
 
 /** What can be changed about the run as a whole. */
@@ -710,14 +758,9 @@ export function modelFields(doc: Doc): Group[] {
         choice('Rain soaks in by', 'INFILTRATION', [['HORTON', 'Horton'], ['MODIFIED_HORTON', 'Modified Horton'], ['GREEN_AMPT', 'Green-Ampt'], ['MODIFIED_GREEN_AMPT', 'Modified Green-Ampt'], ['CURVE_NUMBER', 'Curve number']],
           'The numbers of each subcatchment stay as they are, so check them after a change here.'),
         choice('Water that comes out of a node', 'ALLOW_PONDING', [['NO', 'Is lost'], ['YES', 'Ponds and flows back in']]),
-        // A file that says the evaporation by month, by a series or from a climate file keeps that, and has no field here.
-        ...(evaporationOf(model).kind !== 'CONSTANT' ? [] : [{
-          id: 'evaporation', label: 'Evaporation', type: 'number' as const, value: evaporationOf(model).rate, unit: isMetric(model) ? 'mm/day' : 'in/day',
-          hint: 'A steady rate, from puddles, ponds and the ground. 0 for none.',
-          set: (now: Doc, typed: string): Outcome => setEvaporation(now, typed),
-        }]),
       ],
     },
+    evaporationFields(doc),
     {
       title: 'Time', fields: [
         date('Starts on', 'START_DATE', 'REPORT_START_DATE'), clock('at', 'START_TIME', 'REPORT_START_TIME'), date('Ends on', 'END_DATE'), clock('at', 'END_TIME'),

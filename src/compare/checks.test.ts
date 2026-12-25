@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { checkModel } from './checks';
-import { parseModel } from './model';
+import { key, parseModel } from './model';
+import { fallOf, gaugesOf, seriesOf } from './rain';
 import { AFTER, BEFORE } from './sample';
+import { totalsOf } from './totals';
 
 /** The good sample with one thing broken, and what the page should say. The same list is given to EPA's own program. */
 export const BROKEN: readonly (readonly [id: string, level: 'stop' | 'look', from: string | RegExp, to: string])[] = [
@@ -57,6 +59,40 @@ describe('what the page finds', () => {
     expect(checkModel(parseModel(AFTER)).map(({ id, items }) => [id, items.map(({ name }) => name)])).toEqual([
       ['uphill', ['P3']], ['shrinks', ['P3']], ['rough', ['P1']], ['fraction', ['East']],
     ]);
+  });
+
+  it('reads the times of the run as SWMM does, however loosely they are written', () => {
+    const early = (day: string, time: string): string[] => checkModel(parseModel(BEFORE.replace(/END_DATE.*/, `END_DATE ${day}`).replace(/END_TIME.*/, `END_TIME ${time}`))).map(({ id }) => id);
+    expect(early('7-1-2026', '6:00:00.0')).toEqual([]);
+    // One o'clock is before the rain is over, and the day before is before the start.
+    expect(early('Jul-01-2026', '1:00am')).toEqual(['cut']);
+    expect(early('6/30/2026', '23:00:00')).toEqual(['backwards', 'missed']);
+  });
+
+  it('counts a reading with no date before it from the start of the run, also where others have one', () => {
+    const mixed = BEFORE.replace(/(\n5-year +)0:10/, '$107/01/2026 0:10');
+    expect(mixed).not.toBe(BEFORE);
+    expect(checkModel(parseModel(mixed))).toEqual([]);
+    const lasts = (text: string): number | undefined => gaugesOf(parseModel(text)).filter(({ name }) => key(name) === 'GAUGE').map((gauge) => fallOf(gauge, seriesOf(parseModel(text)))?.hours)[0];
+    const early = (text: string): string => text.replace(/(\n5-year +0:00 +)\S+/, '$16');
+    expect(lasts(early(BEFORE))).toBeGreaterThan(1);
+    expect(lasts(early(mixed))).toBeCloseTo(lasts(early(BEFORE)) as number, 6);
+  });
+
+  it('has nothing to say of the pace of a rain whose times go back', () => {
+    const back = BEFORE.replace(/\n5-year [^[]*/, '\n5-year  0:00  6\n5-year  1:00  3\n5-year  07/01/2026  0:20  2\n\n');
+    expect(checkModel(parseModel(back)).map(({ id }) => id)).not.toContain('pace');
+  });
+
+  it('has nothing to say of the pace of a rain with one reading', () => {
+    expect(checkModel(parseModel(BEFORE.replace(/\n5-year [^[]*/, '\n5-year  0:00  6\n\n')))).toEqual([]);
+  });
+
+  it('takes a time series of minutes that goes on for months', { timeout: 60_000 }, () => {
+    const minutes = Array.from({ length: 150_000 }, (_, i) => `5-year  ${Math.floor(i / 60)}:${String(i % 60).padStart(2, '0')}  ${i < 120 ? 6 : 0}`).join('\n');
+    const model = parseModel(BEFORE.replace(/\n5-year [^[]*/, `\n${minutes}\n\n`).replace(/INTENSITY\s+0:10/, 'INTENSITY 0:01'));
+    expect(checkModel(model)).toEqual([]);
+    expect(totalsOf(model, model).find(({ label }) => label === 'Rain at Gauge')?.before).toBeCloseTo(12, 6);
   });
 
   it('reads elevations as offsets where the file says so', () => {

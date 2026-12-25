@@ -1,6 +1,6 @@
 // The text of a model, kept line for line, so that a change to one pipe leaves every other line of the file as its author
 // wrote it: comments, spacing and the sections this page knows nothing about.
-import { sectionOf, words } from '../../compare/model';
+import { key, sectionOf, words } from '../../compare/model';
 import type { Model, Row, Section } from '../../compare/model';
 
 /** One section of the file: its [NAME] line and what follows it. The first part of a file is what stands before any section. */
@@ -44,9 +44,91 @@ export function once<T>(model: Model, name: string, make: () => T): T {
   return made.get(name) as T;
 }
 
+/** The file as lines that a model comes from. */
+const sources = new WeakMap<Model, Doc>();
 /** The section that the file of a model ends with, where the model comes from a file as lines. */
-const lasts = new WeakMap<Model, Section | null>();
-export const lastSectionOf = (model: Model): Section | null => lasts.get(model) ?? null;
+export const lastSectionOf = (model: Model): Section | null => sources.get(model)?.parts.slice(1).at(-1)?.name ?? null;
+/** The rows of some sections in the order of the file, where it matters to SWMM which section comes first. */
+export function rowsThrough(model: Model, sections: readonly Section[]): (readonly [Section, Row])[] {
+  const parts = sources.get(model)?.parts.slice(1);
+  if (!parts) return sections.flatMap((section) => (model.sections.get(section) ?? []).map((row) => [section, row] as const));
+  return parts.flatMap((part) => {
+    const { name } = part;
+    return name === null || !sections.includes(name) ? [] : rowsIn(part).flatMap((row) => (row ? [[name, row] as const] : []));
+  });
+}
+
+/** What was worked out from the lines of one part of a file. */
+const kept = new WeakMap<Part, Map<string, unknown>>();
+/**
+ * Something worked out from the rows of one section, once for as long as its lines stay as they are. Most changes to a
+ * model leave a section alone, and a long time series is then not read again after every one of them.
+ */
+export function onceIn<T>(model: Model, section: Section, name: string, make: (rows: readonly Row[]) => T): T {
+  const [own, more] = once(model, `parts:${section}`, () => sources.get(model)?.parts.filter((part) => part.name === section) ?? []);
+  if (!own || more) return once(model, `${section}:${name}`, () => make(model.sections.get(section) ?? []));
+  let made = kept.get(own);
+  if (!made) kept.set(own, made = new Map());
+  if (!made.has(name)) made.set(name, make(model.sections.get(section) ?? []));
+  return made.get(name) as T;
+}
+
+/** SWMM takes no more of a line than this at once, in bytes, and what is left for a line of its own (fgets with MAXLINE in input.c). */
+export const MOST_BYTES = 1023;
+/** The bytes of a line that is too long for SWMM, and null for any other. A letter is three bytes at most. */
+function bytesOf(line: string): Uint8Array | null {
+  const bytes = line.length * 3 > MOST_BYTES ? new TextEncoder().encode(line) : null;
+  return bytes !== null && bytes.length > MOST_BYTES ? bytes : null;
+}
+/** A line that is more than one to SWMM: how long it is to it, the words of each line that it makes of the rest, and whether no row stands below it in its section. */
+export interface LongLine { readonly bytes: number; readonly rest: readonly (readonly string[])[]; readonly isLast: boolean }
+/** A part with its lines as SWMM takes them, and the rows of the page that are more than one line to it. */
+interface Cut { readonly part: Part; readonly rows: ReadonlyMap<Row, LongLine> }
+const cuts = new WeakMap<Part, Cut>();
+function cutOf(part: Part): Cut {
+  let made = cuts.get(part);
+  if (!made) {
+    const rows = new Map<Row, LongLine>();
+    made = { part, rows };
+    if (part.lines.some((line) => bytesOf(line) !== null)) {
+      const own = rowsIn(part);
+      const last = own.findLastIndex((row) => row !== null);
+      const lines = part.lines.flatMap((line, at) => {
+        const bytes = bytesOf(line);
+        if (bytes === null) return [line];
+        const pieces = Array.from({ length: Math.ceil(bytes.length / MOST_BYTES) }, (_, i) => new TextDecoder().decode(bytes.subarray(i * MOST_BYTES, (i + 1) * MOST_BYTES)));
+        // Blanks and notes at the end of a line are nothing to SWMM either way.
+        const rest = pieces.slice(1).map((piece) => words(piece)).filter((piece) => piece.length > 0);
+        const row = own[at];
+        if (row && rest.length > 0) rows.set(row, { bytes: bytes.length, rest, isLast: at === last });
+        return pieces;
+      });
+      made = { part: { ...part, lines }, rows };
+    }
+    cuts.set(part, made);
+  }
+  return made;
+}
+/** The model with the lines that are too long for SWMM cut where it cuts them. The same model where it has none. */
+export const asCut = (model: Model): Model => once(model, 'cut', () => {
+  const doc = sources.get(model);
+  const parts = doc?.parts.map((part) => cutOf(part).part);
+  return !doc || !parts || parts.every((part, i) => part === doc.parts[i]) ? model : modelOf({ ...doc, parts });
+});
+/** The rows of a section that are more than one line to SWMM. */
+export const longRows = (model: Model, section: Section): ReadonlyMap<Row, LongLine> => once(model, `long:${section}`, () => new Map((sources.get(model)?.parts ?? []).flatMap((part) => (part.name === section ? [...cutOf(part).rows] : []))));
+
+/** The rows of a section by the key of their first word, in the order in which the file first has each. */
+export const rowsNamed = (model: Model, section: Section): ReadonlyMap<string, readonly Row[]> => onceIn(model, section, 'named', (rows) => {
+  const found = new Map<string, Row[]>();
+  for (const row of rows) {
+    const name = key(row[0] as string);
+    const own = found.get(name);
+    if (own) own.push(row);
+    else found.set(name, [row]);
+  }
+  return found;
+});
 
 export function modelOf(doc: Doc): Model {
   let model = models.get(doc);
@@ -64,7 +146,7 @@ export function modelOf(doc: Doc): Model {
       for (const row of rowsIn(part)) if (row) rows.push(row);
     });
     model = { sections, unknown };
-    lasts.set(model, doc.parts.length > 1 ? (doc.parts.at(-1) as Part).name : null);
+    sources.set(model, doc);
     models.set(doc, model);
   }
   return model;
@@ -212,7 +294,7 @@ export function replaceRows(doc: Doc, section: Section, test: (row: Row) => bool
         lines.push(part.lines[i] as string);
         return;
       }
-      if (!placed) lines.push(...rows.map((next) => lineOf(next)));
+      if (!placed) for (const next of rows) lines.push(lineOf(next));
       placed = true;
     });
     return { ...part, lines };

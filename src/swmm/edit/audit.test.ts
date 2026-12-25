@@ -299,4 +299,12 @@ describe('what a run adds', () => {
     // Without the look at the file, the flat pipe is news.
     expect(auditOfRun(REPORT, modelOf(flat), [])[0]).toMatchObject({ kind: 'run', warning: 4, ref: { kind: 'conduit', id: 'P1' }, says: 'P1 had no fall, and SWMM gave it its least.' });
   });
+
+  it('does not take the balance of the pipes for that of a runoff that comes from a file', () => {
+    // As SWMM writes it then (report_writeRunoffError in report.c): one line under the heading, and no balance.
+    const [first, last] = [REPORT.indexOf('  **************************        Volume         Depth'), REPORT.indexOf('  **************************        Volume        Volume')];
+    const report = `${REPORT.slice(0, first)}  **************************\n  Runoff Quantity Continuity\n  **************************\n  Runoff supplied by interface file runoff.dat\n\n${REPORT.slice(last)}`;
+    const says = auditOfRun(report, modelOf(example), []).map((one) => one.says).filter((one) => one.includes('does not add up'));
+    expect(says).toEqual([expect.stringMatching(/^The flow routing does not add up: SWMM’s own balance is 12\.5% off/)]);
+  });
 });

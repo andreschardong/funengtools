@@ -134,6 +134,18 @@ describe('what SWMM stops at in a transect', () => {
     expect(tablesOf(modelOf(doc)).filter((table) => table.kind === 'transect').map((table) => table.name)).toContain('Ditch');
   });
 
+  it('are no numbers that SWMM reads up to a letter beyond ASCII, unless that is another number', async () => {
+    const lines = (word: string): string => `NC 0.06 0.05 0.03\nX1 Ditch 4 0 6 0 0 0 0 0\nGR 2 0 ${word} 2 0 4 2 6`;
+    for (const [word, problem, elevation] of [['0.5°', null, 0.5], ['−1', 'One of its GR lines has −1 where a number goes.', 0]] as const) {
+      const doc = withDitch(lines(word));
+      expect(errorsOf(await report(doc))).toBe('');
+      const flow = flowOf(await report(withDitch(lines(String(elevation)))), 'P11');
+      expect([flow !== '', flowOf(await report(doc), 'P11')]).toEqual([true, flow]);
+      expect(transectNamed(modelOf(doc), 'Ditch')?.problem).toBe(problem);
+      expect(pointsOf(modelOf(doc), { kind: 'transect', name: 'Ditch', type: '' })[1]).toEqual({ x: 2, y: elevation });
+    }
+  });
+
   it('says so of lines that are no part of a transect, and leaves such a section alone', async () => {
     const doc = withDitch(`${DITCH}\nXX 1 2 3`);
     expect(strayOf(modelOf(doc))).toEqual(['XX 1 2 3: SWMM knows NC, X1 and GR lines here.']);

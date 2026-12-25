@@ -66,10 +66,17 @@ const PAIRS: Partial<Record<Section, readonly [Kind, readonly Column[]]>> = {
   GWF: ['Groundwater', []],
   INLETS: ['Street inlet', []],
 };
-/** Sections that are a list of settings. */
-const SETTINGS: Partial<Record<Section, Kind>> = {
-  OPTIONS: 'Option', EVAPORATION: 'Climate', TEMPERATURE: 'Climate', ADJUSTMENTS: 'Climate', REPORT: 'Report setting',
+/**
+ * Sections that are a list of settings, each named by its first word. The three of the climate have some of those words in
+ * common, such as the TIMESERIES of the evaporation and of the temperature, so there the section goes before the word.
+ */
+const SETTINGS: Partial<Record<Section, readonly [kind: Kind, section: string]>> = {
+  OPTIONS: ['Option', ''], EVAPORATION: ['Climate', 'Evaporation '], TEMPERATURE: ['Climate', 'Temperature '], ADJUSTMENTS: ['Climate', 'Adjustments '], REPORT: ['Report setting', ''],
 };
+/** Settings of which a file has many: one for each subcatchment, or one for each kind of ground. */
+const NAMED_SETTINGS = ['ADC', 'N-PERV', 'DSTORE', 'INFIL'];
+/** Settings whose list can go on over many lines. */
+const LONG_SETTINGS = ['SUBCATCHMENTS', 'NODES', 'LINKS'];
 /** Sections where one thing takes many rows, compared row by row. */
 const LISTS: Partial<Record<Section, Kind>> = {
   PATTERNS: 'Pattern', HYDROGRAPHS: 'Unit hydrograph',
@@ -158,8 +165,24 @@ export function partsOf(model: Model): Map<string, Part> {
   for (const [name = '', inlet = '', node = '', ...cells] of rowsOf(model, 'INLET_USAGE')) {
     put(part('Conduit', name), ['Inlet', 'Inlet sends water to', 'Inlets on each side', ['Clogged', 'percent'], 'Flow limit', 'Local depression', 'Local width', 'Placement'], [inlet, node, ...cells]);
   }
-  for (const [section, kind] of Object.entries(SETTINGS) as [Section, Kind][]) {
-    for (const [name = '', ...cells] of rowsOf(model, section)) part(kind, name).values.set('Setting', { text: key(name) === 'ROUTING_STEP' ? secondsOf(cells[0]) : cells.join(' '), unit: '' });
+  for (const [section, [kind, before]] of Object.entries(SETTINGS) as [Section, readonly [Kind, string]][]) {
+    // The parts that are reported add up over the lines that name them, in whatever order. ALL and NONE go for all of
+    // them, and the last line says which of the three it is (report_readOptions in report.c).
+    const lists = new Map<Part, { names: Map<string, string>; word: string }>();
+    for (const [name = '', ...cells] of rowsOf(model, section)) {
+      const which = kind === 'Climate' && NAMED_SETTINGS.includes(key(name)) ? ` ${cells.shift() ?? ''}` : '';
+      const setting = part(kind, `${before}${name}${which}`);
+      if (section === 'REPORT' && LONG_SETTINGS.includes(key(name))) {
+        const list = lists.get(setting) ?? { names: new Map(), word: '' };
+        lists.set(setting, list);
+        list.word = ['ALL', 'NONE'].find((word) => word === key(cells[0] ?? '')) ?? '';
+        if (list.word === '') for (const cell of cells) list.names.set(key(cell), cell);
+      } else setting.values.set('Setting', { text: key(name) === 'ROUTING_STEP' ? secondsOf(cells[0]) : cells.join(' '), unit: '' });
+    }
+    for (const [setting, { names, word }] of lists) {
+      const sorted = [...names.keys()].sort().map((name) => names.get(name) as string);
+      setting.values.set('Setting', { text: word === 'ALL' ? word : [...sorted, word].filter((one) => one !== '').join(' '), unit: '' });
+    }
   }
   for (const [section, kind] of Object.entries(LISTS) as [Section, Kind][]) {
     const counts = new Map<string, number>();
@@ -171,10 +194,12 @@ export function partsOf(model: Model): Map<string, Part> {
   }
   // The same series or curve may be written with one pair of numbers on a line or with many.
   for (const [name = ''] of rowsOf(model, 'TIMESERIES')) part('Time series', name);
-  for (const [name, { points, dated, file }] of seriesOf(model)) {
+  for (const [name, { readings, file, unread }] of seriesOf(model)) {
     const { values } = part('Time series', name);
     if (file !== null) values.set('File', { text: file, unit: '' });
-    points.forEach(([hour, value], i) => values.set(`Row ${i + 1}`, { text: `${momentOf(hour, dated)} ${value}`, unit: '' }));
+    readings.forEach(({ day, hour, value }, i) => values.set(`Row ${i + 1}`, { text: `${momentOf((day ?? 0) + hour, day !== null)} ${value}`, unit: '' }));
+    // A line that SWMM stops at counts as it is written, or a change to it would go unseen.
+    unread.forEach((row, i) => values.set(`Row ${readings.length + i + 1}`, { text: row.slice(1).join(' '), unit: '' }));
   }
   const curves = new Map<string, string[]>();
   for (const [name = '', ...cells] of rowsOf(model, 'CURVES')) {

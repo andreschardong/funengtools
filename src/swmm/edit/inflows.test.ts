@@ -70,7 +70,7 @@ describe('an inflow that follows a time series', () => {
     const rain = parseDoc(`${writeDoc(BASE)}\n[INFLOWS]\nMH1  FLOW  Storm  FLOW  1.0  1.0\n`);
     expect(errorsOf(await report(rain))).toMatch(/ERROR \d+/);
     // The form shows such a line as it is, and says what is wrong with it.
-    expect(field(rain, 'inflow-series').choices?.[1]).toEqual(['Storm', 'Storm, which a rain gauge reads']);
+    expect(field(rain, 'inflow-series').choices?.[1]).toEqual(['Storm', 'Storm, which is the rain of Gauge as well']);
     expect(field(rain, 'inflow-series').hint).toContain('SWMM stops');
     // And the other way: a gauge is offered the series that nothing else uses.
     const used = set(BASE, 'inflow-series', 'Sewage');

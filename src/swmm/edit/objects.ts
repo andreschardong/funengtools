@@ -4,7 +4,7 @@ import { isMetric, key, optionOf, rowsOf } from '../../compare/model';
 import type { Model, Row, Section } from '../../compare/model';
 import { networkOf } from '../app/network';
 import type { LinkKind, NodeKind, Point } from '../app/network';
-import { addRows, changeLines, changeRows, modelOf, once, replaceRows } from './doc';
+import { addRows, changeLines, changeRows, modelOf, once, replaceRows, rowsThrough } from './doc';
 import type { Doc } from './doc';
 
 export type Kind = NodeKind | LinkKind | 'subcatchment' | 'gage';
@@ -147,23 +147,45 @@ export function addStorm(doc: Doc): { doc: Doc; series: string } {
 }
 
 export interface Made { doc: Doc; id: string }
+/** What a gauge reads that had no other to go by: a series of the model, or a storm that was made up for it. */
+export interface Rain { gage: string; series: string; madeUp: boolean }
 
-export function addGage(doc: Doc, at: Point, decimals = 3): Made {
+/**
+ * A new gauge, with the rain of the last one. The first of a model reads `free`, a series that nothing else uses (SWMM
+ * stops at any other), and where there is none a made-up storm.
+ */
+export function addGage(doc: Doc, at: Point, decimals = 3, free?: string): Made & { rain: Rain | null } {
   const model = modelOf(doc);
   const id = rowsOf(model, 'RAINGAGES').length ? newName(model, 'gage') : 'Gauge';
   const last = rowsOf(model, 'RAINGAGES').at(-1);
   let next = doc;
   let row: string[];
+  let rain: Rain | null = null;
   if (last && last.length >= 6) row = [id, ...last.slice(1)];
   else {
-    const first = rowsOf(model, 'TIMESERIES')[0]?.[0];
-    let series = first;
+    let series = free;
     if (series === undefined) ({ doc: next, series } = addStorm(next));
+    rain = { gage: id, series, madeUp: free === undefined };
     row = [id, 'INTENSITY', '0:10', '1.0', 'TIMESERIES', series];
   }
   next = addRows(next, 'RAINGAGES', [row]);
-  return { doc: addRows(next, 'SYMBOLS', [[id, write(at.x, decimals), write(at.y, decimals)]]), id };
+  return { doc: addRows(next, 'SYMBOLS', [[id, write(at.x, decimals), write(at.y, decimals)]]), id, rain };
 }
+
+/**
+ * The gauges whose rain SWMM moves on through a run, by their keys: those of the subcatchments, and those that a unit
+ * hydrograph names below their own line, which makes SWMM forget that they were named before it (gage.c). The rain of any
+ * other gauge stands still at what it is when the run starts: its first reading, or 0 where that one is for later.
+ */
+export const usedGauges = (model: Model): ReadonlySet<string> => once(model, 'gauges:used', () => {
+  const used = new Set<string>();
+  for (const [section, row] of rowsThrough(model, ['RAINGAGES', 'HYDROGRAPHS'])) {
+    if (section === 'RAINGAGES') used.delete(key(row[0] ?? ''));
+    else if (row.length === 2) used.add(key(row[1] as string));
+  }
+  for (const row of rowsOf(model, 'SUBCATCHMENTS')) if (row[1] !== undefined) used.add(key(row[1]));
+  return used;
+});
 
 // ---------------------------------------------------------------- nodes and links
 
@@ -234,18 +256,17 @@ export const perArea = (model: Model): number => (isMetric(model) ? 10_000 : 43_
 
 /**
  * A new subcatchment from its outline. It drains to the nearest node and takes the rest from the last subcatchment.
- * A model without rain gets a gauge and a storm, or SWMM would not run it.
+ * A model without a rain gauge gets one, or SWMM would not run it: see `addGage` for what that reads.
  */
-export function addArea(doc: Doc, outline: readonly Point[], measure: boolean, decimals = 3): Made & { gage: string | null } {
+export function addArea(doc: Doc, outline: readonly Point[], measure: boolean, decimals = 3, free?: string): Made & { rain: Rain | null } {
   let next = doc;
   let model = modelOf(next);
   let gage = rowsOf(model, 'RAINGAGES').at(-1)?.[0];
-  let made: string | null = null;
+  let rain: Rain | null = null;
   const middle = middleOf(outline);
   if (gage === undefined) {
     const top = outline.reduce((best, point) => (point.y > best.y ? point : best), outline[0] as Point);
-    ({ doc: next, id: gage } = addGage(next, top, decimals));
-    made = gage;
+    ({ doc: next, id: gage, rain } = addGage(next, top, decimals, free));
     model = modelOf(next);
   }
   const id = newName(model, 'subcatchment');
@@ -270,7 +291,7 @@ export function addArea(doc: Doc, outline: readonly Point[], measure: boolean, d
   };
   next = addRows(next, 'SUBAREAS', [[id, ...lastOf('SUBAREAS')]]);
   next = addRows(next, 'INFILTRATION', [[id, ...lastOf('INFILTRATION')]]);
-  return { doc: setOutline(next, id, outline, decimals), id, gage: made };
+  return { doc: setOutline(next, id, outline, decimals), id, rain };
 }
 
 // ---------------------------------------------------------------- places

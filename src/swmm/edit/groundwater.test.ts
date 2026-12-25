@@ -8,7 +8,8 @@ import { runCore } from '../engine/core';
 import { withAllResults } from '../engine/run';
 import { modelOf, parseDoc, writeDoc } from './doc';
 import type { Doc } from './doc';
-import { evaporationOf, fieldsOf, modelFields, setEvaporation } from './fields';
+import { evaporationOf, setEvaporation } from './evaporation';
+import { fieldsOf, modelFields } from './fields';
 import { addAquifer, aquiferNamed, aquiferValue, aquifersOf, flowFormulas, groundwaterOf, groundwaterValue, removeAquifer, renameAquifer, restingOn, setAquifer, setGroundwater } from './groundwater';
 import { readOutput } from '../results/read';
 import type { Outcome } from './tables';
@@ -141,7 +142,7 @@ describe('evaporation', () => {
   it('is a steady rate of the model, and the ground loses to the air only with one', async () => {
     const doc = withGround();
     const rate = (now: Doc) => modelFields(now).flatMap((group) => group.fields).find((field) => field.id === 'evaporation');
-    expect(evaporationOf(modelOf(doc))).toEqual({ kind: 'CONSTANT', rate: '0' });
+    expect(evaporationOf(modelOf(doc))).toMatchObject({ kind: 'CONSTANT', rate: '0', problem: null });
     expect(rate(doc)).toMatchObject({ value: '0', unit: 'mm/day' });
     expect(dried(await report(doc))).toBe(0);
     const sunny = done(setEvaporation(doc, '12,5'));

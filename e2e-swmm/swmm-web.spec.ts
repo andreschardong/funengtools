@@ -2542,7 +2542,7 @@ test('brings water in at a node: a flow that follows a time series, and a steady
   // The example has the series of its rain gauge and no other, and SWMM keeps rain apart: there is nothing to pick yet.
   await expect(series).toHaveValue('');
   await expect(series.locator('option')).toHaveText(['None']);
-  await expect(page.locator('#props')).toContainText('The series of a rain gauge cannot.');
+  await expect(page.locator('#props')).toContainText('The series of a rain gauge or of the evaporation cannot.');
 
   // A series of flow is made in the Data tab: twenty litres a second, all through the run.
   await tab(page, 'data');
@@ -3823,4 +3823,197 @@ test('adds a unit hydrograph, has a node take water by it, and sees the rain lea
   await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
   await expect(verdict(page)).toHaveText('3 nodes flood');
   await expect(page.locator('#chart-part')).not.toContainText('Leaked into the sewers');
+});
+
+test('has the water evaporate at a steady rate, by the month and as a time series says', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  const way = () => field(page, 'Water evaporates');
+  const fact = page.locator('#facts div').filter({ has: page.locator('dt', { hasText: 'Evaporated from the surface' }) }).locator('dd');
+  const ran = async (): Promise<void> => {
+    await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  };
+  // A field of several lines takes what was typed when it is left.
+  const lines = async (label: string, value: string): Promise<void> => {
+    await field(page, label).fill(value);
+    await field(page, label).blur();
+  };
+  const twelve = (july: string): string => Array.from({ length: 12 }, (_, month) => (month === 6 ? july : '10')).join('\n');
+
+  await page.selectOption('#find', { label: 'The whole model' });
+  await expect(page.locator('#props-title')).toHaveText('The model');
+  await tab(page, 'chart');
+  await expect(way()).toHaveValue('CONSTANT');
+  await expect(field(page, 'Steady rate')).toHaveValue('0');
+  await expect(field(page, 'While it rains')).toHaveValue('NO');
+  await expect(fact).toHaveCount(0);
+
+  // A steady ten millimetres a day, and the run says what the ground lost by it.
+  await type(page, 'Steady rate', '10');
+  await ran();
+  await expect(fact).toHaveText(/^\d+(\.\d+)? mm$/);
+  const steady = await fact.textContent() ?? '';
+
+  // By the month: the twelve months start from the steady rate, so nothing changes yet.
+  await way().selectOption('MONTHLY');
+  await expect(field(page, 'Steady rate')).toHaveCount(0);
+  await expect(field(page, 'Rate of each month')).toHaveValue(twelve('10'));
+  await ran();
+  await expect(fact).toHaveText(steady);
+  await lines('Rate of each month', '1 2 3');
+  await expect(page.locator('#f-evaporation-months-problem')).toHaveText('Twelve numbers, one for each month: there are 3.');
+  // The storm of the model is on the first of July, and a July with none loses nothing.
+  await lines('Rate of each month', '10 10 10 10 10 10 0 10 10 10 10 10');
+  await expect(page.locator('#f-evaporation-months-problem')).toBeEmpty();
+  await expect(field(page, 'Rate of each month')).toHaveValue(twelve('0'));
+  await ran();
+  await expect(fact).toHaveCount(0);
+
+  // As a time series says. The only series of the model is its rain, so the evaporation gets one of its own.
+  await way().selectOption('TIMESERIES');
+  await expect(field(page, 'The time series')).toHaveValue('Evaporation');
+  await expect(field(page, 'Readings of Evaporation')).toHaveValue('0:00  0');
+  const hint = page.locator('#f-evaporation-table-hint');
+  await expect(hint).toHaveText(/^One reading a line: the time and the rate in mm\/day, which holds until the next reading\..* or with none above counts from the start of the run\.$/);
+  await lines('Readings of Evaporation', '0:00 10');
+  await ran();
+  await expect(fact).toHaveText(steady);
+  // A time without a date counts from the start of the run: nothing evaporates for three hours, and then it does.
+  await lines('Readings of Evaporation', '0:00 0\n3:00 10');
+  await expect(field(page, 'Readings of Evaporation')).toHaveValue('0:00  0\n3:00  10');
+  await ran();
+  await expect(fact).toHaveText(/^\d+(\.\d+)? mm$/);
+  await expect(fact).not.toHaveText(steady);
+  const late = await fact.textContent() ?? '';
+  // With the date of the run before each time the readings say the same.
+  await lines('Readings of Evaporation', '07/01/2026 0:00 0\n07/01/2026 3:00 10');
+  await expect(field(page, 'Readings of Evaporation')).toHaveValue('07/01/2026  0:00  0\n07/01/2026  3:00  10');
+  await ran();
+  await expect(fact).toHaveText(late);
+  // The audit has nothing to say of readings without dates.
+  await tab(page, 'audit');
+  await expect(page.locator('#audit-lead')).toHaveText('Nothing to remark. This is a list that came up empty, not a certificate.');
+  // The Data tab knows what the series is for, and takes no rate below 0 for it, which SWMM would make water of.
+  await tab(page, 'data');
+  await page.locator('#data-show').selectOption('series');
+  await page.locator('#table-pick').selectOption('Evaporation');
+  await expect(page.locator('#tables .table-uses')).toHaveText('It is the evaporation.');
+  await page.locator('#table-numbers').fill('0:00 0\n3:00 -10');
+  await page.locator('#table-numbers').blur();
+  await expect(page.locator('#tables .table-problem')).toHaveText('Reading 2 is below 0, and SWMM would make water of that.');
+  await lines('Readings of Evaporation', '0:00 0\n3:00 -10');
+  await expect(page.locator('#f-evaporation-table-problem')).toHaveText('Reading 2 is below 0, and SWMM would make water of that.');
+
+  // Without a reading for the start SWMM takes the first one for it, whenever that is. The form and the audit say so.
+  const early = 'The first reading of Evaporation, 10 mm/day, is for 07/01/2026 3:00, and SWMM has that rate from the start of the run on. Let the series begin with a reading for 07/01/2026 0:00.';
+  await lines('Readings of Evaporation', '3:00 10');
+  await expect(hint).toContainText(early);
+  await ran();
+  await tab(page, 'audit');
+  await expect(page.locator('#audit .audit-kind[data-kind="wrong"]')).toContainText(early);
+  await tab(page, 'chart');
+  await expect(fact).toHaveText(steady);
+  await lines('Readings of Evaporation', '0:00 0\n3:00 10');
+  await expect(hint).not.toContainText('SWMM has that rate');
+  await ran();
+  await expect(fact).toHaveText(late);
+
+  // Back to a steady rate, which is the mean of what the run had. With nothing evaporating while it rains, less is lost.
+  await way().selectOption('CONSTANT');
+  await expect(field(page, 'Steady rate')).toHaveValue('5');
+  await type(page, 'Steady rate', '10');
+  await ran();
+  await tab(page, 'chart');
+  await expect(fact).toHaveText(steady);
+  await field(page, 'While it rains').selectOption('YES');
+  await ran();
+  await expect(fact).toHaveText(/^\d+(\.\d+)? mm$/);
+  await expect(fact).not.toHaveText(steady);
+  expect((await new AxeBuilder({ page }).include('#props').analyze()).violations.map(({ id }) => id)).toEqual([]);
+  await openReport(page);
+  await expect(page.locator('#report')).toContainText('Evaporation Loss');
+});
+
+test('says what else the series of the air and of a build-up is, also after that has another name', async ({ page, quiet: _quiet }) => {
+  await open(page);
+  const text = EXAMPLE.replace('\n[SUBAREAS]\n', '\n[TEMPERATURE]\nTIMESERIES Storm\n\n[POLLUTANTS]\nTSS MG/L 0 0 0 0 NO * 0 0 0\n\n[LANDUSES]\nHomes 0 0 0\n\n[BUILDUP]\nHomes TSS EXT 50 1 Storm AREA\n\n[SUBAREAS]\n');
+  expect(text).not.toBe(EXAMPLE);
+  await page.setInputFiles('#files', { name: 'shared.inp', mimeType: 'text/plain', buffer: Buffer.from(text) });
+  const rename = async (from: string, to: string): Promise<void> => {
+    await page.selectOption('#find', { label: from });
+    await expect(page.locator('#props-title')).toHaveText(`Rain gauge ${from}`);
+    await type(page, 'Name', to);
+    await expect(page.locator('#props-title')).toHaveText(`Rain gauge ${to}`);
+  };
+  await tab(page, 'data');
+  const menu = page.locator('#data-show');
+  await menu.selectOption('snowpack');
+  const air = page.locator('#air-series option:checked');
+  await expect(air).toHaveText('Storm, which is the rain of Gauge as well');
+  await rename('Gauge', 'Roof');
+  await expect(air).toHaveText('Storm, which is the rain of Roof as well');
+  await menu.selectOption('landuse');
+  const daily = page.locator('#quality').getByLabel('Time series', { exact: true }).locator('option:checked');
+  await expect(daily).toHaveText('Storm, which is the rain of Roof as well');
+  await rename('Roof', 'Yard');
+  await expect(daily).toHaveText('Storm, which is the rain of Yard as well');
+});
+
+test('says what evaporated from where, and gives the first gauge no series that the evaporation follows', async ({ page, quiet: _quiet }) => {
+  await open(page);
+  const load = (name: string, text: string): Promise<void> => page.setInputFiles('#files', { name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+  const swap = (text: string, from: string | RegExp, to: string): string => {
+    const next = text.replace(from, to);
+    expect(next).not.toBe(text);
+    return next;
+  };
+  // The example under a dry sky, with an aquifer under one subcatchment and a pond that the sun reaches. An inflow has the series of the evaporation too.
+  const sunny = swap(swap(EXAMPLE, 'TABULAR  Pond_area  0       0', 'TABULAR  Pond_area  0       1'), '\n[SUBAREAS]\n',
+    '\n[EVAPORATION]\nTIMESERIES Sun\n\n[AQUIFERS]\nSand 0.46 0.13 0.23 30 10 4.5 0.35 4 0.05 94 104 0.3\n\n[GROUNDWATER]\nMaple_1 Sand MH1 106 0.001 1.5 0 0 0 0 *\n\n[INFLOWS]\nMH1 FLOW Sun FLOW 1.0 0.001\n\n[SUBAREAS]\n')
+    .replace('\n[TIMESERIES]\n', '\n[TIMESERIES]\nSun 0:00 10\nSun 5:00 12\n');
+  await load('sunny.inp', sunny);
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await page.selectOption('#find', { label: 'The whole model' });
+  await tab(page, 'chart');
+  await expect(fact(page, 'Evaporated from the surface')).toHaveText(/^[\d.]+ mm$/);
+  await expect(fact(page, 'Evaporated from the aquifers')).toHaveText(/^[\d.]+ mm over them$/);
+  await expect(fact(page, 'Evaporated from ponds and open channels')).toHaveText(/^[\d.]+ m³$/);
+  // The series is not the evaporation's alone, so its readings are not in this form, and the audit says what comes of that.
+  await expect(field(page, 'The time series').locator('option:checked')).toHaveText('Sun, which is the inflow at MH1 as well');
+  await expect(field(page, 'Readings of Sun')).toHaveCount(0);
+  await expect(page.locator('#f-evaporation-series-hint')).toContainText('SWMM keeps one place in a series');
+  await tab(page, 'audit');
+  await expect(page.locator('#audit .audit-kind[data-kind="wrong"]')).toContainText('The evaporation follows the time series Sun, which is the inflow at MH1 as well.');
+
+  // A pipe without rain, whose only series is the evaporation. SWMM stops when a gauge reads that.
+  await load('dry.inp', `[OPTIONS]
+FLOW_UNITS LPS
+INFILTRATION HORTON
+FLOW_ROUTING KINWAVE
+START_DATE 07/01/2026
+END_DATE 07/01/2026
+END_TIME 03:00:00
+[EVAPORATION]
+TIMESERIES Sun
+[JUNCTIONS]
+J1 10 2
+[OUTFALLS]
+Out1 9 FREE NO
+[CONDUITS]
+C1 J1 Out1 100 0.013 0 0
+[XSECTIONS]
+C1 CIRCULAR 0.5 0 0 0 1
+[TIMESERIES]
+Sun 0:00 3
+[COORDINATES]
+J1 0 0
+Out1 100 0
+`);
+  await expect(page.locator('#find option')).toContainText(['J1']);
+  await page.click('[data-tool=subcatchment]');
+  for (const [x, y] of [[0.4, 0.1], [0.6, 0.1], [0.6, 0.3], [0.4, 0.3], [0.4, 0.1]] as const) await tap(page, x, y);
+  await expect(note(page)).toContainText('The model had no rain, so it got the gauge Gauge with a made-up storm: put in your own.');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await openReport(page);
+  await expect(page.locator('#report')).toContainText('Runoff Quantity Continuity');
+  await expect(page.locator('#report')).not.toContainText('ERROR');
 });

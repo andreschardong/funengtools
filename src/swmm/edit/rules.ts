@@ -405,6 +405,8 @@ const ruleNamed = (doc: Doc, name: string): Rule | undefined => rulesOf(doc).rul
 const KEY: Record<Clause['part'], string> = { if: 'IF', then: 'THEN', else: 'ELSE' };
 /** The keyword of a line as its author wrote it: IF, If or if. */
 const keywordAt = (doc: Doc, at: number): string => words(ruleLines(doc)[at] ?? '')[0] ?? '';
+/** What is typed, with plain blanks for others: one that does not break, as a text program puts between two words, is a letter to SWMM. */
+const plainBlanks = (typed: string): string => typed.replace(/[^\S\t\r\n]/g, ' ');
 /** A keyword in the letters that the rule already uses. */
 const cased = (keyword: string, like: string): string => (like !== '' && like === like.toLowerCase() ? keyword.toLowerCase() : keyword);
 
@@ -413,7 +415,7 @@ export function setClause(doc: Doc, at: number, text: string): Outcome {
   const line = ruleLines(doc)[at];
   if (line === undefined || text.trim() === '') return { problem: 'A clause cannot be empty. Take it out with its button.' };
   if (/[;\r\n[\]]/.test(text)) return { problem: 'A clause is one line, without a semicolon or a square bracket.' };
-  const next = splice(doc, at, 1, lineWith(line, keywordAt(doc, at), text.trim()));
+  const next = splice(doc, at, 1, lineWith(line, keywordAt(doc, at), plainBlanks(text).trim()));
   const clause = rulesOf(next).rules.flatMap((rule) => rule.clauses).find((one) => one.at === at);
   return clause?.problem ? { problem: clause.problem } : next;
 }
@@ -555,9 +557,9 @@ export const rulesText = (doc: Doc): string => {
   return lines.slice(0, end).join('\n');
 };
 
-/** Puts a text in place of all the rules. It is taken as it is typed: what is wrong with it is said beside the rules. */
+/** Puts a text in place of all the rules. It is taken as it is typed, but for its blanks: what is wrong with it is said beside the rules. */
 export function setRulesText(doc: Doc, typed: string): Outcome {
-  const lines = typed.replace(/\s+$/, '').split(/\r\n|\n|\r/);
+  const lines = plainBlanks(typed).replace(/\s+$/, '').split(/\r\n|\n|\r/);
   const open = lines.findIndex((line) => words(line)[0]?.startsWith('['));
   if (open >= 0) return { problem: `Line ${open + 1} begins with a square bracket, which would start another section of the file.` };
   if (rulesText(doc) === lines.join('\n')) return doc;

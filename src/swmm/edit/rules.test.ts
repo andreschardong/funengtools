@@ -140,6 +140,20 @@ describe('what SWMM would stop at', () => {
     expect(await stops(doc)).toBe(true);
   });
 
+  it('is a blank that does not break between two words, but not after a number, and none that is typed', async () => {
+    const rule = (condition: string): string => `RULE T\nIF ${condition}\nTHEN ORIFICE O1 SETTING = 0.5`;
+    for (const [condition, isWrong] of [['NODE\u00a0Pond DEPTH > 1', true], ['NODE Pond DEPTH >\u00a01', true], ['NODE Pond DEPTH > 1\u00a0', false], ['SIMULATION TIME > 1:00\u00a0', false]] as const) {
+      const doc = withRules(rule(condition));
+      expect(rulesOf(doc).problems > 0).toBe(isWrong);
+      expect(await stops(doc)).toBe(isWrong);
+      for (const mended of [must(setRulesText(doc, rule(condition))), must(setClause(doc, 1, condition))]) {
+        expect(controls(mended)[1]?.trimEnd()).toBe(`IF ${condition.replace('\u00a0', ' ').trim()}`);
+        expect(rulesOf(mended).problems).toBe(0);
+        expect(await stops(mended)).toBe(false);
+      }
+    }
+  });
+
   it('runs rules with named values, formulas and every part of a rule', async () => {
     const doc = withRules('VARIABLE Deep = NODE Pond DEPTH\nEXPRESSION Half = Deep / 2\nRULE R1\nIF Half > 0.5\nAND NODE MH1 DEPTH < Deep\nOR GAGE Gauge 1-HR_DEPTH > 5\nTHEN ORIFICE O1 SETTING = 0.25\nAND PUMP PU1 STATUS = OFF\nELSE ORIFICE O1 SETTING = 1\nAND PUMP PU1 STATUS = ON\nPRIORITY 2');
     expect(rulesOf(doc).problems).toBe(0);

@@ -10,15 +10,16 @@ import { modelOf, once } from '../edit/doc';
 import type { Doc } from '../edit/doc';
 import { unitsOf } from '../edit/fields';
 import type { Units } from '../edit/fields';
-import { CURVE_TYPES, KIND_NAME, PATTERN_TYPES, addTable, orderOf, patternOf, pointsOf, removeTable, renameTable, setCurveType, setNumbers, setPatternType, tablesOf, usesOf } from '../edit/named';
+import { CURVE_TYPES, KIND_NAME, PATTERN_TYPES, addTable, patternOf, pointsOf, removeTable, renameTable, setCurveType, setNumbers, setPatternType, tableHazard, tableProblem, tablesOf, usesOf } from '../edit/named';
 import type { PatternType, Table, TableKind } from '../edit/named';
 import { lidsOf } from '../edit/lids';
 import { aquifersOf } from '../edit/groundwater';
+import { evaporationOf, setEvaporationReadings } from '../edit/evaporation';
 import { hydrographsOf } from '../edit/rdii';
 import { snowpacksOf } from '../edit/snow';
 import { landusesOf, pollutantsOf } from '../edit/quality';
 import { rulesOf } from '../edit/rules';
-import { curveOf, seriesOf } from '../edit/tables';
+import { curveOf, runOf, seriesOf } from '../edit/tables';
 import type { Outcome } from '../edit/tables';
 import { setBank, setRoughness, stationsText, transectNamed } from '../edit/transects';
 import type { Transect } from '../edit/transects';
@@ -71,7 +72,7 @@ const STORE = 'swmm-web.data';
 /** What the two numbers of a line are, and in what. */
 interface Columns {
   first: string; firstUnit: string; second: string; secondUnit: string;
-  /** The numbers are steps and not a line: rain holds from its time until the next reading, and a pump that works in steps gives the flow of a line up to that line's volume or depth (table_intervalLookup in table.c). */
+  /** The numbers are steps and not a line: rain and evaporation hold from the time of a reading until the next, and a pump that works in steps gives the flow of a line up to that line's volume or depth (table_intervalLookup in table.c). */
   steps: 'after' | 'before' | null;
 }
 const begins = (word: string | undefined, keyword: string): boolean => word !== undefined && key(word).startsWith(keyword);
@@ -104,7 +105,7 @@ function seriesColumns(model: Model, name: string, units: Units): Columns {
     const inflow = rowsOf(model, 'INFLOWS').find((row) => same(row[2]));
     if (inflow) return key(inflow[1] ?? '') === 'FLOW' ? ['inflow', units.flow, null] : [inflow[1] ?? 'value', '', null];
     if (rowsOf(model, 'OUTFALLS').some((row) => begins(row[2], 'TIMESERIES') && same(row[3]))) return ['water level', units.length, null];
-    if (rowsOf(model, 'EVAPORATION').some((row) => begins(row[0], 'TIMESERIES') && same(row[1]))) return ['evaporation', `${units.depth} a day`, null];
+    if (rowsOf(model, 'EVAPORATION').some((row) => begins(row[0], 'TIMESERIES') && same(row[1]))) return ['evaporation', `${units.depth} a day`, 'after'];
     if (rowsOf(model, 'TEMPERATURE').some((row) => begins(row[0], 'TIMESERIES') && same(row[1]))) return ['temperature', units.metric ? '°C' : '°F', null];
     return ['value', '', null];
   })();
@@ -146,13 +147,6 @@ const numbersOf = (model: Model, table: Table): { text: string; file: string | n
   return 'file' in series ? { text: '', file: series.file } : { text: series.text, file: null };
 });
 
-/** What SWMM would stop at in a table as the file has it. */
-const problemOf = (model: Model, table: Table): string | null => once(model, `problem:${table.kind}:${key(table.name)}`, () => {
-  if (table.kind === 'curve' && !(CURVE_TYPES as readonly string[]).includes(table.type)) return `Its first line gives no kind that SWMM knows${table.type === '' ? '' : `: ${table.type}`}. Pick one.`;
-  if (table.kind === 'pattern' && !(PATTERN_TYPES as readonly string[]).includes(table.type)) return `Its first line gives no kind that SWMM knows${table.type === '' ? '' : `: ${table.type}`}. Pick one.`;
-  return orderOf(model, table);
-});
-
 const clock = (hours: number): string => {
   const minutes = Math.round(hours * 60);
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
@@ -183,9 +177,7 @@ function thinned(points: readonly { x: number; y: number }[]): readonly { x: num
 function picture(table: Table, points: readonly { x: number; y: number }[], columns: Columns, banks: readonly (readonly [station: number, words: string])[] = []): HTMLElement | null {
   if (points.length === 0) return null;
   const bars = table.kind === 'pattern';
-  const ys = points.map(({ y }) => y);
-  const top = Math.max(...ys);
-  const bottom = Math.min(...ys);
+  const [bottom, top] = points.reduce(([least, most], { y }) => [Math.min(least, y), Math.max(most, y)], [Infinity, -Infinity]);
   // Bars stand on zero. A line does too, unless its numbers are far from zero and close to each other, such as a tide.
   let low = bars || (bottom >= 0 && bottom <= top / 2) ? Math.min(0, bottom) : bottom;
   let high = bars ? Math.max(top, 0) : top;
@@ -320,7 +312,7 @@ export function watchData(host: Host): DataForm {
             ...types.map(([type, words]) => h('option', { value: type, selected: type === table.type }, words)))),
         h('button', { class: 'edit', type: 'button', 'data-do': 'drop', 'data-key': 'drop', 'aria-label': `Remove the ${KIND_NAME[kind]} ${table.name}` }, 'Remove')),
       h('p', { class: 'table-uses' }, uses.length === 0 ? `Nothing in the model uses it yet${kind === 'series' ? ': a rain gauge or an inflow takes it by its name' : kind === 'curve' ? ': a pond, a pump or an outlet takes it by its name' : kind === 'transect' ? ': a pipe takes it as its shape, where that is “Irregular”' : ': a dry-weather flow takes it by its name'}.` : usesText(uses)),
-      h('p', { class: 'field-problem table-problem', role: 'alert' }, problemOf(model, table) ?? ''),
+      h('p', { class: 'field-problem table-problem', role: 'alert' }, tableProblem(model, table) ?? tableHazard(model, table) ?? ''),
       transect ? channel(transect, units) : null,
       file !== null
         ? h('p', { class: 'hint table-file' }, `Its readings are in the file ${file}, which SWMM reads when it runs. The page needs that file beside the model: drop it on the page.`)
@@ -336,7 +328,7 @@ export function watchData(host: Host): DataForm {
     const model = modelOf(doc);
     const own = ownOf(model, kind);
     const table = pickedOf(model, kind);
-    const wrong = own.filter((one) => problemOf(model, one) !== null);
+    const wrong = own.filter((one) => tableProblem(model, one) !== null);
     lead.textContent = LEAD[kind];
     add.textContent = `Add a ${KIND_NAME[kind]}`;
     note.textContent = own.length === 0 ? `The model has no ${MANY[kind].toLowerCase()} yet.`
@@ -388,10 +380,11 @@ export function watchData(host: Host): DataForm {
       drawn = '';
       return;
     }
-    // What the form says depends on the tables of this kind, on the one that is shown and what uses it, and on the units.
+    // What the form says depends on the tables of this kind, on the one that is shown, what SWMM makes of it and what uses
+    // it, on the units, and on the start of the run, which the times of a series without a date count from.
     const table = pickedOf(model, showing);
     const own = ownOf(model, showing);
-    const sign = JSON.stringify([showing, own, table && [numbersOf(model, table), usesOf(doc, table.kind, table.name), columnsOf(model, table, unitsOf(model)), table.kind === 'transect' ? transectNamed(model, table.name) : null], own.map((one) => problemOf(model, one))]);
+    const sign = JSON.stringify([showing, own, table && [numbersOf(model, table), tableHazard(model, table), usesOf(doc, table.kind, table.name), columnsOf(model, table, unitsOf(model)), table.kind === 'transect' ? transectNamed(model, table.name) : null, table.kind === 'series' ? runOf(model).start : null], own.map((one) => tableProblem(model, one))]);
     if (!force && sign === drawn) return;
     drawn = sign;
     draw(doc, showing);
@@ -452,7 +445,8 @@ export function watchData(host: Host): DataForm {
       take(setBank(doc, table.name, Number(field.slice(5)) as 0 | 1, control.value), control);
     } else if (field === 'numbers') {
       const columns = columnsOf(model, table, unitsOf(model));
-      take(setNumbers(doc, table, control.value, [columns.first.split(',')[0] as string, columns.second.split(',')[0] as string]), control);
+      const isEvaporation = kind === 'series' && key(evaporationOf(model).series) === key(table.name);
+      take(isEvaporation ? setEvaporationReadings(doc, control.value) : setNumbers(doc, table, control.value, [columns.first.split(',')[0] as string, columns.second.split(',')[0] as string]), control);
     }
   });
 

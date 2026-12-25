@@ -5,7 +5,7 @@ import {
 } from './model';
 import type { Model, Row, Section } from './model';
 import {
-  dayOf, gaugesOf, hoursOf, momentOf, seriesOf,
+  dayRead, gaugesOf, hoursRead, momentOf, seriesOf,
 } from './rain';
 import type { Kind } from './parts';
 
@@ -260,8 +260,8 @@ export function checkModel(model: Model): Finding[] {
   // ---------------------------------------------------------------- time and rain
   if (optionOf(model, 'IGNORE_RAINFALL') === 'YES' && areas.length) add('ignored', 'look', 'setting turns the rain off', 'settings turn the rain off', 'IGNORE_RAINFALL is YES, so nothing runs off in this model.', [{ kind: 'Option', name: 'IGNORE_RAINFALL', detail: 'is YES' }], 'The cheapest flood protection there is.');
   const moment = (day: string, time: string, otherwise: number | null): number | null => {
-    const start = dayOf(optionOf(model, day));
-    return start === null ? otherwise : start + (hoursOf(optionOf(model, time)) ?? 0);
+    const start = dayRead(optionOf(model, day));
+    return start === null ? otherwise : start + (hoursRead(optionOf(model, time)) ?? 0);
   };
   const start = moment('START_DATE', 'START_TIME', null);
   const end = moment('END_DATE', 'END_TIME', null);
@@ -279,9 +279,9 @@ export function checkModel(model: Model): Finding[] {
       if (first >= end || last < start) missed.push({ kind: 'Rain gauge', name: gauge.name, detail: own.dated ? `rains from ${momentOf(first, true)} to ${momentOf(last, true)}` : `starts to rain ${short(first - start, 2)} hours in` });
       else if (last >= end) cut.push({ kind: 'Rain gauge', name: gauge.name, detail: own.dated ? `still has rain on ${momentOf(last, true)}` : `still has rain ${short(last - start, 2)} hours in` });
     }
-    const steps = own.points.slice(1).map(([hour], i) => hour - (own.points[i] as readonly [number, number])[0]);
-    const step = Math.min(...steps);
-    if (gauge.interval && steps.length && Math.abs(step - gauge.interval) > 1 / 3600) pace.push({ kind: 'Rain gauge', name: gauge.name, detail: `is set to ${momentOf(gauge.interval, false)}, but its rain comes every ${momentOf(step, false)}` });
+    const step = own.points.reduce((least, [hour], i) => (i === 0 ? least : Math.min(least, hour - (own.points[i - 1] as readonly [number, number])[0])), Infinity);
+    // Times that do not go up have no pace.
+    if (gauge.interval && step > 0 && step !== Infinity && Math.abs(step - gauge.interval) > 1 / 3600) pace.push({ kind: 'Rain gauge', name: gauge.name, detail: `is set to ${momentOf(gauge.interval, false)}, but its rain comes every ${momentOf(step, false)}` });
   }
   add('missed', 'look', 'rain gauge misses the run', 'rain gauges miss the run', `The run goes from ${start === null ? '?' : momentOf(start, true)} to ${end === null ? '?' : momentOf(end, true)}, and all the rain falls outside it.`, missed, 'A dry run, literally.');
   add('cut', 'look', 'run ends while it’s still raining', 'gauges still have rain when the run ends', 'What falls after the end is not in the results, and neither is the flow it makes.', cut);

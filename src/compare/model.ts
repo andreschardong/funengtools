@@ -27,9 +27,15 @@ export interface Model {
 /** What SWMM compares names by. */
 export const key = (name: string): string => name.toUpperCase();
 
+/** SWMM takes no more words than this from a line, and says nothing of the others (MAXTOKS in consts.h). */
+export const MOST_WORDS = 40;
+/**
+ * The words of a line. No blanks but these four part two words for SWMM (SEPSTR in consts.h): one that does not break is a
+ * letter to it. At the end of a number or of a keyword that counts for nothing, and is left out here.
+ */
 export function words(line: string): string[] {
   const text = line.split(';', 1)[0] as string;
-  return [...text.matchAll(/"([^"]*)"?|[^\s]+/g)].map(([word, quoted]) => quoted ?? word);
+  return [...text.matchAll(/"([^"]*)"?|[^ \t\r\n]+/g)].map(([word, quoted]) => quoted ?? (word.trimEnd() || word));
 }
 
 /** SWMM takes the first section whose name the word starts with, in this order, but INLET would hide INLET_USAGE. */
@@ -84,4 +90,23 @@ export const hasElevationOffsets = (model: Model): boolean => optionOf(model, 'L
 export function numberOf(word: string | undefined): number | null {
   if (word === undefined || !/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(word)) return null;
   return Number(word);
+}
+/** What SWMM reads of a number: all before the first letter or sign beyond ASCII. It has no word for the rest (getDouble in input.c). */
+export const plainPart = (word: string): string => word.replace(/[^\0-\x7f].*/s, '');
+/** A number of the file as SWMM takes it, or nothing where it stops: 5° is 5, and a word with nothing before such a sign is 0. */
+export function numberRead(word: string): number | null {
+  const own = plainPart(word);
+  return own === '' ? 0 : numberOf(own);
+}
+/** What to say of a word of which SWMM leaves out the end. */
+export function leavesOut(word: string, read: string, rest: string): string {
+  const [sign = ''] = rest;
+  return `SWMM takes ${word} for ${read}${plainPart(sign) === '' ? `: it reads no further than the ${/\s/.test(sign) ? 'blank' : sign}` : ', and leaves out the rest of the word'}.`;
+}
+/** The same of a number that is another one to SWMM than to a person: −5 with the minus sign of a text program is 0, and 1 000 with a blank that does not break is 1. */
+export function misreadNumber(word: string): string | null {
+  const own = plainPart(word);
+  const number = own === word ? null : numberRead(word);
+  const rest = word.slice(own.length);
+  return number === null || (own !== '' && !/\d/.test(rest)) ? null : leavesOut(word, String(number), rest);
 }

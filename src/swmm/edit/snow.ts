@@ -5,9 +5,9 @@ import type { Model, Row } from '../../compare/model';
 import { count, list } from '../../compare/words';
 import { addRows, changeRows, modelOf, once, replaceRows } from './doc';
 import type { Doc } from './doc';
-import { seriesFor } from './named';
+import { clashOf } from './named';
 import { namesOf, rowOf } from './objects';
-import { plain } from './tables';
+import { plain, seriesNames } from './tables';
 import type { Outcome } from './tables';
 
 const same = (a: string | undefined, b: string): boolean => key(a ?? '') === key(b);
@@ -286,8 +286,10 @@ export function setAirSeries(doc: Doc, typed: string): Outcome {
   const mine = (row: Row): boolean => begins(row, 'TIMESERIES');
   if (wanted === '') return air.source === 'none' ? doc : changeRows(doc, 'TEMPERATURE', (row) => (mine(row) ? null : undefined));
   if (same(air.name, wanted)) return doc;
-  const series = seriesFor(doc, 'other').find((one) => same(one, wanted));
-  if (series === undefined) return { problem: rowsOf(model, 'TIMESERIES').some((row) => same(row[0], wanted)) ? `${wanted} is the series of a rain gauge, and SWMM stops when anything else uses that.` : `The model has no time series ${wanted}.` };
+  const series = seriesNames(model).find((one) => same(one, wanted));
+  if (series === undefined) return { problem: `The model has no time series ${wanted}.` };
+  const clash = clashOf(doc, 'other', series);
+  if (clash) return { problem: `${series} is ${clash.uses}. ${clash.why}` };
   return air.source === 'series' ? changeRows(doc, 'TEMPERATURE', (row) => (mine(row) ? [row[0] as string, series, ...row.slice(2)] : undefined)) : addRows(doc, 'TEMPERATURE', [['TIMESERIES', series]]);
 }
 
