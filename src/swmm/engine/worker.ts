@@ -1,4 +1,5 @@
-// The engine's own thread. run.ts starts one for every run and ends it afterwards.
+// The engine's own thread. run.ts starts one for every run and ends it afterwards, or keeps a few for a search, which gives
+// each its next run when it is done with the last.
 import { runCore } from './core';
 import type { Files } from './core';
 import { crash, wordsOf } from './result';
@@ -12,4 +13,4 @@ const tell = (news: News, transfer: Transferable[] = []): void => self.postMessa
 self.addEventListener('message', async ({ data: { inp, files } }: MessageEvent<Order>) => {
   const result = await runCore(inp, files, (share) => tell({ share })).catch((error: unknown) => crash(wordsOf(error)));
   tell({ result }, result.output ? [result.output] : []);
-}, { once: true });
+});

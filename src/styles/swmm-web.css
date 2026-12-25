@@ -443,13 +443,20 @@ span.clause-join { padding-left: 2px; line-height: 38px; }
 .pipe-tool > .buttons { grid-column: 1 / -1; margin-top: 4px; }
 #tool-problem:empty, #slope-problem:empty { display: none; }
 /* The tool that sizes pipes: a group of its own in the form, with its ticks one under the other. */
-.size-tool > .field-hint { margin: 8px 0 0; }
-.size-tool .check { display: flex; margin-top: 12px; font-weight: 500; }
-.size-tool .buttons { margin-top: 14px; }
+:is(.size-tool, .fix-tool) > .field-hint { margin: 8px 0 0; }
+:is(.size-tool, .fix-tool) .check { display: flex; margin-top: 12px; font-weight: 500; }
+:is(.size-tool, .fix-tool) .buttons { margin-top: 14px; }
 /* The list of sizes is a sentence of numbers, not a table: it wraps, in the type of the other fields. */
 .size-tool textarea { font: inherit; font-size: 1.0625rem; line-height: 1.4; font-variant-numeric: tabular-nums; white-space: normal; }
-#size-status { margin: 10px 0 0; color: var(--ink); }
-#size-status:empty { display: none; }
+:is(#size-status, #fix-status) { margin: 10px 0 0; color: var(--ink); }
+:is(#size-status, #fix-status, #fix-far, .fixes):empty { display: none; }
+/* The answers of the search for the cheapest fix, one under the other, each with its price first. */
+.fixes { display: grid; gap: 12px; margin: 14px 0 0; padding: 0; list-style: none; }
+.fix { padding: 12px 14px; border: 2px solid var(--line); border-radius: 8px; }
+.fix > p { margin: 6px 0 0; font-size: 1rem; line-height: 1.4; overflow-wrap: anywhere; }
+.fix > .fix-cost { margin-top: 0; }
+.fix-cost > strong { font-size: 1.25rem; }
+.fix-used { font-weight: 650; }
 #tool-problem, #slope-problem { color: var(--bad); font-weight: 650; }
 .props .counts { margin-top: 12px; }
 .props .buttons { margin-top: 18px; }

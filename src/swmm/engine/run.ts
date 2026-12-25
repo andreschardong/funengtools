@@ -48,3 +48,70 @@ export function runModel(inp: string, { files, saveAll = false, onProgress, sign
     worker.postMessage({ inp: saveAll ? withAllResults(inp) : inp, files } satisfies Order);
   });
 }
+
+/** Engines that stay loaded, for a search that runs a model hundreds of times. Each takes one run at a time, and the next when it is done. */
+export interface Engines {
+  /** SWMM's report on a model, or nothing once the engines were stopped. */
+  run: (inp: string) => Promise<string | null>;
+  stop: () => void;
+}
+export function startEngines(number: number, files?: ReadonlyMap<string, Uint8Array>): Engines {
+  interface Job { inp: string; done: (report: string | null) => void }
+  const waiting: Job[] = [];
+  const busy = new Map<Worker, Job>();
+  let stopped = false;
+  const next = (worker: Worker): void => {
+    const job = waiting.shift();
+    if (!job) return;
+    busy.set(worker, job);
+    worker.postMessage({ inp: job.inp, files } satisfies Order);
+  };
+  const finish = (worker: Worker, report: string): void => {
+    const job = busy.get(worker);
+    busy.delete(worker);
+    job?.done(report);
+    next(worker);
+  };
+  const start = (): Worker => {
+    const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+    worker.addEventListener('message', ({ data }: MessageEvent<News>) => {
+      if ('result' in data) finish(worker, data.result.report);
+    });
+    // The worker's script did not load, or the browser stopped it: its run ends as a crash does, and another takes its place.
+    worker.addEventListener('error', (event) => {
+      event.preventDefault();
+      const job = busy.get(worker);
+      busy.delete(worker);
+      worker.terminate();
+      workers.splice(workers.indexOf(worker), 1);
+      job?.done(crash(event.message ?? '').report);
+      if (waiting.length && !stopped) add();
+    });
+    return worker;
+  };
+  const workers: Worker[] = [];
+  const add = (): void => {
+    const worker = start();
+    workers.push(worker);
+    next(worker);
+  };
+  return {
+    run: (inp) => new Promise((resolve) => {
+      if (stopped) {
+        resolve(null);
+        return;
+      }
+      waiting.push({ inp, done: resolve });
+      const idle = workers.find((worker) => !busy.has(worker));
+      if (idle) next(idle);
+      else if (workers.length < number) add();
+    }),
+    stop: () => {
+      stopped = true;
+      workers.forEach((worker) => worker.terminate());
+      for (const { done } of [...busy.values(), ...waiting]) done(null);
+      busy.clear();
+      waiting.length = 0;
+    },
+  };
+}

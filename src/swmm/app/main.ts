@@ -21,7 +21,7 @@ import { stillNamed } from '../edit/rules';
 import { setSlope, slopeOf } from '../edit/slopes';
 import type { Family, Kind, Rain, Ref, Removed } from '../edit/objects';
 import { CRASHED } from '../engine/result';
-import { runModel } from '../engine/run';
+import { runModel, startEngines } from '../engine/run';
 import type { RunResult } from '../engine/run';
 import { compareRuns } from '../results/compare';
 import type { Comparison } from '../results/compare';
@@ -65,6 +65,8 @@ import type { HydrographForm } from './rdii';
 import { watchQuality } from './quality';
 import type { QualityForm } from './quality';
 import { watchAudit } from './audit';
+import { canFix, fixTool } from './cheapest';
+import type { FixHost } from './cheapest';
 import { sizingTool } from './sizing';
 import type { SizingHost } from './sizing';
 import type { AuditPane } from './audit';
@@ -1065,6 +1067,8 @@ function showWorst({ report, done }: Outcome): void {
     : summary.nodes.filter(({ floodVolume }) => floodVolume > 0).map(({ id, floodVolume, hoursFlooded }) => ({ id, volume: floodVolume, hours: hoursFlooded }));
   floods.sort((a, b) => b.volume - a.volume || b.hours - a.hours);
   table('floods', ['Node', `Volume (${unit.volume})`, 'For'], floods.slice(0, ROWS).map(({ id, volume, hours }) => ({ kind: 'node', id, cells: [digits(volume, 3), span(hours)] })), floods.length, 'in the report.');
+  // The way to the tool that looks for the cheapest fix, where the model has pipes for it.
+  show('floods-fix', canFix(modelNow()));
 
   const ratios = byName(report.linkFlow);
   const fulls = report.conduitSurcharge
@@ -2899,6 +2903,18 @@ function watchMap(): void {
     keyed = false;
     drawSoon();
   });
+  byId('to-fix').addEventListener('click', () => {
+    if (selected || group.length) select(null);
+    // The form of the whole model is on the page with the next frame, and the tool is far down in it.
+    requestAnimationFrame(() => {
+      const tool = document.querySelector('.fix-tool');
+      // On a wide screen the form scrolls by itself, and the page stays where it is.
+      const form = byId('props');
+      if (tool && wide.matches) form.scrollTop += tool.getBoundingClientRect().top - form.getBoundingClientRect().top;
+      else tool?.scrollIntoView({ block: 'start' });
+      document.getElementById('find-fix')?.focus({ preventScroll: true });
+    });
+  });
   byId('zoom-in').addEventListener('click', () => zoom(ZOOM));
   byId('zoom-out').addEventListener('click', () => zoom(1 / ZOOM));
   byId('zoom-fit').addEventListener('click', fitAll);
@@ -2955,6 +2971,18 @@ const sizingHost: SizingHost = {
   run: async (next, signal, onProgress) => readReport((await runModel(writeDoc(next), { files: project?.files ?? new Map<string, Uint8Array>(), signal, onProgress })).report),
   apply: (next, note) => apply(next, note),
   say: (note) => say(note),
+};
+/** And the one that looks for the cheapest way to stop the flooding: engines of its own, which stay loaded from run to run. */
+const fixHost: FixHost = {
+  doc: () => project?.doc ?? null,
+  start: (number) => {
+    const engines = startEngines(number, project?.files);
+    return { run: async (doc) => {
+      const report = await engines.run(writeDoc(doc));
+      return report === null ? null : readReport(report);
+    }, stop: engines.stop };
+  },
+  apply: (next, note) => apply(next, note),
 };
 
 let paneled: { doc: Doc; ref: Ref | null; group: Ref[]; measured: boolean } | null = null;
@@ -3030,6 +3058,7 @@ function showPanel(): void {
       h('ul', { class: 'group-kinds' }, ...toTable, lines ? h('li', null, lines) : null, lengths ? h('li', null, lengths) : null),
       // The round pipes among them can get their sizes from SWMM's own peak flows.
       sizingTool(sizingHost, pipes),
+      fixTool(fixHost, pipes, false),
       h('p', { class: 'buttons' }, drop, free),
     );
     fillPanel(box, { title: `${numeral(group.length, 0)} parts together`, top, groups: [], facts: [], bottom }, () => (project as Project).doc, (next) => apply(next));
@@ -3144,6 +3173,7 @@ function showPanel(): void {
     bottom.push(
       h('label', { class: 'check' }, fromMap, ' Take lengths and areas from the map'),
       h('p', { class: 'field-hint' }, `One unit of the map is one ${unit[0]}: a pipe gets its length when it is drawn or its node moves, and a subcatchment its ${unit[1]}.`),
+      fixTool(fixHost, rowsOf(model, 'CONDUITS').flatMap(([name]) => (name === undefined ? [] : [name])), true),
       h('p', { class: 'hint counts' }, parts.length ? `In it: ${list(parts.map(([number, label]) => `${numeral(number, 0)} ${number === 1 ? label.replace(/s$/, '') : label}`))}.` : 'Nothing in it yet.'),
     );
     fillPanel(box, { title: 'The model', top, groups: modelFields(doc), facts: [], bottom }, () => (project as Project).doc, (next) => apply(next));

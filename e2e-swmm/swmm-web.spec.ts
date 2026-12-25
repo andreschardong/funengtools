@@ -3774,6 +3774,69 @@ test('stops a sizing when asked, and changes nothing', { tag: '@engines' }, asyn
   await expect(page.locator('#running')).toBeHidden({ timeout: 90_000 });
 });
 
+test('finds the cheapest fix for the flooding: answers with a price, one of them in the model, and one step back', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  const go = page.locator('#find-fix');
+  const status = page.locator('#fix-status');
+  // The button under the nodes that flood goes to the tool, from the form of a pipe too.
+  await page.selectOption('#find', { label: 'P1' });
+  await expect(page.locator('.fix-tool')).toHaveCount(0);
+  await page.locator('#to-fix').click();
+  await expect(page.locator('.fix-tool legend')).toHaveText('The cheapest way to stop the flooding');
+  await expect(go).toBeFocused();
+  await expect(page.locator('.fix-tool legend')).toBeInViewport();
+  // The form scrolls to it, and the page stays where it is.
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await expect(page.locator('#fix-margin')).toHaveValue('20');
+  await expect(page.locator('#fix-tanks')).toBeChecked();
+
+  // A price list that is none: the button opens the prices, sends the keyboard there, and SWMM is left alone.
+  await page.locator('#fix-more summary').click();
+  await expect(page.locator('#fix-prices')).toHaveValue(/^150 \d+\n200 \d+\n/);
+  await page.locator('#fix-prices').fill('300 cheap');
+  await page.locator('#fix-prices').blur();
+  await expect(page.locator('#fix-prices-problem')).toHaveText('On each line a size and its price, such as 300 580.');
+  await go.click();
+  await expect(page.locator('#fix-prices')).toBeFocused();
+  await expect(go).toHaveText('Find the cheapest fix');
+  // The user's own prices stay in this browser, and only their sizes are used.
+  await page.locator('#fix-prices').fill('450 800\n600 1100\n750 1400\n900 1700\n1200 2300');
+  await page.locator('#fix-prices').blur();
+  await expect(page.locator('#fix-prices-problem')).toBeEmpty();
+  await page.reload();
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await expect(page.locator('#fix-prices')).toHaveValue('450 800\n600 1100\n750 1400\n900 1700\n1200 2300');
+
+  // The search says how far it is, and the model stays as it is meanwhile. Stopped, it shows what it has.
+  await go.click();
+  await expect(go).toHaveText('Stop, and show what it has');
+  await expect(page.locator('#fix-far')).toHaveText(/^[\d,]+ runs?, \d:\d\d left$/);
+  await expect(status).toHaveText(/^The cheapest so far: \$[\d.,]+( million)?, .*(pipe|tank)s?\.$/, { timeout: 60_000 });
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await go.click();
+  await expect(go).toHaveText('Find the cheapest fix');
+  await expect(status).toHaveText(/^With 20% more rain, \d+ nodes flood as the model is, [\d,.]+ m³ in all\. (This|These) held, the cheapest of [\d,]+ runs? of SWMM\./);
+  const fix = page.locator('.fix').first();
+  await expect(fix.locator('.fix-cost')).toHaveText(/^\$[\d.,]+( million)? \d+ (larger pipe|tank)/);
+  await expect(fix).toContainText(/Holds with 20% more rain\. With 40% more rain, (it still holds|\d+ nodes? floods?, [\d,.]+ m³ in all)\./, { timeout: 30_000 });
+  await expect(fix).toContainText('The peak at the outfalls');
+
+  // One of them in the model: SWMM runs it, and nothing floods. The form says which one it is.
+  await fix.getByRole('button', { name: 'Use this one' }).click();
+  await expect(note(page)).toHaveText(/in the model now, for about \$[\d.,]+( million)?\. Undo takes (it|them) out again\.$/);
+  await expect(verdict(page)).toHaveText('Nothing floods', { timeout: 30_000 });
+  await expect(page.locator('.fix').first()).toContainText('This one is in the model.');
+  await expect(page.locator('#to-fix')).toBeHidden();
+  // One step back for all of it, and the answers are still there.
+  await page.click('#undo');
+  await expect(verdict(page)).toHaveText('3 nodes flood', { timeout: 30_000 });
+  await expect(page.locator('.fix').first().getByRole('button', { name: 'Use this one' })).toBeVisible();
+  // Another model is another question.
+  await page.click('#new');
+  await expect(page.locator('.fix')).toHaveCount(0);
+});
+
 test('looks closer at a stretch of the run in the chart: by the keyboard, by its buttons, by a pull of the mouse, and back', { tag: '@engines' }, async ({ page }, testInfo) => {
   await open(page);
   await tab(page, 'chart');

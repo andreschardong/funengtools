@@ -113,6 +113,36 @@ model on the way. A pipe that would need more than the largest size of the list 
 mains and other shapes are left alone. The tests let SWMM judge the result: every sized pipe
 at or under the limit, none smaller than it was, and the example's flooding gone.
 
+The page can also look for the cheapest way to stop the flooding (`src/swmm/edit/cheapest.ts`, the form in
+`src/swmm/app/cheapest.ts`): which round pipes to lay larger and where to build a storage tank, for the whole model or
+for the pipes taken together. Sizing each pipe for its own peak makes many pipes larger that never had to be, since a
+pipe may well run full as long as no node floods. Here SWMM is the judge of the whole: a design holds when SWMM's
+report has no flooding under the storm of the model with a margin on top, 20% more rain unless said otherwise, and when
+its water adds up to within two percent more than the model's own error. The price of a design comes from the user's own
+list: a price for each size of pipe by its length, a share more for depth, and a tank by its volume. The numbers that
+the page starts with are rough guesses, and the user's stay in the browser (`swmm-web.prices`).
+
+The search starts from the sizes of the tool above and from designs built up where the water comes out. It takes out of
+them whatever SWMM shows can go, then tears up a stretch of the best one, mends it another way, and keeps what comes out
+cheaper, until its minutes are over or it is stopped. A few engines stay loaded for it (`startEngines` in
+`src/swmm/engine/run.ts`), one for each core but one. A new pipe is on the price list, keeps the cover that was asked
+for under the rim at both ends, since SWMM would otherwise raise the rim to its top and the flooding would be gone on
+paper only, and by default runs into no smaller round pipe. A tank is the junction made a storage node with a curve of
+its own: its volume lies between the top of the pipe that leaves and the rim. Tanks are for models with the dynamic
+wave, where water backs up into them. The rain is raised by multiplying the readings of the storm: SWMM's own monthly
+factor (`[ADJUSTMENTS]`) leaves out the first two readings of a gauge, which SWMM reads before it looks at the factor,
+so it is used only where the rain comes from a file. The cheapest design stands just where it holds, and there the same
+engine built by another compiler can find a few seconds of flooding where this one finds none. So a design has to hold
+one percent more rain than was asked for, and one that is kept has to hold what was asked for and two percent less too.
+
+The answers are the cheapest design, and the cheapest with pipes alone where the first has a tank. Where pipes alone did
+not hold, the page names the nodes that still flood in the design that came nearest. Each answer says its price,
+its parts, what it does to the peak at the outfalls, and what floods with 20 points more rain than was asked for: a
+cheaper design has less to spare. The model stays as it is until one is used, which is one Undo step. The search proves
+nothing. There may be a cheaper design that it did not come upon, two searches can end with different ones, and it knows
+nothing of the ground, of other utilities or of what is downstream. The tests run SWMM on the file that every answer
+leaves, with the rain itself and with the margin, and go over the rules for its pipes once more from the file.
+
 The Audit tab is a second look at the model (`src/swmm/edit/audit.ts`, `src/swmm/app/audit.ts`), made from the file
 before SWMM runs. It has a list for each kind of finding. First what SWMM would stop at: what the page's own forms
 mark, a line of a time series, a curve or a pattern that it cannot read, a rain gauge that does not go with its series,
@@ -571,7 +601,7 @@ real ones.
 | `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
 | `what-changed-in-that-swmm-model/`, `src/compare/` | The SWMM comparison: reading a model (`model.ts`), what its sections mean (`parts.ts`), the differences (`diff.ts`) and the checks (`checks.ts`) |
 | `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the desk and its drawer of tabs (`main.ts`), the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the colours of a number (`theme.ts`), the street map (`place.ts`), the drawings behind the map and the map as a file (`layers.ts`, `mapfile.ts`), several parts at once (`group.ts`), their lines in one chart (`together.ts`), measured values and how a run fits them (`measured.ts`), the Data tab with the tables of a model (`data.ts`), the form of the control rules (`rules.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
-| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), the units of a model (`units.ts`), rain tables and curves (`tables.ts`), every table and where it is used (`named.ts`), the cross-sections of channels (`transects.ts`), LID controls and where they are put (`lids.ts`), pollutants and land uses (`quality.ts`), aquifers and groundwater (`groundwater.ts`), snow packs and the air (`snow.ts`), unit hydrographs and the rain that leaks into a sewer (`rdii.ts`), the evaporation (`evaporation.ts`), splitting and joining pipes (`pipes.ts`), a slope for a pipe (`slopes.ts`), bends and corners (`handles.ts`), sizes from a run (`sizing.ts`), the audit (`audit.ts`), control rules and their formulas (`rules.ts`, `formula.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
+| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), the units of a model (`units.ts`), rain tables and curves (`tables.ts`), every table and where it is used (`named.ts`), the cross-sections of channels (`transects.ts`), LID controls and where they are put (`lids.ts`), pollutants and land uses (`quality.ts`), aquifers and groundwater (`groundwater.ts`), snow packs and the air (`snow.ts`), unit hydrographs and the rain that leaks into a sewer (`rdii.ts`), the evaporation (`evaporation.ts`), splitting and joining pipes (`pipes.ts`), a slope for a pipe (`slopes.ts`), bends and corners (`handles.ts`), sizes from a run (`sizing.ts`), the cheapest way to stop the flooding (`cheapest.ts`), the audit (`audit.ts`), control rules and their formulas (`rules.ts`, `formula.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
 | `engine/`, `src/swmm/engine/` | EPA SWMM 5.2.4 as WebAssembly: how it is built (`engine/build.mjs`, `shim.c`), the compiled engine, and the worker that runs a model (`run.ts`) |
 | `src/swmm/results/` | Reading SWMM's results file (`read.ts`) and report (`report.ts`), peaks and volumes (`summary.ts`), and two runs side by side (`compare.ts`) |
 | `epanet-web/`, `src/epanet/app/` | The page at epanet-web.funengtools.com: its own build (`vite.epanet.config.ts`), Worker and headers, the desk (`main.ts`), its drawer (`drawer.ts`), the verdict (`verdict.ts`), the lowest and highest of every part (`extremes.ts`), the map (`network.ts`, `map.ts`) and its classes (`theme.ts`), the chart (`chart.ts`), the table (`table.ts`), what the file says of a part (`facts.ts`) and the example model |
