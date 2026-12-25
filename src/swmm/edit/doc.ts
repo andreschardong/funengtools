@@ -163,24 +163,32 @@ const same = (a: readonly string[], b: readonly string[]): boolean => a.length =
 /** A line that is the note of the row under it: EPA's program writes the description of a part that way. */
 const isNote = (line: string): boolean => /^\s*;(?!;)/.test(line);
 
-export type Change = (row: Row) => readonly string[] | null | undefined;
+export type Rows = readonly (readonly string[])[];
 
-/** Goes through the rows of a section. The answer for a row is its new words, null to take it out or nothing to leave it. */
-export function changeRows(doc: Doc, section: Section, change: Change): Doc {
+/**
+ * Goes through the rows of a section. The answer for a row is the rows that stand in its place, or nothing to leave it.
+ * Where the row itself is among them it stays as it is written, with its note, and the others go above it and below it.
+ * Where it is not, the first of them takes over its note and its comment. No rows take it out, and its note with it.
+ */
+export function swapRows(doc: Doc, section: Section, change: (row: Row) => Rows | undefined): Doc {
   let touched = false;
   const parts = doc.parts.map((part) => {
     if (part.name !== section) return part;
-    const rows = rowsIn(part);
     let lines: string[] | null = null;
-    rows.forEach((row, i) => {
+    rowsIn(part).forEach((row, i) => {
+      const line = part.lines[i] as string;
       const next = row ? change(row) : undefined;
-      if (next === undefined || (next !== null && same(next, row as Row))) {
-        lines?.push(part.lines[i] as string);
+      if (next === undefined || (next.length === 1 && same(next[0] as readonly string[], row as Row))) {
+        lines?.push(line);
         return;
       }
       lines ??= part.lines.slice(0, i);
-      if (next === null) while (lines.length && isNote(lines.at(-1) as string)) lines.pop();
-      else lines.push(lineOf(next, commentOf(part.lines[i] as string)));
+      const notes: string[] = [];
+      while (lines.length && isNote(lines.at(-1) as string)) notes.unshift(lines.pop() as string);
+      if (next.length === 0) return;
+      const at = next.indexOf(row as Row);
+      const own = at < 0 ? lineOf(next[0] as readonly string[], commentOf(line)) : line;
+      lines.push(...next.slice(0, Math.max(at, 0)).map((one) => lineOf(one)), ...notes, own, ...next.slice(Math.max(at, 0) + 1).map((one) => lineOf(one)));
     });
     if (!lines) return part;
     touched = true;
@@ -188,6 +196,14 @@ export function changeRows(doc: Doc, section: Section, change: Change): Doc {
   });
   return touched ? { ...doc, parts } : doc;
 }
+
+export type Change = (row: Row) => readonly string[] | null | undefined;
+
+/** The same for one row at a time. The answer for a row is its new words, null to take it out or nothing to leave it. */
+export const changeRows = (doc: Doc, section: Section, change: Change): Doc => swapRows(doc, section, (row) => {
+  const next = change(row);
+  return next === undefined ? undefined : next === null ? [] : [next];
+});
 
 /** The order in which EPA's program writes the sections, which is where a new one goes. */
 const ORDER: readonly Section[] = [
@@ -264,6 +280,9 @@ export function setLines(doc: Doc, section: Section, lines: readonly string[]): 
   };
 }
 
+/** A section that ends with the empty line that the next one comes after. */
+const spaced = (part: Part): Part => ((part.lines.at(-1) ?? '').trim() === '' ? part : { ...part, lines: [...part.lines, ''] });
+
 /**
  * Moves a section one up where the file ends with it. SWMM works the last transect out when the next section begins
  * (input.c), so a file that ends with its transects stops with an error.
@@ -273,9 +292,17 @@ export function notLast(doc: Doc, section: Section): Doc {
   if (at < 2 || (doc.parts[at] as Part).name !== section) return doc;
   const parts = [...doc.parts];
   const [moved] = parts.splice(at, 1) as [Part];
-  // A section ends with the empty line that the next one comes after.
-  parts.splice(at - 1, 0, (moved.lines.at(-1) ?? '').trim() === '' ? moved : { ...moved, lines: [...moved.lines, ''] });
+  parts.splice(at - 1, 0, spaced(moved));
   return { ...doc, parts };
+}
+
+/** Moves a section down to right below another one, where it stands above it and SWMM reads the two in the order of the file. */
+export function below(doc: Doc, section: Section, other: Section): Doc {
+  const last = doc.parts.findLastIndex((part) => part.name === other);
+  const isEarly = (part: Part, i: number): boolean => i < last && part.name === section;
+  const early = doc.parts.filter(isEarly);
+  if (early.length === 0) return doc;
+  return { ...doc, parts: doc.parts.flatMap((part, i) => (isEarly(part, i) ? [] : i === last ? [part, ...early].map(spaced) : [part])) };
 }
 
 /** Puts rows in place of the rows that a test picks, where the first of them stood, or at the end of the section. */

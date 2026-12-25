@@ -10,10 +10,11 @@ import { modelOf } from './doc';
 import type { Doc } from './doc';
 import { aquifersOf, groundwaterOf, restingOn } from './groundwater';
 import { lidsOf, spotsFor } from './lids';
+import { gaugeStops, roughRain } from './gauges';
 import { KIND_NAME, tableHazard, tableProblem, tablesOf, usesOf } from './named';
 import { HOME, find, namesOf, optionText, rowOf, troubleOf, write } from './objects';
 import { evaporationHazards, evaporationOf, idleRecovery } from './evaporation';
-import { hydrographsOf, leakOf, leaksCount, strayLeaks, takersOf } from './rdii';
+import { hydrographsOf, leakOf, leaksCount, leaksLeftOut, strayLeaks, takersOf } from './rdii';
 import type { Table } from './named';
 import type { Kind, Ref } from './objects';
 import { airOf, lyingOn, packTrouble, snowpacksOf } from './snow';
@@ -214,6 +215,7 @@ export function auditOf(doc: Doc): Finding[] {
   const evaporation = evaporationOf(model);
   if (evaporation.problem) say('stops', null, evaporation.problem);
   for (const says of evaporationHazards(doc)) say('wrong', null, says);
+  for (const { gauge, says, byEvaporation } of gaugeStops(doc)) if (!byEvaporation || evaporation.problem === null) say('stops', { kind: 'gage', id: gauge }, says);
   for (const aquifer of aquifersOf(model)) if (aquifer.problem) say('stops', null, `Aquifer ${aquifer.name}: ${aquifer.problem}`);
   for (const lid of lidsOf(model)) if (lid.problem) say('stops', null, `LID control ${lid.name}: ${lid.problem}`);
   for (const hydrograph of hydrographsOf(model)) if (hydrograph.problem) say('stops', null, `Unit hydrograph ${hydrograph.name}: ${hydrograph.problem}`);
@@ -222,6 +224,22 @@ export function auditOf(doc: Doc): Finding[] {
     if (leak?.problem) say('stops', find(model, 'node', node) ?? null, `${node}: ${leak.problem}`);
   }
   for (const node of strayLeaks(model)) say('stops', null, `A line gives the rain that leaks in at ${node}, which is no node of the model.`);
+  // A unit hydrograph that SWMM works with and does not take as the file means it. Whether SWMM has the rain of a gauge as
+  // it falls is the same for all that answer to it.
+  const rains = namesOf(model, 'gage');
+  const rough = new Set<string>();
+  for (const { name, gauge, problem, still, cut } of hydrographsOf(model)) {
+    if (problem !== null || takersOf(model, name).length === 0 || !leaksCount(model)) continue;
+    const heard = rains.find((one) => key(one) === key(gauge)) ?? rains[0];
+    if (still !== null) {
+      say('wrong', null, `Unit hydrograph ${name}: ${still} ${heard === undefined ? 'Put a rain gauge on the map.' : 'The Data tab has a button for it.'}`);
+    } else if (heard !== undefined && !rough.has(heard)) {
+      rough.add(heard);
+      const rain = roughRain(doc, heard);
+      if (rain !== null) say('wrong', { kind: 'gage', id: heard }, rain);
+    }
+    if (cut) say('wrong', null, `Unit hydrograph ${name}: ${cut}`);
+  }
   for (const [id] of rowsOf(model, 'SUBCATCHMENTS')) {
     if (id === undefined) continue;
     const ref: Ref = { kind: 'subcatchment', id };
@@ -344,7 +362,8 @@ export function auditOf(doc: Doc): Finding[] {
   const leaking = namesOf(model, 'node').filter((node) => leakOf(model, node)?.problem === null);
   for (const node of leaking) if (numberOf(leakOf(model, node)?.area) === 0) say('never', find(model, 'node', node) ?? null, `${node} takes the rain that leaks in from an area of 0, which brings nothing.`);
   for (const hydrograph of hydrographsOf(model)) if (hydrograph.idle && takersOf(model, hydrograph.name).length > 0) say('never', null, `Unit hydrograph ${hydrograph.name}: ${hydrograph.idle}`);
-  if (leaking.length > 0 && !leaksCount(model)) say('never', null, 'Nodes take rain that leaks in, and the file says to leave such inflow out, or to take it from a file made earlier: the unit hydrographs do nothing in this run.');
+  const leftOut = leaksLeftOut(model);
+  if (leaking.length > 0 && leftOut) say('never', null, `Nodes take rain that leaks in, and ${leftOut}: the unit hydrographs do nothing in this run.`);
   const builds = rowsOf(model, 'BUILDUP').some((row) => row.length >= 3 && !begins(row[2], 'NONE'));
   if (builds && (numberOf(optionText(model, 'DRY_DAYS')) ?? 0) <= 0 && rowsOf(model, 'LOADINGS').length === 0) {
     say('never', null, 'Pollutants build up on the ground, and the run starts after 0 dry days with nothing on the ground: there is nothing yet to wash off. The form of the model has the dry days before the run.');

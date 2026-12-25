@@ -143,11 +143,12 @@ export const seriesFor = (doc: Doc, use: SeriesUse): readonly string[] => once(m
 /** What comes of a series that the evaporation shares with anything else. */
 export const ONE_PLACE = 'SWMM keeps one place in a series for all that follow it, and the evaporation and the others move it on for each other, so both can come out wrong.';
 /** Why a series cannot be picked for a use, or null: what else it is, such as "the rain of Gauge", and what SWMM makes of that. */
-export function clashOf(doc: Doc, use: SeriesUse, name: string): { uses: string; why: string } | null {
+export function clashOf(doc: Doc, use: SeriesUse, name: string): { uses: string; why: string; /** Whether the evaporation alone has it as well. */ byEvaporation: boolean } | null {
   const others = (usersOf(doc).get(key(name)) ?? []).filter(([other]) => other !== use);
   if (others.length === 0) return null;
   const uses = [...new Set(others.map(([, says]) => says))];
   return {
+    byEvaporation: others.every(([other]) => other === 'evaporation'),
     uses: uses.length > 4 ? `${uses.slice(0, 3).join(', ')} and ${count(uses.length - 3, 'other thing')}` : list(uses),
     why: use === 'rain' || others.some(([other]) => other === 'rain') ? 'SWMM stops when the series of a rain gauge in use is anything else as well.' : ONE_PLACE,
   };

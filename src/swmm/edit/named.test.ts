@@ -7,7 +7,7 @@ import { EXAMPLE } from '../app/example';
 import { runCore } from '../engine/core';
 import { changeRows, modelOf, parseDoc, writeDoc } from './doc';
 import type { Doc } from './doc';
-import { addTable, patternOf, patternsOf, pointsOf, removeTable, renameTable, setCurveType, setNumbers, setPattern, setPatternType, tableNamed, tableProblem, tablesOf, takenLabel, usesOf } from './named';
+import { addTable, clashOf, patternOf, patternsOf, pointsOf, removeTable, renameTable, setCurveType, setNumbers, setPattern, setPatternType, tableNamed, tableProblem, tablesOf, takenLabel, usesOf } from './named';
 import type { Table, TableKind } from './named';
 import { curveOf, seriesOf, setCurve, setSeries } from './tables';
 
@@ -100,6 +100,13 @@ describe('a time series that is something else already', () => {
     expect(takenLabel(doc, 'other', 'storm')).toBe('storm, which is the rain of Gauge and the evaporation as well');
     expect(takenLabel(doc, 'rain', 'Storm')).toBe('Storm, which is the evaporation as well');
     expect(takenLabel(doc, 'other', 'Snowfall')).toBe('Snowfall (not in the model)');
+  });
+
+  it('is told apart where only the evaporation has it, for that has a sentence of its own', () => {
+    const both = build([['EVAPORATION', 'TIMESERIES Storm'], ['INFLOWS', 'MH1  FLOW  Storm  FLOW  1.0  1.0']]);
+    expect(clashOf(both, 'rain', 'Storm')).toMatchObject({ byEvaporation: false, uses: 'the inflow at MH1 and the evaporation' });
+    expect(clashOf(build([['EVAPORATION', 'TIMESERIES Storm']]), 'rain', 'Storm')).toMatchObject({ byEvaporation: true, uses: 'the evaporation' });
+    expect(clashOf(build([]), 'rain', 'Storm')).toBeNull();
   });
 });
 

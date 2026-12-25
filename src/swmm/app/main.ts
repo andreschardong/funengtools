@@ -18,7 +18,7 @@ import { bendIsStraight, cornerIsStraight, pulled } from '../edit/handles';
 import type { Grip } from '../edit/handles';
 import { joinPipes, joinable, measurePipes, splitPipe } from '../edit/pipes';
 import { setSlope, slopeOf } from '../edit/slopes';
-import type { Family, Kind, Rain, Ref } from '../edit/objects';
+import type { Family, Kind, Rain, Ref, Removed } from '../edit/objects';
 import { CRASHED } from '../engine/result';
 import { runModel } from '../engine/run';
 import type { RunResult } from '../engine/run';
@@ -255,6 +255,8 @@ const unitsOf = ({ flowUnits, metric }: Output): Units => ({
 });
 const amount = (value: number, unit: string): string => `${digits(value, 3)} ${unit}`;
 const percent = (share: number): string => `${numeral(share * 100, 0)}%`;
+/** The part of the rain that leaked in, as fine as SWMM's report has it, which is to a tenth of a percent. */
+const leakedPart = (share: number): string => (share < 0.001 ? 'less than 0.1%' : `${digits(share * 100, 3)}%`);
 const moment = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 /** The clock on the wall, for when a version was kept. */
 const byName = <T extends { id: string }>(rows: readonly T[] | null): Map<string, T> => new Map((rows ?? []).map((row) => [key(row.id), row]));
@@ -1127,7 +1129,7 @@ function partOf({ report, done }: Ran, chosen: Chosen): { title: string; facts: 
     title = 'The whole model through the run';
     facts = [['Rain', amount(rain, unit.rain)], ['Ran off', amount(system.runoffVolume, unit.volume)], ['Came out of nodes', flood > 0 ? amount(flood, unit.volume) : 'nothing'], ['Left by the outfalls', amount(out, unit.volume)]];
     // The rain that leaked into the sewers, where unit hydrographs brought any.
-    if (report.leaked && report.leaked.volume > 0) facts.splice(2, 0, ['Leaked into the sewers', `${amount(report.leaked.volume, unit.volume)}, ${percent(report.leaked.share)} of the rain there`]);
+    if (report.leaked && report.leaked.volume > 0) facts.splice(2, 0, ['Leaked into the sewers', `${amount(report.leaked.volume, unit.volume)}, ${leakedPart(report.leaked.share)} of the rain there`]);
     // What evaporated, where any did: from the surface and the aquifers as depths like the rain, from the rest as a volume.
     const { surface, aquifers, network } = report.evaporated;
     const depths: [string, string][] = [];
@@ -2555,13 +2557,21 @@ function takeTogether(next: Ref[], show = false): void {
   showChosen();
 }
 
+/** What is said of the unit hydrographs that answered to a rain gauge that is gone: SWMM stops at one that still names it, and has one that names none answer to the next gauge. */
+function rainlessWords({ unheard, moved }: Removed): string {
+  const called = (names: readonly string[]): string => ` The unit ${names.length === 1 ? 'hydrograph' : 'hydrographs'} ${list(names.slice(0, 4))}${names.length > 4 ? ' and others' : ''}`;
+  return `${unheard.length === 0 ? '' : `${called(unheard)} answered to that rain and ${unheard.length === 1 ? 'needs' : 'need'} another gauge, from the Data tab.`}${
+    moved === null ? '' : `${called(moved.names)} ${moved.names.length === 1 ? 'names' : 'name'} no gauge, so SWMM takes the rain of ${moved.gauge} now, which is the first.`}`;
+}
+
 function removeGroup(): void {
   if (!project || group.length < 2) return;
   const gone = group;
-  const { doc, also, left } = removeMany(project.doc, gone);
+  const removed = removeMany(project.doc, gone);
+  const { doc, also, left } = removed;
   group = [];
   const dry = left.length ? ` ${list(left.slice(0, 4))}${left.length > 4 ? ' and others' : ''} now ${left.length === 1 ? 'has' : 'have'} no rain or ${left.length === 1 ? 'drains' : 'drain'} to nothing.` : '';
-  apply(doc, `${countsOf(gone)} are gone${also.length ? `, and ${count(also.length, 'link')} that ended at their nodes` : ''}.${dry} Undo brings them back.`);
+  apply(doc, `${countsOf(gone)} are gone${also.length ? `, and ${count(also.length, 'link')} that ended at their nodes` : ''}.${dry}${rainlessWords(removed)} Undo brings them back.`);
   byId('map').focus({ preventScroll: true });
 }
 
@@ -2906,9 +2916,10 @@ const SECTION: Record<Kind, Parameters<typeof rowsOf>[1]> = {
 function removeSelected(): void {
   if (!project || !selected) return;
   const gone = selected;
-  const { doc, also, left } = remove(project.doc, gone);
+  const removed = remove(project.doc, gone);
+  const { doc, also, left } = removed;
   selected = null;
-  apply(doc, `${NAMES[gone.kind]} ${gone.id} is gone${also.length ? `, and with it ${list(also.map(({ id }) => id))}` : ''}.${left.length ? ` ${list(left.slice(0, 4))}${left.length > 4 ? ' and others' : ''} now ${gone.kind === 'gage' ? `${left.length === 1 ? 'has' : 'have'} no rain` : `${left.length === 1 ? 'drains' : 'drain'} to nothing`}.` : ''} Undo brings it back.`);
+  apply(doc, `${NAMES[gone.kind]} ${gone.id} is gone${also.length ? `, and with it ${list(also.map(({ id }) => id))}` : ''}.${left.length ? ` ${list(left.slice(0, 4))}${left.length > 4 ? ' and others' : ''} now ${gone.kind === 'gage' ? `${left.length === 1 ? 'has' : 'have'} no rain` : `${left.length === 1 ? 'drains' : 'drain'} to nothing`}.` : ''}${rainlessWords(removed)} Undo brings it back.`);
   byId('map').focus({ preventScroll: true });
 }
 

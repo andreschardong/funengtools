@@ -10,7 +10,7 @@ import type { Doc } from './doc';
 import { pointsOf, setCurveType, tableHazard, tableNamed, tableProblem } from './named';
 import type { TableKind } from './named';
 import { setOption } from './objects';
-import { curveOf, curvePoints, readingsOf, runOf, seriesNamed, seriesOf, seriesPoints, seriesRead, setCurve, setSeries } from './tables';
+import { curveOf, curvePoints, leastStep, lengthSaid, lengthWord, readingsOf, runOf, seriesNamed, seriesOf, seriesPoints, seriesRead, setCurve, setSeries } from './tables';
 
 const wasmBinary = new Uint8Array(readFileSync(new URL('../engine/swmm.wasm', import.meta.url)));
 const run = (doc: Doc) => runCore(writeDoc(doc), new Map(), () => {}, { wasmBinary });
@@ -290,6 +290,17 @@ describe('a time series', () => {
       expect(tableProblem(modelOf(headed), x) !== null).toBe(error !== '');
       expect(tableHazard(modelOf(headed), x)).toMatch(new RegExp(`for a line of its own${end}\\.$`));
     }
+  });
+
+  it('has the least time between two of its readings, as SWMM rounds it', () => {
+    const least = (lines: string): number | null => leastStep(modelOf(series(lines)), 'X');
+    expect(least('X 0:00 1\nX 0:10 2\nX 0:15 3\nX 1:00 4')).toBe(300);
+    expect(least('X 07/01/2026 23:59:30 1\nX 07/02/2026 0:00 2')).toBe(30);
+    expect(least('X 0 1\nX 0.0833 2')).toBe(300);
+    expect(least('X 0:00 1')).toBeNull();
+    expect(least('X FILE x.dat')).toBeNull();
+    expect([300, 30, 3661, 86400].map(lengthWord)).toEqual(['0:05', '0:00:30', '1:01:01', '24:00']);
+    expect([300, 150].map(lengthSaid)).toEqual(['0:05 (hours and minutes)', '0:02:30 (hours, minutes and seconds)']);
   });
 
   it('is read once for as long as its lines stay as they are, whatever else changes', () => {

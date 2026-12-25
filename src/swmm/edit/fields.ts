@@ -2,11 +2,13 @@
 // SWMM's input file; the words are for somebody who has not read its manual this week.
 import { flowUnits, hasElevationOffsets, isMetric, key, numberOf, rowsOf } from '../../compare/model';
 import type { Model, Row, Section } from '../../compare/model';
+import { hoursOf } from '../../compare/rain';
 import { addRows, changeRows, modelOf, once, replaceRows, setTitle, titleOf } from './doc';
 import type { Doc } from './doc';
 import { HOME, addStorm, cell, familyOf, find, lastRowOf, methodOf, named, namesOf, optionText, place, rowOf, setCell, setOption, template, write } from './objects';
 import type { Kind, Ref } from './objects';
 import { evaporationOf, fileOfRates, idleRecovery, setDryOnly, setEvaporation, setEvaporationKind, setEvaporationMonths, setEvaporationReadings, setEvaporationSeries, setRecovery, startTrouble } from './evaporation';
+import { gaugeStops } from './gauges';
 import { clashOf, patternsOf, seriesFor, tablesOf, takenLabel } from './named';
 import type { SeriesUse } from './named';
 import { aquifersOf, flowFormulas, groundwaterOf, groundwaterValue, setGroundwater } from './groundwater';
@@ -297,7 +299,7 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
           set: (now, typed) => setLeak(now, id, 'hydrograph', typed),
         },
         ...(!leak ? [] : [{
-          id: 'leak-area', label: 'From the rain on', type: 'number' as const, value: leak.area, unit: unit.area, hint: 'The area that the sewers above this node serve. 0 brings nothing.',
+          id: 'leak-area', label: 'From the rain on', type: 'number' as const, value: leak.area, unit: unit.area, hint: 'The ground whose rain leaks into the sewers that end here. Leave out what a node further up has already, or its rain comes in twice. 0 brings nothing.',
           set: (now: Doc, typed: string): Outcome => setLeak(now, id, 'area', typed),
         }]),
       ],
@@ -338,7 +340,7 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
         fields.push({ id: 'outfall-data', label: outfall.type === 'TIDAL' ? 'Tide curve' : 'Time series', type: 'choice', ...menu, set: (now, value) => set((old) => ({ ...old, data: value }))(now) });
       }
       fields.push({ id: 'outfall-gate', label: 'Flap gate', type: 'choice', ...chosen(outfall.gated, YES_NO, true), hint: 'A gate that keeps the river out of the sewer.', set: (now, value) => set((old) => ({ ...old, gated: value }))(now) });
-      return [{ title: 'Where the water leaves', fields }, onMap];
+      return [{ title: 'Where the water leaves', fields }, ...leakingIn(), onMap];
     }
     case 'storage': {
       const storage = readStorage(model, rowOf(model, home, id));
@@ -613,11 +615,19 @@ export function fieldsOf(doc: Doc, ref: Ref): Group[] {
       const format = key(row?.[1] ?? 'INTENSITY');
       const fromFile = key(row?.[4] ?? '') === 'FILE';
       const series = row?.[5] ?? '';
+      // What SWMM stops at in this gauge as something uses it now. What else its series is stands under the series.
+      const stops = gaugeStops(doc).filter(({ gauge }) => key(gauge) === key(id));
+      const form = stops.find(({ about }) => about === 'form')?.says;
+      const interval = stops.find(({ about }) => about === 'interval')?.says;
       const fields: Field[] = [
-        choice('The readings are', home, 1, [['INTENSITY', `Intensity, in ${unit.rate}`], ['VOLUME', `Rain in each interval, in ${unit.depth}`], ['CUMULATIVE', `Rain so far, in ${unit.depth}`]]),
+        choice('The readings are', home, 1, [['INTENSITY', `Intensity, in ${unit.rate}`], ['VOLUME', `Rain in each interval, in ${unit.depth}`], ['CUMULATIVE', `Rain so far, in ${unit.depth}`]], form === undefined ? {} : { hint: form }),
         {
-          id: 'gage-interval', label: 'Time between readings', type: 'text', value: row?.[2] ?? '0:10', hint: 'Hours and minutes, such as 0:10.',
-          set: (now, typed) => (/^\d+:[0-5]\d$/.test(typed.trim()) || (numberOf(typed.trim()) ?? 0) > 0 ? setCell(now, home, id, 2, typed.trim()) : { problem: 'Write hours and minutes, such as 0:10 or 1:00.' }),
+          id: 'gage-interval', label: 'Time between readings', type: 'text', value: row?.[2] ?? '0:10', hint: `Hours and minutes, such as 0:10.${interval === undefined ? '' : ` ${interval}`}`,
+          set: (now, typed) => {
+            const word = typed.trim();
+            const fine = (/^\d+:[0-5]\d(:[0-5]\d)?$/.test(word) || numberOf(word) !== null) && Math.round((hoursOf(word) ?? 0) * 3600) > 0;
+            return fine ? setCell(now, home, id, 2, word) : { problem: 'Write hours and minutes, such as 0:10 or 1:00.' };
+          },
         },
       ];
       if (fromFile) fields.push({ id: 'gage-file', label: 'It reads the file', type: 'text', value: series, hint: 'Drop the file in together with the model.', set: (now, typed) => (typed.trim() === '' ? { problem: 'It needs the name of a file.' } : setCell(now, home, id, 5, typed.trim())) });

@@ -4,8 +4,9 @@ import { isMetric, key, optionOf, rowsOf } from '../../compare/model';
 import type { Model, Row, Section } from '../../compare/model';
 import { networkOf } from '../app/network';
 import type { LinkKind, NodeKind, Point } from '../app/network';
-import { addRows, changeLines, changeRows, modelOf, once, replaceRows, rowsThrough } from './doc';
+import { addRows, changeLines, changeRows, modelOf, once, replaceRows, rowsNamed, rowsThrough } from './doc';
 import type { Doc } from './doc';
+import { leastStep, lengthWord } from './tables';
 
 export type Kind = NodeKind | LinkKind | 'subcatchment' | 'gage';
 export type Family = 'node' | 'link' | 'subcatchment' | 'gage';
@@ -152,7 +153,8 @@ export interface Rain { gage: string; series: string; madeUp: boolean }
 
 /**
  * A new gauge, with the rain of the last one. The first of a model reads `free`, a series that nothing else uses (SWMM
- * stops at any other), and where there is none a made-up storm.
+ * stops at any other), and where there is none a made-up storm. The time between its readings is the least of the series:
+ * SWMM stops at a longer one.
  */
 export function addGage(doc: Doc, at: Point, decimals = 3, free?: string): Made & { rain: Rain | null } {
   const model = modelOf(doc);
@@ -166,7 +168,8 @@ export function addGage(doc: Doc, at: Point, decimals = 3, free?: string): Made 
     let series = free;
     if (series === undefined) ({ doc: next, series } = addStorm(next));
     rain = { gage: id, series, madeUp: free === undefined };
-    row = [id, 'INTENSITY', '0:10', '1.0', 'TIMESERIES', series];
+    const least = leastStep(modelOf(next), series);
+    row = [id, 'INTENSITY', least !== null && least > 0 ? lengthWord(least) : '0:10', '1.0', 'TIMESERIES', series];
   }
   next = addRows(next, 'RAINGAGES', [row]);
   return { doc: addRows(next, 'SYMBOLS', [[id, write(at.x, decimals), write(at.y, decimals)]]), id, rain };
@@ -342,6 +345,24 @@ export interface Removed {
   also: Ref[];
   /** Subcatchments that now drain to nothing, or have no rain. */
   left: string[];
+  /** Unit hydrographs that answered to the rain of a gauge that went, and have no other. SWMM stops at one that names it still. */
+  unheard: string[];
+  /** Unit hydrographs that name no gauge, where the first of the model went: SWMM has them answer to the one that is first now. */
+  moved: { names: string[]; gauge: string } | null;
+}
+
+/** What becomes of the unit hydrographs that answer to one of some gauges, given by their keys, when those go. One that names none answers to the first of the model. */
+function without(model: Model, gone: ReadonlySet<string>): Pick<Removed, 'unheard' | 'moved'> {
+  if (gone.size === 0) return { unheard: [], moved: null };
+  const gauges = namesOf(model, 'gage');
+  const next = gauges.find((gauge) => !gone.has(key(gauge)));
+  const isFirst = gauges[0] !== undefined && gone.has(key(gauges[0]));
+  const all = [...rowsNamed(model, 'HYDROGRAPHS').values()].map((rows) => ({ name: rows[0]?.[0] as string, own: rows.filter((row) => row.length === 2) }));
+  const bare = isFirst ? all.filter(({ own }) => own.length === 0).map(({ name }) => name) : [];
+  return {
+    unheard: all.filter(({ name, own }) => own.some((row) => gone.has(key(row[1] as string))) || (next === undefined && bare.includes(name))).map(({ name }) => name),
+    moved: next === undefined || bare.length === 0 ? null : { names: bare, gauge: next },
+  };
 }
 
 export function remove(doc: Doc, ref: Ref): Removed {
@@ -354,12 +375,13 @@ export function remove(doc: Doc, ref: Ref): Removed {
   const left = family === 'gage' ? areas.filter(at(1))
     : family === 'node' ? areas.filter(at(2))
       : family === 'subcatchment' && !find(model, 'node', ref.id) ? areas.filter((row) => at(2)(row) && !at(0)(row)) : [];
-  return { doc: [...also, ref].reduce(dropOne, doc), also, left: left.map((row) => row[0] as string) };
+  return { doc: [...also, ref].reduce(dropOne, doc), also, left: left.map((row) => row[0] as string), ...without(model, new Set(family === 'gage' ? [key(ref.id)] : [])) };
 }
 
 /**
  * Takes several parts out at once, in one pass through the file: what `remove` does for one, for all of them. The links
- * of a node that goes go with it, and a subcatchment that stays is named when it loses its rain or the place it drains to.
+ * of a node that goes go with it, and a subcatchment that stays is named when it loses its rain or the place it drains to,
+ * a unit hydrograph when it loses its gauge.
  */
 export function removeMany(doc: Doc, refs: readonly Ref[]): Removed {
   const model = modelOf(doc);
@@ -392,7 +414,7 @@ export function removeMany(doc: Doc, refs: readonly Ref[]): Removed {
     for (const section of OWN[family]) next = changeRows(next, section, (row) => (row[0] !== undefined && names.has(key(row[0])) ? null : undefined));
     next = changeRows(next, 'TAGS', (row) => (key(row[0] ?? '') === TAG[family] && names.has(key(row[1] ?? '')) ? null : undefined));
   }
-  return { doc: next, also, left };
+  return { doc: next, also, left, ...without(model, gone.gage) };
 }
 
 // ---------------------------------------------------------------- names

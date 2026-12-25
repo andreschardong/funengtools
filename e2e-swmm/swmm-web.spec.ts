@@ -3794,7 +3794,7 @@ test('adds a unit hydrograph, has a node take water by it, and sees the rain lea
   // within the run, and what the medium one brought before the run ended.
   await page.selectOption('#find', { label: 'The whole model' });
   await tab(page, 'chart');
-  await expect(page.locator('#chart-part')).toContainText('Leaked into the sewers');
+  await expect(fact(page, 'Leaked into the sewers')).toHaveText(/^[\d,.]+ m³, (9\.9|1\d(\.\d)?)% of the rain there$/);
   await openReport(page);
   const share = Number(/RDII Ratio \.+\s+([\d.]+)/.exec(await page.locator('#report').textContent() ?? '')?.[1]);
   expect(share).toBeGreaterThan(0.099);
@@ -3823,6 +3823,181 @@ test('adds a unit hydrograph, has a node take water by it, and sees the rain lea
   await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
   await expect(verdict(page)).toHaveText('3 nodes flood');
   await expect(page.locator('#chart-part')).not.toContainText('Leaked into the sewers');
+});
+
+test('keeps the lines of a loose file, and says of its unit hydrographs what SWMM does without a word', async ({ page, quiet: _quiet }) => {
+  await open(page);
+  const frame = page.locator('#hydrographs');
+  const button = (name: string) => frame.getByRole('button', { name, exact: true });
+  const [wrong, sum, month, gauge, share] = [frame.locator('.table-problem'), frame.locator('.uh-sum'), frame.locator('#hydrograph-month'), frame.locator('#hydrograph-gauge'), frame.locator('#uh-short-r')];
+  // Unit hydrographs above the rain gauges, one on a gauge that nothing else uses, with numbers for July alone and a line
+  // that is short of a word. The outfall takes water by it.
+  const loose = EXAMPLE.replace('[RAINGAGES]\n', `[HYDROGRAPHS]
+Leaky  Second  ; by the school
+; after the wet spring
+Leaky  JUL  SHORT  0.004  0.5  1  2  0  0  ; metered in 2019
+Leaky  FEB  LONG   0.01  5
+Lone   JUL  SHORT  0.01  0.5  1
+
+[RDII]
+Creek  Leaky  100  ; hectares
+
+[RAINGAGES]
+`).replace(/\n(Gauge +INTENSITY.*)\n/, '\n$1\nSecond  INTENSITY  0:10  1.0  TIMESERIES  Twos\n').replace(/\n(Storm +0:00)/, '\nTwos 0:00 0\nTwos 0:10 40\nTwos 0:20 20\nTwos 0:30 0\n$1');
+  await page.setInputFiles('#files', { name: 'loose.inp', mimeType: 'text/plain', buffer: Buffer.from(loose) });
+  await tab(page, 'data');
+  await page.locator('#data-show').selectOption('hydrograph');
+  await expect(frame.locator('.table-uses')).toHaveText('Creek takes water by it, from the rain on 100 ha.');
+  await expect(wrong).toHaveText('One of its lines has 5 words, and SWMM needs 6.');
+
+  // SWMM would have the rain of that gauge stand still. The page moves the section, and the short line stays where it is.
+  const hint = frame.locator('#hydrograph-gauge-hint');
+  await expect(hint).toHaveText('The file has the unit hydrographs above the rain gauges, and SWMM forgets at the line of Second that one of them uses it: with nothing else that uses Second, its rain stands still all through the run.');
+  await button('Have SWMM follow the rain of Second').click();
+  await expect(note(page)).toHaveText('SWMM follows the rain of Second now.');
+  await expect(hint).toHaveCount(0);
+  await expect(button('Have SWMM follow the rain of Second')).toHaveCount(0);
+  await expect(gauge).toBeFocused();
+  await expect(wrong).toHaveText('One of its lines has 5 words, and SWMM needs 6.');
+  await button('Take out the line that SWMM cannot read').click();
+  await expect(wrong).toBeEmpty();
+  await expect(button('Take out the line that SWMM cannot read')).toHaveCount(0);
+
+  // The numbers are for July alone, and the share is of what is left after the first two millimetres.
+  await expect(sum).toHaveText('No response brings any rain in outside July.');
+  await month.selectOption('6');
+  await expect(sum).toHaveText('Between them the responses bring 0.4% of the rain on the area into the sewer in July, counted after the rain that is lost first.');
+  await frame.locator('#uh-short-k').fill('-1');
+  await frame.locator('#uh-short-k').press('Enter');
+  await expect(wrong).toHaveText('A response does not fall for less than no time: K is not below 0.');
+  await share.fill('0.005');
+  await share.press('Enter');
+  await expect(sum).toContainText('bring 0.5% of the rain');
+  expect((await new AxeBuilder({ page }).include('#data-part').analyze()).violations.map(({ id }) => id)).toEqual([]);
+  // Less than one percent is not none: ten millimetres of rain, two of them lost, and a two hundredth of the rest.
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await page.selectOption('#find', { label: 'The whole model' });
+  await tab(page, 'chart');
+  await expect(fact(page, 'Leaked into the sewers')).toHaveText(/^40 m³, 0\.4% of the rain there$/);
+
+  // What is refused leaves the keyboard where it is, and does not send it off at the next change.
+  await tab(page, 'data');
+  await frame.locator('#hydrograph-pick').selectOption('Lone');
+  await month.selectOption('6');
+  await button('Give July the numbers of all months').click();
+  await expect(wrong).toHaveText('That would leave nothing of it. Remove it instead.');
+  await share.fill('0.02');
+  await share.press('Enter');
+  await expect(sum).toHaveText('Between them the responses bring 2% of the rain on the area into the sewer in July.');
+  await expect(month).not.toBeFocused();
+  // One that is as short as the steps of the run brings something else than its R.
+  const hours = frame.locator('#uh-short-t');
+  await hours.fill('0.02');
+  await hours.press('Enter');
+  await expect(sum).toHaveText('Between them the responses bring 1.94% of the rain on the area into the sewer in July. Their R says 2%, but SWMM adds the responses up in steps of 0:01 (hours and minutes), which is rough for one this short.');
+  await hours.fill('0.5');
+  await hours.press('Enter');
+  await expect(sum).toHaveText('Between them the responses bring 2% of the rain on the area into the sewer in July.');
+
+  // The file has every other line as it was, with its comments.
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#save-model')]);
+  const saved = readFileSync(await download.path(), 'utf8');
+  const [before, after] = [loose.split('\n'), saved.split('\n')];
+  expect(before.filter((line) => !after.includes(line))).toEqual(['Leaky  JUL  SHORT  0.004  0.5  1  2  0  0  ; metered in 2019', 'Leaky  FEB  LONG   0.01  5', 'Lone   JUL  SHORT  0.01  0.5  1']);
+  expect(after.filter((line) => !before.includes(line)).map((line) => line.replace(/ +/g, ' '))).toEqual(['Leaky JUL SHORT 0.005 0.5 1 2 0 0 ; metered in 2019', 'Lone JUL SHORT 0.02 0.5 1']);
+  expect(saved.indexOf('[HYDROGRAPHS]')).toBeGreaterThan(saved.indexOf('[RAINGAGES]'));
+
+  // The gauge goes, and the page says who answered to its rain. The outfall has the way off the unit hydrograph.
+  await page.selectOption('#find', { label: 'Second' });
+  await page.click('#delete');
+  await expect(note(page)).toHaveText('Rain gauge Second is gone. The unit hydrograph Leaky answered to that rain and needs another gauge, from the Data tab. Undo brings it back.');
+  await page.selectOption('#find', { label: 'Creek' });
+  await expect(field(page, 'By the unit hydrograph')).toHaveValue('Leaky');
+  await expect(field(page, 'From the rain on')).toHaveValue('100');
+  await field(page, 'By the unit hydrograph').selectOption('');
+  await expect(field(page, 'From the rain on')).toHaveCount(0);
+});
+
+test('says of the series and the gauges of a loose file how SWMM reads them, and what it stops at', async ({ page, quiet: _quiet }) => {
+  await open(page);
+  // The first gauge has a series with the day before the month. The second has a longer time between its readings than the
+  // storm has, and the air follows that storm as well. The unit hydrograph names no gauge.
+  const loose = EXAMPLE.replace(/\n(Gauge +INTENSITY +)0:10(.*)\n/, '\nOld  INTENSITY  1:00  1.0  TIMESERIES  Spring\n$10:20$2\n').replace(/\n(Storm +0:00)/, '\nSpring  13/07/2026  5\nSpring  20/07/2026  8\n$1')
+    .replace('\n[JUNCTIONS]\n', '\n[TEMPERATURE]\nTIMESERIES  Storm\n\n[HYDROGRAPHS]\nLeaky  All  Short  0.01  1  2\n\n[RDII]\nCreek  Leaky  100\n\n[JUNCTIONS]\n');
+  await page.setInputFiles('#files', { name: 'loose.inp', mimeType: 'text/plain', buffer: Buffer.from(loose) });
+  await expect(verdict(page)).toHaveText('SWMM stopped at an error');
+  await tab(page, 'audit');
+  const lines = (kind: string): Locator => page.locator(`#audit .audit-kind[data-kind="${kind}"] li > span`);
+  await expect(lines('stops')).toHaveText([
+    'The time series Storm is the rain of Gauge, and the air temperature as well. SWMM stops when the series of a rain gauge in use is anything else.',
+    'Gauge has 0:20 between its readings, and those of Storm come 0:10 apart. SWMM stops when the time of the gauge is the longer one.',
+  ]);
+  await expect(lines('wrong')).toHaveText([
+    'Time series Spring: SWMM takes 13/07/2026 for a time of 13 hours. It is no date there: the month comes first, as in 07/01/2026.',
+    'Unit hydrograph Leaky: No line says which rain gauge it answers to. SWMM takes Old then, the first of the model, and does not count that as a use of it: with nothing else that uses Old, its rain stands still all through the run. The Data tab has a button for it.',
+  ]);
+
+  // The form of the gauge says it too, until the time is that of its series.
+  await page.getByRole('button', { name: 'Gauge, show it on the map' }).first().click();
+  const interval = page.locator('#f-gage-interval-hint');
+  await expect(interval).toContainText('Gauge has 0:20 between its readings');
+  await type(page, 'Time between readings', '0:10');
+  await expect(interval).toHaveText('Hours and minutes, such as 0:10.');
+  // The air lets go of the storm, and SWMM runs.
+  await tab(page, 'data');
+  await page.locator('#data-show').selectOption('snowpack');
+  const air = page.locator('#air-series');
+  await expect(air.locator('option')).toHaveText(['Nothing: 21 °C all through', 'Storm, which is the rain of Gauge as well']);
+  await expect(page.locator('#air-series-hint')).toContainText('SWMM stops when the series of a rain gauge in use is anything else as well. Pick another, or make one under Time series in the menu above.');
+  await air.selectOption('');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await page.locator('#data-show').selectOption('series');
+  await page.locator('#table-pick').selectOption('Spring');
+  await expect(page.locator('#tables .table-problem')).toHaveText('SWMM takes 13/07/2026 for a time of 13 hours. It is no date there: the month comes first, as in 07/01/2026.');
+  expect((await new AxeBuilder({ page }).include('#data-part').analyze()).violations.map(({ id }) => id)).toEqual([]);
+
+  // Without its first gauge the model has another first one, and that is what the unit hydrograph answers to.
+  await page.selectOption('#find', { label: 'Old' });
+  await page.click('#delete');
+  await expect(note(page)).toHaveText('Rain gauge Old is gone. The unit hydrograph Leaky names no gauge, so SWMM takes the rain of Gauge now, which is the first. Undo brings it back.');
+
+  // Rain from a file every five minutes, under a wet step of fifteen: SWMM sees one reading in three for this. A step of five has them all.
+  const filed = EXAMPLE.replace(/\n(Gauge +)INTENSITY.*\n/, '\n$1VOLUME  0:05  1.0  FILE  "rain.dat"  STA  MM\nRoof  INTENSITY  1:00  1.0  TIMESERIES  Storm\n').replace(/\nWET_STEP.*\n/, '\nWET_STEP  00:15:00\n')
+    .replace('\n[JUNCTIONS]\n', '\n[HYDROGRAPHS]\nLeaky  Gauge\nLeaky  All  Short  0.01  1  2\n\n[RDII]\nCreek  Leaky  100\n\n[JUNCTIONS]\n');
+  await page.setInputFiles('#files', [
+    { name: 'filed.inp', mimeType: 'text/plain', buffer: Buffer.from(filed) },
+    { name: 'rain.dat', mimeType: 'text/plain', buffer: Buffer.from('STA 2026 7 1 0 5 6\nSTA 2026 7 1 0 10 3\nSTA 2026 7 1 0 15 0\n') },
+  ]);
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  const looks = 'For a unit hydrograph SWMM looks at the rain of Gauge once in every 0:15 (hours and minutes), which is the runoff step in rain. By the line of Gauge its readings are 0:05 apart, so a reading is passed over or counts for longer than it lasts, by when it falls. A step of 0:05 would fit.';
+  await tab(page, 'audit');
+  await expect(lines('wrong')).toHaveText([looks]);
+  await page.getByRole('button', { name: 'Gauge, show it on the map' }).click();
+  await expect(page.locator('#props-title')).toHaveText('Rain gauge Gauge');
+  await tab(page, 'data');
+  await page.locator('#data-show').selectOption('hydrograph');
+  const sum = page.locator('#hydrographs .uh-sum');
+  await expect(sum).toHaveText(`Between them the responses bring about 1% of the rain on the area into the sewer. ${looks}`);
+  // The gauge says something else, and so does the card beside it.
+  await type(page, 'Time between readings', '0:15');
+  await expect(sum).toHaveText('Between them the responses bring 1% of the rain on the area into the sewer.');
+  await type(page, 'Time between readings', '0:05');
+  await expect(sum).toContainText(looks);
+  await page.selectOption('#find', { label: 'The whole model' });
+  await type(page, 'Runoff step in rain', '0:05');
+  await expect(sum).toHaveText('Between them the responses bring 1% of the rain on the area into the sewer.');
+  // Why another gauge is refused is on the card until that gauge is mended. Then the card takes it.
+  const heard = page.locator('#hydrograph-gauge');
+  const refused = page.locator('#hydrographs .table-problem');
+  await heard.selectOption('Roof');
+  await expect(refused).toHaveText('SWMM would stop then. Roof has 1:00 between its readings, and those of Storm come 0:10 apart. SWMM stops when the time of the gauge is the longer one.');
+  await expect(heard).toHaveValue('Gauge');
+  await page.selectOption('#find', { label: 'Roof' });
+  await type(page, 'Time between readings', '0:10');
+  await expect(refused).toHaveText('');
+  await heard.selectOption('Roof');
+  await expect(heard).toHaveValue('Roof');
+  await expect(refused).toHaveText('');
 });
 
 test('has the water evaporate at a steady rate, by the month and as a time series says', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {

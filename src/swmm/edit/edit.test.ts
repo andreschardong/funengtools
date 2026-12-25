@@ -8,7 +8,7 @@ import { withAllResults } from '../engine/run';
 import { readOutput } from '../results/read';
 import { readReport } from '../results/report';
 import { blank } from './blank';
-import { addRows, changeRows, modelOf, parseDoc, setTitle, titleOf, writeDoc } from './doc';
+import { addRows, below, changeRows, modelOf, parseDoc, setTitle, swapRows, titleOf, writeDoc } from './doc';
 import type { Doc } from './doc';
 import { setEvaporationKind } from './evaporation';
 import { factsOf, fieldsOf, modelFields } from './fields';
@@ -60,6 +60,22 @@ describe('the text of a model', () => {
     const doc = parseDoc('[JUNCTIONS]\n;the corner of Elm\nJ1  10  2 ; surveyed\nJ2  9  2\n');
     expect(writeDoc(setCell(doc, 'JUNCTIONS', 'J1', 1, '10.5'))).toContain('; surveyed');
     expect(writeDoc(changeRows(doc, 'JUNCTIONS', (row) => (row[0] === 'J1' ? null : undefined)))).toBe('[JUNCTIONS]\nJ2  9  2\n');
+  });
+
+  it('puts rows above and below a row that stays as it is written, and hands its note and its comment on to one that takes its place', () => {
+    const doc = parseDoc('[JUNCTIONS]\nJ0  8  2\n;the corner of Elm\nJ1  10  2 ; surveyed\nJ2  9  2\n');
+    const at = (rows: (row: readonly string[]) => (readonly string[])[]) => writeDoc(swapRows(doc, 'JUNCTIONS', (row) => (row[0] === 'J1' ? rows(row) : undefined))).split('\n').map((line) => line.replace(/ +/g, ' '));
+    expect(at((row) => [['A', '1'], row, ['B', '1']])).toEqual(['[JUNCTIONS]', 'J0 8 2', 'A 1', ';the corner of Elm', 'J1 10 2 ; surveyed', 'B 1', 'J2 9 2', '']);
+    expect(at(() => [['A', '1'], ['B', '1']])).toEqual(['[JUNCTIONS]', 'J0 8 2', ';the corner of Elm', 'A 1 ; surveyed', 'B 1', 'J2 9 2', '']);
+    expect(at(() => [])).toEqual(['[JUNCTIONS]', 'J0 8 2', 'J2 9 2', '']);
+    expect(swapRows(doc, 'JUNCTIONS', (row) => [[...row]])).toBe(doc);
+  });
+
+  it('moves a section below another one that it stands above, with the empty lines between them', () => {
+    const doc = parseDoc('[TITLE]\na\n[HYDROGRAPHS]\nA G\n[RAINGAGES]\nG x\n');
+    expect(writeDoc(below(doc, 'HYDROGRAPHS', 'RAINGAGES'))).toBe('[TITLE]\na\n[RAINGAGES]\nG x\n\n[HYDROGRAPHS]\nA G\n');
+    expect(below(doc, 'RAINGAGES', 'HYDROGRAPHS')).toBe(doc);
+    expect(below(doc, 'HYDROGRAPHS', 'JUNCTIONS')).toBe(doc);
   });
 
   it('starts a section where EPA puts it, after an empty line', () => {

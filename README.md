@@ -115,18 +115,19 @@ at or under the limit, none smaller than it was, and the example's flooding gone
 
 The Audit tab is a second look at the model (`src/swmm/edit/audit.ts`, `src/swmm/app/audit.ts`), made from the file
 before SWMM runs. It has a list for each kind of finding. First what SWMM would stop at: what the page's own forms
-mark, a line of a time series, a curve or a pattern that it cannot read, an outfall with more than one link, and under
-a kinematic wave or steady flow a pipe that runs uphill, a junction with two ways out and an orifice, weir or outlet
-that leaves a node which is no storage. Then what SWMM runs with and gets wrong without a word, such as an evaporation
-that shares its time series or a date that it takes for a time. Then what it runs with and warns of: a flat pipe
-(warning 04), a pipe below MIN_SLOPE (05), a pipe that falls more than it is long (08), an end below the bottom of its
-node (03), a rim below the top of a link (02) and an opening below the node it leads to (10). Then what SWMM runs with
-and has no word for: a pipe that runs uphill under the dynamic wave, a round pipe smaller than one that runs into it, a
-node that nothing leaves or that has no link, a subcatchment with no width or no slope, snow packs with no air
-temperature, a build-up with no dry days before the run, a pattern for the drying ground that is not of twelve months,
-and gauges, tables, aquifers, snow packs, LID controls and unit hydrographs that nothing uses. Under a kinematic wave
-SWMM takes the water at a node that nothing leaves out of the model, as at an outfall, and reports it as outflow; the
-audit says where. A line with a part has a button that shows it on the map.
+mark, a line of a time series, a curve or a pattern that it cannot read, a rain gauge that does not go with its series,
+an outfall with more than one link, and under a kinematic wave or steady flow a pipe that runs uphill, a junction with
+two ways out and an orifice, weir or outlet that leaves a node which is no storage. Then what SWMM runs with and gets
+wrong without a word, such as an evaporation that shares its time series, a unit hydrograph whose rain stands still or
+a date that it takes for a time. Then what it runs with and warns of: a flat pipe (warning 04), a pipe below MIN_SLOPE
+(05), a pipe that falls more than it is long (08), an end below the bottom of its node (03), a rim below the top of a
+link (02) and an opening below the node it leads to (10). Then what SWMM runs with and has no word for: a pipe that
+runs uphill under the dynamic wave, a round pipe smaller than one that runs into it, a node that nothing leaves or that
+has no link, a subcatchment with no width or no slope, snow packs with no air temperature, a build-up with no dry days
+before the run, a pattern for the drying ground that is not of twelve months, and gauges, tables, aquifers, snow packs,
+LID controls and unit hydrographs that nothing uses. Under a kinematic wave SWMM takes the water at a node that nothing
+leaves out of the model, as at an outfall, and reports it as outflow; the audit says where. A line with a part has a
+button that shows it on the map.
 
 The six warnings are worked out as SWMM works them out (`link.c`, `node.c`): in feet, with its least fall of 0.001 ft,
 and with its two ways of turning a length into feet, a division for round shapes and a product for the rest, which
@@ -253,12 +254,35 @@ numbers of the rain that is lost first ([HYDROGRAPHS]), for all months or for a 
 node has the unit hydrograph that it takes water by and the area whose rain that is ([RDII]). The lines are read as
 `rdii.c` reads them: a later line in place of an earlier one, a line for all months in place of every month's own, the
 three responses on one line as SWMM wrote them before 5.0.014, and the first gauge of the model where no line names
-one. SWMM checks the numbers only when it works rain into inflow, which is when a node takes some, the file does not
-say IGNORE_RDII and no file gives the inflow ready made, so the page says "SWMM would stop" only then, and refuses a
-number that would stop it either way. A response with a share and no time to its peak is left out by SWMM without a
-word, and the page says that it is. On a change the page writes the lines of one unit hydrograph again in one order:
-its gauge, all months, then the months. The report reader (`results/report.ts`) takes the volume that leaked in and its
-share of the rain from the report, and the chart of the whole model has them among its numbers.
+one. SWMM checks the numbers only when it works rain into inflow, which is when a node takes some, the file says
+neither IGNORE_RAINFALL nor IGNORE_RDII and no file gives the inflow ready made, so the page says "SWMM would stop"
+only then, and refuses a number that would stop it either way. A change is made on the line that the number stands on,
+and its comment stays, as every other line does. A new line for all months goes above the lines of the months, whose
+place it would take below them, and a response that goes takes along the earlier lines that SWMM would then read
+instead. A line that SWMM cannot read stays until a button takes it out. The report reader (`results/report.ts`) takes
+the volume that leaked in and its share of the rain from the report, and the chart of the whole model has them among
+its numbers.
+
+SWMM runs with six things in a unit hydrograph and has no word for them, so the page says them, and the tests ask the
+engine for each. A response with a share and no time to its peak, or one that goes on for longer than SWMM can count,
+is left out. One with a K below 0 is broken off before its peak and brings less than its share. The share of the rain
+is counted after what is lost first. A response is added up in steps, of the wet step of the run or of the shortest
+rise or fall where that is less, so one that is short beside them brings more or less than its R (`getUnitHydConvol` in
+`rdii.c`): the page does the same sum and says what comes of it. The rain is looked at once in every wet step and taken
+for the whole of it (`getRainfall`). SWMM cuts that step to the time between the readings of a gauge with a time
+series, and not for a gauge that reads a file, so readings that are closer together than the step are passed over or
+count for too long, and the page says which step would fit (`roughRain` in `src/swmm/edit/gauges.ts`). What it does not
+say yet: in a run that starts at 8:00, for one, SWMM takes some readings twice and leaves out as many, by the last
+digit of a date. And the rain of a gauge that nothing uses stands still all through a run (`gage_setState`), where a
+unit hydrograph counts as a use only with a line for its gauge, and only below the line of the gauge itself (`isUsed`
+in `rdii.c` and `gage.c`). The form writes that line, and a change puts the section below the gauges where it matters.
+
+A rain gauge that comes into use is one that SWMM checks, and it passes over the others (`gage_validate` in `gage.c`,
+`src/swmm/edit/gauges.ts`). Two gauges on one time series need the same form of rain (error 157), the series of a gauge
+is nothing else (158), and the time between the readings of a gauge is no longer than the least between those of its
+series (159). The audit and the form of the gauge say so. A new unit hydrograph answers to a gauge that is in use
+already, where the model has one, and a change to a unit hydrograph that would have SWMM stop at a gauge that it passed
+over before is refused with the reason. The first gauge of a model has the time between its readings from its series.
 
 The evaporation is a group of the model's own form (`src/swmm/edit/evaporation.ts`): a steady rate, twelve rates by the
 month or a time series ([EVAPORATION] CONSTANT, MONTHLY, TIMESERIES), whether anything evaporates from the surface

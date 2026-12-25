@@ -84,6 +84,10 @@ export const runOf = (model: Model): RunTime => once(model, 'run', () => {
 });
 
 const two = (value: number): string => String(value).padStart(2, '0');
+/** A length of time in seconds as the file has it: 0:05, or 0:00:30. */
+export const lengthWord = (seconds: number): string => `${Math.floor(seconds / 3600)}:${two(Math.floor(seconds / 60) % 60)}${seconds % 60 === 0 ? '' : `:${two(seconds % 60)}`}`;
+/** The same with what its numbers are: "0:05 (hours and minutes)". */
+export const lengthSaid = (seconds: number): string => `${lengthWord(seconds)} (${seconds % 60 === 0 ? 'hours and minutes' : 'hours, minutes and seconds'})`;
 /** A moment in hours since 1970 as a reading gives it: the date, then the time of that day. */
 export function dateAndTime(moment: number): [date: string, time: string] {
   const at = new Date(Math.round(moment * 3600) * 1000);
@@ -108,6 +112,13 @@ export const seriesPoints = (model: Model, name: string): readonly Point[] => on
   const { start } = runOf(model);
   const from = readings[0]?.day ?? start;
   return file === null ? readings.map(({ day, hour, value }) => ({ x: (day ?? start) - from + hour, y: value })) : [];
+});
+
+/** The least time between two readings of a series in seconds, as SWMM rounds it. Nothing for fewer than two, or for a file. */
+export const leastStep = (model: Model, name: string): number | null => once(model, `step:${key(name)}`, () => {
+  const readings = readingsOf(model, name);
+  if (readings.length < 2) return null;
+  return Math.floor(readings.reduce((least, { x }, i) => (i === 0 ? least : Math.min(least, x - (readings[i - 1] as Point).x)), Infinity) * 3600 + 0.5);
 });
 
 /** The first of some points that is not past the one before it, where SWMM stops (table_validate in table.c), or -1. */
