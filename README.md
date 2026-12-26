@@ -116,18 +116,19 @@ at or under the limit, none smaller than it was, and the example's flooding gone
 The Audit tab is a second look at the model (`src/swmm/edit/audit.ts`, `src/swmm/app/audit.ts`), made from the file
 before SWMM runs. It has a list for each kind of finding. First what SWMM would stop at: what the page's own forms
 mark, a line of a time series, a curve or a pattern that it cannot read, a rain gauge that does not go with its series,
-an outfall with more than one link, and under a kinematic wave or steady flow a pipe that runs uphill, a junction with
-two ways out and an orifice, weir or outlet that leaves a node which is no storage. Then what SWMM runs with and gets
-wrong without a word, such as an evaporation that shares its time series, a unit hydrograph whose rain stands still or
-a date that it takes for a time. Then what it runs with and warns of: a flat pipe (warning 04), a pipe below MIN_SLOPE
-(05), a pipe that falls more than it is long (08), an end below the bottom of its node (03), a rim below the top of a
-link (02) and an opening below the node it leads to (10). Then what SWMM runs with and has no word for: a pipe that
-runs uphill under the dynamic wave, a round pipe smaller than one that runs into it, a node that nothing leaves or that
-has no link, a subcatchment with no width or no slope, snow packs with no air temperature, a build-up with no dry days
-before the run, a pattern for the drying ground that is not of twelve months, and gauges, tables, aquifers, snow packs,
-LID controls and unit hydrographs that nothing uses. Under a kinematic wave SWMM takes the water at a node that nothing
-leaves out of the model, as at an outfall, and reports it as outflow; the audit says where. A line with a part has a
-button that shows it on the map.
+a control rule that names a part which is gone, an outfall with more than one link, and under a kinematic wave or
+steady flow a pipe that runs uphill, a junction with two ways out and an orifice, weir or outlet that leaves a node
+which is no storage. Then what SWMM runs with and gets wrong without a word, such as an evaporation that shares its
+time series, a unit hydrograph whose rain stands still, a control rule that it takes for something else or a date that
+it takes for a time. Then what it runs with and warns of: a flat pipe (warning 04), a pipe below MIN_SLOPE (05), a pipe
+that falls more than it is long (08), an end below the bottom of its node (03), a rim below the top of a link (02) and
+an opening below the node it leads to (10). Then what SWMM runs with and has no word for: a pipe that runs uphill under
+the dynamic wave, a round pipe smaller than one that runs into it, a node that nothing leaves or that has no link, a
+subcatchment with no width or no slope, snow packs with no air temperature, a build-up with no dry days before the run,
+a pattern for the drying ground that is not of twelve months, a control rule with nothing to do, and gauges, tables,
+aquifers, snow packs, LID controls and unit hydrographs that nothing uses. Under a kinematic wave SWMM takes the water
+at a node that nothing leaves out of the model, as at an outfall, and reports it as outflow; the audit says where. A
+line with a part has a button that shows it on the map.
 
 The six warnings are worked out as SWMM works them out (`link.c`, `node.c`): in feet, with its least fall of 0.001 ft,
 and with its two ways of turning a length into feet, a division for round shapes and a product for the rest, which
@@ -324,11 +325,27 @@ that a file shares all the same is shown with what else it is. The table of all 
 Control rules have a form (`src/swmm/edit/rules.ts`, `src/swmm/app/rules.ts`): the Data tab shows each rule as its
 conditions, what it does and what it does otherwise, with a menu for the kind of thing, its name, what is asked of it
 and the comparison. The rules are read the way SWMM 5.2 reads them (`controls.c`: a word is a keyword when it begins
-with the keyword's letters, in the engine's order), and the tests ask the engine itself about some ninety clauses: the
-page marks a clause exactly where SWMM stops. A change is one line of the file, so the notes and the spacing of every
-other line stay; what SWMM would stop at is said under the clause and goes nowhere. A new kind of thing takes the rest
-of its clause along (`fitCondition`, `fitAction`), so one change never leaves a rule that stops the run. Named values,
-formulas and notes are written in "The rules as text", which is the whole section as EPA's own program shows it.
+with the keyword's letters, in the engine's order), and the tests ask the engine itself about some two hundred clauses:
+the page marks a clause exactly where SWMM stops. A change is one line of the file, so the notes and the spacing of
+every other line stay; what SWMM would stop at is said under the clause and goes nowhere. A new kind of thing takes the
+rest of its clause along (`fitCondition`, `fitAction`), so one change never leaves a rule that stops the run. Named
+values, formulas and notes are written in "The rules as text", which is the whole section as EPA's own program shows
+it.
+
+SWMM stops at a rule that names a part which the model does not have. So the page says which rules and named values
+still name a part when it is removed (`stillNamed`), the audit has each line that SWMM would stop at, and the clause
+keeps the rest of its fields until another name is picked. SWMM knows a pump or a gate only below its own section of
+the file, so any change to the rules moves them below it. A blank that does not break, as text from a web page often
+has it, is a letter to SWMM, and nobody can see it: where such blanks stop a rule, the page says between which words
+the first one is.
+
+Some rules are something else to SWMM than they say, and it runs with them without a word. The rain of a gauge that no
+subcatchment and no unit hydrograph uses is 0 for a rule. SWMM leaves out what stands behind a value, so 10:00 PM is
+ten in the morning, 30 min are 30 hours, and 20 mm of water are 20 m. A word that begins with the name of a named value
+is that value, what stands beside the rain of 15 hours is a time, and the velocity in an orifice is never there to
+compare. A formula, or the brackets in it, ends at the first sign that SWMM does not know (`src/swmm/edit/formula.ts`
+goes through one step by step, as `mathexpr.c` does). The form and the audit say so, and the tests run such rules
+beside the ones that are meant: one of the two acts, and the other does not.
 
 "Streets behind it" lays a street map under the model. A SWMM file has no word for where on Earth it is, so the visitor
 says what the coordinates are: longitude and latitude, UTM, or the MTM zones of Canada. An empty map can start at a
@@ -554,7 +571,7 @@ real ones.
 | `src/storm/`, `src/flow/`, `src/pipe/`, `src/flood/`, `src/pond/`, `src/garden/` | The code of each tool: every sentence (`words.ts`), the address (`state.ts`), the drawing, the working (`how.ts`) and arithmetic of its own (`street.ts`, `storage.ts`, `need.ts`, `outlet.ts`, `size.ts`) |
 | `what-changed-in-that-swmm-model/`, `src/compare/` | The SWMM comparison: reading a model (`model.ts`), what its sections mean (`parts.ts`), the differences (`diff.ts`) and the checks (`checks.ts`) |
 | `swmm-web/`, `src/swmm/app/` | The page at swmm-web.funengtools.com: its own build (`vite.swmm.config.ts`), Worker and headers, the desk and its drawer of tabs (`main.ts`), the map and its tools (`map.ts`, `main.ts`), the form (`panel.ts`), the chart (`chart.ts`), the profile (`route.ts`, `profile.ts`), the water of one time (`wet.ts`), the colours of a number (`theme.ts`), the street map (`place.ts`), the drawings behind the map and the map as a file (`layers.ts`, `mapfile.ts`), several parts at once (`group.ts`), their lines in one chart (`together.ts`), measured values and how a run fits them (`measured.ts`), the Data tab with the tables of a model (`data.ts`), the form of the control rules (`rules.ts`), the table of all parts (`sheet.ts`), the words of a comparison (`versus.ts`) and the example model |
-| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), rain tables and curves (`tables.ts`), every table and where it is used (`named.ts`), the cross-sections of channels (`transects.ts`), LID controls and where they are put (`lids.ts`), pollutants and land uses (`quality.ts`), aquifers and groundwater (`groundwater.ts`), snow packs and the air (`snow.ts`), unit hydrographs and the rain that leaks into a sewer (`rdii.ts`), the evaporation (`evaporation.ts`), splitting and joining pipes (`pipes.ts`), a slope for a pipe (`slopes.ts`), bends and corners (`handles.ts`), sizes from a run (`sizing.ts`), the audit (`audit.ts`), control rules (`rules.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
+| `src/swmm/edit/` | Changing a model: the file as lines (`doc.ts`), adding, moving, renaming and removing parts (`objects.ts`), the fields of each kind of part (`fields.ts`), the units of a model (`units.ts`), rain tables and curves (`tables.ts`), every table and where it is used (`named.ts`), the cross-sections of channels (`transects.ts`), LID controls and where they are put (`lids.ts`), pollutants and land uses (`quality.ts`), aquifers and groundwater (`groundwater.ts`), snow packs and the air (`snow.ts`), unit hydrographs and the rain that leaks into a sewer (`rdii.ts`), the evaporation (`evaporation.ts`), splitting and joining pipes (`pipes.ts`), a slope for a pipe (`slopes.ts`), bends and corners (`handles.ts`), sizes from a run (`sizing.ts`), the audit (`audit.ts`), control rules and their formulas (`rules.ts`, `formula.ts`), one value for many parts (`sheet.ts`), and an empty model (`blank.ts`) |
 | `engine/`, `src/swmm/engine/` | EPA SWMM 5.2.4 as WebAssembly: how it is built (`engine/build.mjs`, `shim.c`), the compiled engine, and the worker that runs a model (`run.ts`) |
 | `src/swmm/results/` | Reading SWMM's results file (`read.ts`) and report (`report.ts`), peaks and volumes (`summary.ts`), and two runs side by side (`compare.ts`) |
 | `epanet-web/`, `src/epanet/app/` | The page at epanet-web.funengtools.com: its own build (`vite.epanet.config.ts`), Worker and headers, the desk (`main.ts`), its drawer (`drawer.ts`), the verdict (`verdict.ts`), the lowest and highest of every part (`extremes.ts`), the map (`network.ts`, `map.ts`) and its classes (`theme.ts`), the chart (`chart.ts`), the table (`table.ts`), what the file says of a part (`facts.ts`) and the example model |

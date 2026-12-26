@@ -169,6 +169,11 @@ describe('joining two pipes', () => {
     expect(problemOf(joinPipes(withLines('[INFLOWS]\nMH10 FLOW "" FLOW 1.0 1.0 5'), 'MH10'))).toBe('MH10 has an inflow. Take that away first.');
     expect(problemOf(joinPipes(withLines('[CONTROLS]\nRULE R1\nIF NODE MH10 DEPTH > 1\nTHEN ORIFICE O1 SETTING = 1'), 'MH10'))).toBe('A control rule names MH10. Change the rule first, in the Data tab.');
     expect(problemOf(joinPipes(withLines('[CONTROLS]\nRULE R1\nIF CONDUIT P10 FLOW > 1\nTHEN ORIFICE O1 SETTING = 1'), 'MH10'))).toBe('A control rule names P10. Change the rule first, in the Data tab.');
+    // A longer keyword and another kind of link are the same to SWMM, and a named value stops it as well.
+    expect(problemOf(joinPipes(withLines('[CONTROLS]\nRULE R1\nIF NODES "mh10" DEPTH > 1\nTHEN ORIFICE O1 SETTING = 1'), 'MH10'))).toBe('A control rule names MH10. Change the rule first, in the Data tab.');
+    expect(problemOf(joinPipes(withLines('[CONTROLS]\nVARIABLE Full = PUMP P10 FLOW'), 'MH10'))).toBe('A control rule names P10. Change the rule first, in the Data tab.');
+    // The name of a rule, or of a value, is no part of the model.
+    expect(problemOf(joinPipes(withLines('[CONTROLS]\nRULE MH10\nIF NODE Pond DEPTH > 1\nTHEN ORIFICE O1 SETTING = 1'), 'MH10'))).toBe('');
   });
 });
 

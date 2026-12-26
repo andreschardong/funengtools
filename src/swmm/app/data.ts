@@ -8,8 +8,6 @@ import { byId, h, retype, s, typingOf } from '../../shared/dom';
 import { digits } from '../../shared/numbers';
 import { modelOf, once } from '../edit/doc';
 import type { Doc } from '../edit/doc';
-import { unitsOf } from '../edit/fields';
-import type { Units } from '../edit/fields';
 import { CURVE_TYPES, KIND_NAME, PATTERN_TYPES, addTable, patternOf, pointsOf, removeTable, renameTable, setCurveType, setNumbers, setPatternType, tableHazard, tableProblem, tablesOf, usesOf } from '../edit/named';
 import type { PatternType, Table, TableKind } from '../edit/named';
 import { lidsOf } from '../edit/lids';
@@ -23,6 +21,8 @@ import { curveOf, runOf, seriesOf } from '../edit/tables';
 import type { Outcome } from '../edit/tables';
 import { setBank, setRoughness, stationsText, transectNamed } from '../edit/transects';
 import type { Transect } from '../edit/transects';
+import { unitsOf } from '../edit/units';
+import type { Units } from '../edit/units';
 
 export type Showing = TableKind | 'rules' | 'lid' | 'pollutant' | 'landuse' | 'aquifer' | 'snowpack' | 'hydrograph';
 /** The parts of the tab that have a form of their own. */

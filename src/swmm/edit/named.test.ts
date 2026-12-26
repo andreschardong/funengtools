@@ -9,6 +9,7 @@ import { changeRows, modelOf, parseDoc, writeDoc } from './doc';
 import type { Doc } from './doc';
 import { addTable, clashOf, patternOf, patternsOf, pointsOf, removeTable, renameTable, setCurveType, setNumbers, setPattern, setPatternType, tableNamed, tableProblem, tablesOf, takenLabel, usesOf } from './named';
 import type { Table, TableKind } from './named';
+import { remove } from './objects';
 import { curveOf, seriesOf, setCurve, setSeries } from './tables';
 
 const wasmBinary = new Uint8Array(readFileSync(new URL('../engine/swmm.wasm', import.meta.url)));
@@ -90,7 +91,28 @@ describe('where a table is used', () => {
     expect(usesOf(doc, 'curve', 'gate')).toEqual(['the rule R1']);
     const renamed = must(renameTable(doc, 'curve', 'GATE', 'Sluice'));
     expect(writeDoc(renamed)).toContain('THEN ORIFICE O1 SETTING = curve Sluice  ; by the curve Gate');
+    const quoted = build([['CURVES', 'Gate  CONTROL  0  0\nGate  2  1'], RULE('CURVES "Gate"')]);
+    expect(writeDoc(must(renameTable(quoted, 'curve', 'Gate', 'S$&1')))).toContain('THEN ORIFICE O1 SETTING = CURVES S$&1\n');
     expect(rowsOf(modelOf(renamed), 'CURVES').filter(([name]) => name === 'Sluice')).toHaveLength(2);
+  });
+
+  it('follows a name after any word that stands for the equals sign, since SWMM looks at none', async () => {
+    for (const sign of ['IS', ':', '=>', '==']) {
+      const doc = build([['CURVES', 'Gate  CONTROL  0  0\nGate  2  1'], ['CONTROLS', `RULE R1\nIF NODE Pond DEPTH > 1\nTHEN ORIFICE O1 SETTING ${sign} CURVE Gate`]]);
+      expect(errorsOf(await report(doc))).toBe('');
+      const renamed = must(renameTable(doc, 'curve', 'Gate', 'Sluice'));
+      expect(writeDoc(renamed)).toContain(`THEN ORIFICE O1 SETTING ${sign} CURVE Sluice\n`);
+      expect(errorsOf(await report(renamed))).toBe('');
+    }
+  }, 60_000);
+});
+
+describe('a table that a rule sets a gate by', () => {
+  it('is used as long as the rule has it, though the gate is gone', () => {
+    const doc = build([['CURVES', 'Gate  CONTROL  0  0\nGate  2  1'], RULE('CURVE Gate')]);
+    const without = remove(doc, { kind: 'orifice', id: 'O1' }).doc;
+    expect(usesOf(without, 'curve', 'Gate')).toEqual(['the rule R1']);
+    expect(problemOf(removeTable(without, 'curve', 'Gate'))).toContain('the rule R1');
   });
 });
 

@@ -5,11 +5,11 @@ import type { Model } from '../../compare/model';
 import { byId, h, retype, typingOf } from '../../shared/dom';
 import { modelOf } from '../edit/doc';
 import type { Doc } from '../edit/doc';
-import { unitsOf } from '../edit/fields';
 import { addAquifer, aquiferNamed, aquiferValue, aquifersOf, removeAquifer, renameAquifer, restingOn, setAquifer } from '../edit/groundwater';
 import type { Aquifer, AquiferField } from '../edit/groundwater';
 import { patternsOf } from '../edit/named';
 import type { Outcome } from '../edit/tables';
+import { unitsOf } from '../edit/units';
 import { box, capital, field, menu, some } from './quality';
 
 export interface Host {

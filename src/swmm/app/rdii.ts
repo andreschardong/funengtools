@@ -7,13 +7,13 @@ import { byId, h, retype, typingOf } from '../../shared/dom';
 import { digits } from '../../shared/numbers';
 import { modelOf } from '../edit/doc';
 import type { Doc } from '../edit/doc';
-import { unitsOf } from '../edit/fields';
 import { roughRain, wetStepOf } from '../edit/gauges';
 import { namesOf } from '../edit/objects';
 import { MONTH_NAMES, RESPONSES, addHydrograph, broughtIn, dropUnread, endOf, hydrographNamed, hydrographsOf, leakOf, leaksLeftOut, likeAllMonths, losesFirst, removeHydrograph, renameHydrograph, setHydrographGauge, setShape, shapeValue, takersOf } from '../edit/rdii';
 import type { Hydrograph, Response, ShapeField } from '../edit/rdii';
 import { lengthSaid } from '../edit/tables';
 import type { Outcome } from '../edit/tables';
+import { unitsOf } from '../edit/units';
 import { box, capital, field, menu, some } from './quality';
 
 export interface Host {

@@ -6,7 +6,6 @@ import type { Model } from '../../compare/model';
 import { byId, h, retype, typingOf } from '../../shared/dom';
 import { modelOf } from '../edit/doc';
 import type { Doc } from '../edit/doc';
-import { unitsOf } from '../edit/fields';
 import { clashOf, seriesFor, takenLabel } from '../edit/named';
 import { namesOf } from '../edit/objects';
 import {
@@ -14,6 +13,7 @@ import {
 } from '../edit/snow';
 import type { MeltField, RemovalField, SnowField, Snowpack, Surface } from '../edit/snow';
 import type { Outcome } from '../edit/tables';
+import { unitsOf } from '../edit/units';
 import { box, capital, field, menu, some } from './quality';
 
 export interface Host {

@@ -309,14 +309,16 @@
 span.clause-join { padding-left: 2px; line-height: 38px; }
 .clause-fields { grid-area: fields; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
 .clause-name { width: 7.2em; }
+.clause-name.is-gone { width: auto; }
 .clause-value { width: 5.2em; }
 .clause-amount { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .clause-value.is-setting { width: 11em; }
 .clause-text { flex: 1 1 16em; font-family: ui-monospace, Consolas, 'Courier New', monospace; }
 .clause .unit, .clause-word { color: var(--muted); }
-.clause > .clause-out { grid-area: out; min-width: 38px; min-height: 38px; padding: 0; font-size: 1.25rem; line-height: 1; }
+.clause > .clause-out { grid-area: out; justify-content: center; min-width: 38px; min-height: 38px; padding: 0; font-size: 1.25rem; line-height: 1; }
 .clause > .field-problem { grid-area: problem; }
 .clause > .field-problem, .rule-problem { font-size: 0.9375rem; line-height: 1.35; }
+.clause > .field-problem, .rule-problem, .rules-aside .field-problem { overflow-wrap: anywhere; }
 @media (max-width: 699px) {
   .clause { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'join out' 'fields fields' 'problem problem'; }
   .clause-join { width: 4.6em; }

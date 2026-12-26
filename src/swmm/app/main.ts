@@ -17,6 +17,7 @@ import { seriesFor } from '../edit/named';
 import { bendIsStraight, cornerIsStraight, pulled } from '../edit/handles';
 import type { Grip } from '../edit/handles';
 import { joinPipes, joinable, measurePipes, splitPipe } from '../edit/pipes';
+import { stillNamed } from '../edit/rules';
 import { setSlope, slopeOf } from '../edit/slopes';
 import type { Family, Kind, Rain, Ref, Removed } from '../edit/objects';
 import { CRASHED } from '../engine/result';
@@ -2564,14 +2565,25 @@ function rainlessWords({ unheard, moved }: Removed): string {
     moved === null ? '' : `${called(moved.names)} ${moved.names.length === 1 ? 'names' : 'name'} no gauge, so SWMM takes the rain of ${moved.gauge} now, which is the first.`}`;
 }
 
+/** What is said of the control rules, and of their named values, that name a part that is gone: SWMM stops at a name that the model does not have. */
+function rulesWords(before: Doc, after: Doc): string {
+  const { parts, rules, values } = stillNamed(before, after);
+  if (parts.length === 0) return '';
+  const some = (names: readonly string[]): string => `${list(names.slice(0, 4))}${names.length > 4 ? ' and others' : ''}`;
+  const who = [...(rules.length ? [`control ${rules.length === 1 ? 'rule' : 'rules'} ${some(rules.map((name) => name || 'without a name'))}`] : []), ...(values.length ? [`named ${values.length === 1 ? 'value' : 'values'} ${some(values)}`] : [])];
+  const one = rules.length + values.length === 1;
+  return ` The ${who.join(' and the ')} still ${one ? 'names' : 'name'} ${some(parts)}, so SWMM would stop: change ${one ? 'it' : 'them'} in the Data tab.`;
+}
+
 function removeGroup(): void {
   if (!project || group.length < 2) return;
   const gone = group;
   const removed = removeMany(project.doc, gone);
   const { doc, also, left } = removed;
+  const ruled = rulesWords(project.doc, doc);
   group = [];
   const dry = left.length ? ` ${list(left.slice(0, 4))}${left.length > 4 ? ' and others' : ''} now ${left.length === 1 ? 'has' : 'have'} no rain or ${left.length === 1 ? 'drains' : 'drain'} to nothing.` : '';
-  apply(doc, `${countsOf(gone)} are gone${also.length ? `, and ${count(also.length, 'link')} that ended at their nodes` : ''}.${dry}${rainlessWords(removed)} Undo brings them back.`);
+  apply(doc, `${countsOf(gone)} are gone${also.length ? `, and ${count(also.length, 'link')} that ended at their nodes` : ''}.${dry}${rainlessWords(removed)}${ruled} Undo brings them back.`);
   byId('map').focus({ preventScroll: true });
 }
 
@@ -2918,8 +2930,9 @@ function removeSelected(): void {
   const gone = selected;
   const removed = remove(project.doc, gone);
   const { doc, also, left } = removed;
+  const ruled = rulesWords(project.doc, doc);
   selected = null;
-  apply(doc, `${NAMES[gone.kind]} ${gone.id} is gone${also.length ? `, and with it ${list(also.map(({ id }) => id))}` : ''}.${left.length ? ` ${list(left.slice(0, 4))}${left.length > 4 ? ' and others' : ''} now ${gone.kind === 'gage' ? `${left.length === 1 ? 'has' : 'have'} no rain` : `${left.length === 1 ? 'drains' : 'drain'} to nothing`}.` : ''}${rainlessWords(removed)} Undo brings it back.`);
+  apply(doc, `${NAMES[gone.kind]} ${gone.id} is gone${also.length ? `, and with it ${list(also.map(({ id }) => id))}` : ''}.${left.length ? ` ${list(left.slice(0, 4))}${left.length > 4 ? ' and others' : ''} now ${gone.kind === 'gage' ? `${left.length === 1 ? 'has' : 'have'} no rain` : `${left.length === 1 ? 'drains' : 'drain'} to nothing`}.` : ''}${rainlessWords(removed)}${ruled} Undo brings it back.`);
   byId('map').focus({ preventScroll: true });
 }
 

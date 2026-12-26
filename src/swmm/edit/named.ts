@@ -6,6 +6,7 @@ import type { Model, Row, Section } from '../../compare/model';
 import { count, list } from '../../compare/words';
 import { MOST_BYTES, addLines, asCut, changeLines, changeRows, longRows, modelOf, once, onceIn, replaceRows, rowsNamed } from './doc';
 import type { Doc } from './doc';
+import { escaped } from './objects';
 import { rulesOf } from './rules';
 import { CURVE_TYPES, curvePoints, curveProblem, curvesOf, linesOf, plain, seriesNamed, seriesNames, seriesPoints, seriesProblem, seriesRead, setCurve, setSeries } from './tables';
 import type { Outcome, Point } from './tables';
@@ -171,7 +172,6 @@ const nameProblem = (model: Model, kind: TableKind, name: string, but?: string):
   if (/[\s;"[\]]/.test(name)) return 'A name is one word, without spaces, semicolons, quotes or square brackets.';
   return tablesOf(model).some((table) => table.kind === kind && key(table.name) === key(name) && (but === undefined || key(table.name) !== key(but))) ? `Another ${KIND_NAME[kind]} is called ${name} already.` : null;
 };
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Another name for a table. Every line that uses it follows, the control rules among them. */
 export function renameTable(doc: Doc, kind: TableKind, name: string, typed: string): Outcome {
@@ -195,11 +195,12 @@ export function renameTable(doc: Doc, kind: TableKind, name: string, typed: stri
   for (const { section, at } of PLACES[kind]) next = changeRows(next, section, swap(at));
   const word = RULE_WORD[kind];
   if (word !== null) {
-    const inRule = new RegExp(`(=\\s*${word}\\S*\\s+)${escaped(table.name)}(?=\\s|$)`, 'gi');
+    // SWMM looks past the word between SETTING and the kind of table, whatever it is.
+    const inRule = new RegExp(`(\\sSETTING\\S*\\s+\\S+\\s+${word}\\S*\\s+)(?:"${escaped(table.name)}"|${escaped(table.name)}(?=\\s|$))`, 'gi');
     next = changeLines(next, 'CONTROLS', (line) => {
       const at = line.indexOf(';');
       const [rule, note] = at < 0 ? [line, ''] : [line.slice(0, at), line.slice(at)];
-      return `${rule.replace(inRule, `$1${wanted}`)}${note}`;
+      return `${rule.replace(inRule, (_all, how: string) => `${how}${wanted}`)}${note}`;
     });
   }
   return next;

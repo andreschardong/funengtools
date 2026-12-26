@@ -218,6 +218,75 @@ describe('the lay of the links', () => {
   });
 });
 
+describe('the control rules', () => {
+  /** The example with a second gauge, that no subcatchment takes its rain from, and with rules below its links. */
+  const ruled = (rules: string): Doc => parseDoc(EXAMPLE.replace(/^Gauge .*$/m, '$&\nSecond  INTENSITY  0:10  1.0  TIMESERIES  Other').replace('[TIMESERIES]', '[TIMESERIES]\nOther  0:00  5\nOther  1:00  0').replace('\n[CURVES]\n', `\n[CONTROLS]\n${rules}\n\n[CURVES]\n`));
+  const GATE = 'THEN ORIFICE O1 SETTING = 0.5';
+
+  it('says that SWMM stops at a rule that still names a part which is gone, and SWMM does', async () => {
+    const doc = ruled(`VARIABLE Deep = NODE MH10 DEPTH\nRULE Hold\nIF GAGE Second INTENSITY >= 0\nAND LINK P10 FLOW > 5\n${GATE}\nRULE Free\nIF Deep < 0.1\nTHEN ORIFICE O1 SETTING = 1`);
+    expect(kinds(auditOf(doc), 'stops')).toEqual([]);
+    expect(errorsOf((await run(doc)).report)).toEqual([]);
+    const rainless = remove(doc, { kind: 'gage', id: 'Second' }).doc;
+    expect(kinds(auditOf(rainless), 'stops')).toEqual(['Control rule Hold: The model has no rain gauge “Second”.']);
+    expect(errorsOf((await run(rainless)).report).join(' ')).toMatch(/ERROR 209.*Second\b/);
+    // A node takes its pipes along: each line that names one of them is a place where SWMM stops.
+    const without = remove(doc, { kind: 'junction', id: 'MH10' }).doc;
+    expect(kinds(auditOf(without), 'stops')).toEqual(['Named value Deep: The model has no node “MH10”.', 'Control rule Hold: The model has no link “P10”.']);
+    expect(errorsOf((await run(without)).report).join(' ')).toMatch(/ERROR 209.*MH10\b.*ERROR 209.*P10\b/);
+    // One sentence for a rule that names the part more than once.
+    const shut = remove(ruled(`RULE Hold\nIF SIMULATION TIME > 1\n${GATE}\nELSE ORIFICE O1 SETTING = 1`), { kind: 'orifice', id: 'O1' }).doc;
+    expect(kinds(auditOf(shut), 'stops')).toEqual(['Control rule Hold: The model has no link “O1”.']);
+  }, 60_000);
+
+  it('says what SWMM would stop at in the lines around the rules', async () => {
+    const doc = ruled(`WHEN it rains\nVARIABLE\nRULE\nIF SIMULATION TIME > 1\n${GATE}\nPRIORITY high\n\u00a0`);
+    expect(kinds(auditOf(doc), 'stops')).toEqual([
+      'The control rules have the line “WHEN it rains”. SWMM does not know “WHEN” at the start of a line of a rule. A line begins with RULE, IF, AND, OR, THEN, ELSE or PRIORITY.',
+      'Control rules: The line looks empty, and has a blank that does not break, as web pages have them. SWMM takes it for a word. Take the line out.',
+      'The control rules have the line “VARIABLE”. A named value reads: VARIABLE, its name, an equals sign, and what it looks at.',
+      'A control rule: The rule has no name.',
+      'A control rule: The priority “high” is not a number.',
+    ]);
+    expect(errorsOf((await run(doc)).report)).not.toEqual([]);
+  }, 60_000);
+
+  it('says what SWMM takes for something else, and which rule never does anything', async () => {
+    const doc = ruled(`EXPRESSION Twice = 3 × 2\nRULE Hold\nIF GAGE Second INTENSITY > 5\nAND SIMULATION DATE > 7/1/26\n${GATE}\nPRIORITY −1\nRULE Idle\nIF SIMULATION TIME > 1`);
+    expect(kinds(auditOf(doc), 'stops')).toEqual([]);
+    expect(kinds(auditOf(doc), 'wrong')).toEqual([
+      'Formula Twice: SWMM reads the formula only up to “×”, which it does not know, and leaves out the rest.',
+      expect.stringMatching(/^Control rule Hold: SWMM takes −1 for 0/),
+      'Control rule Hold: No subcatchment takes its rain from Second, and for a rule SWMM takes the rain of such a gauge for 0, all through the run.',
+      'Control rule Hold: SWMM takes 7/1/26 for a day of the year 26. Write all four digits of a year.',
+    ]);
+    expect(kinds(auditOf(doc), 'never')).toEqual(['Control rule Idle: The rule does nothing yet: it has no line that begins with THEN.']);
+    // The gauge is used by the rule, and what that comes to is said above.
+    expect(kinds(auditOf(doc), 'unused')).toEqual([]);
+    expect(kinds(auditOf(ruled(`RULE Hold\nIF SIMULATION TIME > 1\n${GATE}`)), 'unused')).toEqual(['No subcatchment takes its rain from Second.']);
+    expect(errorsOf((await run(doc)).report)).toEqual([]);
+  }, 60_000);
+
+  it('says of a line that SWMM stops at only that', async () => {
+    const doc = ruled(`RULE Hold\nIF GAGE Second INTENSITY > high\n${GATE}`);
+    expect(kinds(auditOf(doc), 'stops')).toEqual(['Control rule Hold: “high” is not a number.']);
+    expect(kinds(auditOf(doc), 'wrong')).toEqual([]);
+    expect(errorsOf((await run(doc)).report).join(' ')).toContain('high');
+  }, 60_000);
+
+  it('says once that a rule has the series of a gauge in use, where the gauge is', async () => {
+    const doc = ruled('RULE Hold\nIF SIMULATION TIME > 1\nTHEN ORIFICE O1 SETTING = TIMESERIES Storm');
+    expect(kinds(auditOf(doc), 'stops')).toEqual(['The time series Storm is the rain of Gauge, and the rule Hold as well. SWMM stops when the series of a rain gauge in use is anything else.']);
+    expect(errorsOf((await run(doc)).report).join(' ')).toContain('ERROR 158');
+    // What else is wrong with the same line is said of the rule.
+    const gone = ruled('RULE Hold\nIF SIMULATION TIME > 1\nTHEN ORIFICE Gone SETTING = TIMESERIES Storm');
+    expect(kinds(auditOf(gone), 'stops')).toEqual([expect.stringContaining('The time series Storm is the rain of Gauge'), 'Control rule Hold: The model has no link “Gone”.']);
+    const twice = ruled(`RULE Hold\nIF SIMULATION TIME > 1\n${GATE}\nELSE ORIFICE O1 SETTING = 1\nELSE ORIFICE O1 SETTING = TIMESERIES Storm`);
+    expect(kinds(auditOf(twice), 'stops')).toEqual([expect.stringContaining('The time series Storm is the rain of Gauge'), 'Control rule Hold: ELSE is out of place: a rule goes RULE, IF, THEN, and then ELSE and PRIORITY if it has them.']);
+    expect(errorsOf((await run(twice)).report).join(' ')).toContain('ERROR 217');
+  }, 60_000);
+});
+
 describe('what SWMM runs with and says nothing about', () => {
   it('names ground with no width or no slope, and SWMM lets nothing run off it', async () => {
     const before = ranOff((await run(example)).report, 'Maple_1');

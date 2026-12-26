@@ -80,6 +80,13 @@ function bytesOf(line: string): Uint8Array | null {
   const bytes = line.length * 3 > MOST_BYTES ? new TextEncoder().encode(line) : null;
   return bytes !== null && bytes.length > MOST_BYTES ? bytes : null;
 }
+/** Such a line as the lines that SWMM takes it for. */
+const piecesOf = (bytes: Uint8Array): string[] => Array.from({ length: Math.ceil(bytes.length / MOST_BYTES) }, (_, i) => new TextDecoder().decode(bytes.subarray(i * MOST_BYTES, (i + 1) * MOST_BYTES)));
+/** How long a line is to SWMM that is more than one to it, and null for any other. Blanks and notes at the end of a line are nothing to it either way. */
+export function longLine(line: string): number | null {
+  const bytes = bytesOf(line);
+  return bytes !== null && piecesOf(bytes).slice(1).some((piece) => words(piece).length > 0) ? bytes.length : null;
+}
 /** A line that is more than one to SWMM: how long it is to it, the words of each line that it makes of the rest, and whether no row stands below it in its section. */
 export interface LongLine { readonly bytes: number; readonly rest: readonly (readonly string[])[]; readonly isLast: boolean }
 /** A part with its lines as SWMM takes them, and the rows of the page that are more than one line to it. */
@@ -96,7 +103,7 @@ function cutOf(part: Part): Cut {
       const lines = part.lines.flatMap((line, at) => {
         const bytes = bytesOf(line);
         if (bytes === null) return [line];
-        const pieces = Array.from({ length: Math.ceil(bytes.length / MOST_BYTES) }, (_, i) => new TextDecoder().decode(bytes.subarray(i * MOST_BYTES, (i + 1) * MOST_BYTES)));
+        const pieces = piecesOf(bytes);
         // Blanks and notes at the end of a line are nothing to SWMM either way.
         const rest = pieces.slice(1).map((piece) => words(piece)).filter((piece) => piece.length > 0);
         const row = own[at];

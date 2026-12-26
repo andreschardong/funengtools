@@ -15,6 +15,7 @@ import { KIND_NAME, tableHazard, tableProblem, tablesOf, usesOf } from './named'
 import { HOME, find, namesOf, optionText, rowOf, troubleOf, write } from './objects';
 import { evaporationHazards, evaporationOf, idleRecovery } from './evaporation';
 import { hydrographsOf, leakOf, leaksCount, leaksLeftOut, strayLeaks, takersOf } from './rdii';
+import { mentionsIn, rulesOf } from './rules';
 import type { Table } from './named';
 import type { Kind, Ref } from './objects';
 import { airOf, lyingOn, packTrouble, snowpacksOf } from './snow';
@@ -240,6 +241,23 @@ export function auditOf(doc: Doc): Finding[] {
     }
     if (cut) say('wrong', null, `Unit hydrograph ${name}: ${cut}`);
   }
+  // The control rules: a rule can name a part that is gone, and be otherwise to SWMM than to a person. A series that a gauge
+  // reads as well is said of the gauge, above.
+  const { rules, named, stray } = rulesOf(doc);
+  for (const { text, problem } of stray) say('stops', null, `${text === '' ? 'Control rules:' : `The control rules have the line “${text}”.`} ${problem}`);
+  for (const { kind, name, problem, hazard } of named) {
+    const says = problem ?? hazard;
+    const about = name === '' ? `The control rules have the line “${kind}”.` : `${kind === 'VARIABLE' ? 'Named value' : 'Formula'} ${name}:`;
+    if (says !== null) say(problem === null ? 'wrong' : 'stops', null, `${about} ${says}`);
+  }
+  for (const rule of rules) {
+    const about = rule.name === '' ? 'A control rule' : `Control rule ${rule.name}`;
+    const stops = [...rule.problems, ...rule.clauses.flatMap(({ problem, isShared }) => (problem === null || isShared ? [] : [problem]))];
+    const others = [rule.hazard, ...rule.clauses.map(({ problem, hazard }) => (problem === null ? hazard : null))].filter((says) => says !== null);
+    for (const says of new Set(stops)) say('stops', null, `${about}: ${says}`);
+    for (const says of new Set(others)) say('wrong', null, `${about}: ${says}`);
+    if (rule.idle !== null) say('never', null, `${about}: ${rule.idle}`);
+  }
   for (const [id] of rowsOf(model, 'SUBCATCHMENTS')) {
     if (id === undefined) continue;
     const ref: Ref = { kind: 'subcatchment', id };
@@ -373,6 +391,8 @@ export function auditOf(doc: Doc): Finding[] {
   const gauges = new Set(rowsOf(model, 'SUBCATCHMENTS').map((row) => key(row[1] ?? '')));
   // A unit hydrograph answers to a gauge as well: the one that it names, or the first of the model where it names none.
   const answered = new Set(hydrographsOf(model).map((one) => key(one.gauge === '' ? namesOf(model, 'gage')[0] ?? '' : one.gauge)));
+  // Of one that only a rule looks at it is said above what that comes to.
+  for (const { family, id } of mentionsIn(doc)) if (family === 'gage') answered.add(key(id));
   for (const id of namesOf(model, 'gage')) if (!gauges.has(key(id)) && !answered.has(key(id))) say('unused', { kind: 'gage', id }, `No subcatchment takes its rain from ${id}${hydrographsOf(model).length > 0 ? ', and no unit hydrograph answers to it' : ''}.`);
   for (const hydrograph of hydrographsOf(model)) if (takersOf(model, hydrograph.name).length === 0) say('unused', null, `No node takes water by the unit hydrograph ${hydrograph.name}.`);
   for (const aquifer of aquifersOf(model)) if (restingOn(model, aquifer.name).length === 0) say('unused', null, `No subcatchment sits on the aquifer ${aquifer.name}.`);

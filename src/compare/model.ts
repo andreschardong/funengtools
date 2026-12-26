@@ -29,14 +29,14 @@ export const key = (name: string): string => name.toUpperCase();
 
 /** SWMM takes no more words than this from a line, and says nothing of the others (MAXTOKS in consts.h). */
 export const MOST_WORDS = 40;
+const split = (line: string, taken: (word: string) => string): string[] => [...(line.split(';', 1)[0] as string).matchAll(/"([^"]*)"?|[^ \t\r\n]+/g)].map(([word, quoted]) => quoted ?? taken(word));
 /**
  * The words of a line. No blanks but these four part two words for SWMM (SEPSTR in consts.h): one that does not break is a
  * letter to it. At the end of a number or of a keyword that counts for nothing, and is left out here.
  */
-export function words(line: string): string[] {
-  const text = line.split(';', 1)[0] as string;
-  return [...text.matchAll(/"([^"]*)"?|[^ \t\r\n]+/g)].map(([word, quoted]) => quoted ?? (word.trimEnd() || word));
-}
+export const words = (line: string): string[] => split(line, (word) => word.trimEnd() || word);
+/** The same words with such a blank at their ends, where it counts: SWMM finds no name by a word that has one. */
+export const wholeWords = (line: string): string[] => split(line, (word) => word);
 
 /** SWMM takes the first section whose name the word starts with, in this order, but INLET would hide INLET_USAGE. */
 const STARTS = Object.entries(SECTIONS).sort(([a], [b]) => b.length - a.length);

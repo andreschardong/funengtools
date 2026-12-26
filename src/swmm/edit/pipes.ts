@@ -9,6 +9,7 @@ import { count, list } from '../../compare/words';
 import { addRows, changeRows, modelOf, replaceRows } from './doc';
 import type { Doc } from './doc';
 import { HOME, find, lengthOf, named, newName, remove, rowOf, setBends, template, write } from './objects';
+import { isNamedIn } from './rules';
 
 const same = (a: string | undefined, b: string): boolean => key(a ?? '') === key(b);
 const LINKS: readonly Section[] = ['CONDUITS', 'PUMPS', 'ORIFICES', 'WEIRS', 'OUTLETS'];
@@ -149,7 +150,8 @@ interface End { section: Section; row: Row }
 const linksAt = (model: Model, node: string): End[] => LINKS.flatMap((section) => rowsOf(model, section).filter((row) => same(row[1], node) || same(row[2], node)).map((row) => ({ section, row })));
 
 /** Why the node between two pipes cannot go, or null: something else in the file needs it there. */
-function neededAt(model: Model, node: string, pipe: string): string | null {
+function neededAt(doc: Doc, node: string, pipe: string): string | null {
+  const model = modelOf(doc);
   const draining = rowsOf(model, 'SUBCATCHMENTS').filter((row) => same(row[2], node)).map((row) => row[0] as string);
   if (draining.length > 0) return `${list(draining.slice(0, 3))}${draining.length > 3 ? ` and ${draining.length - 3} more` : ''} ${draining.length === 1 ? 'drains' : 'drain'} to ${node}. Give ${draining.length === 1 ? 'it' : 'them'} another outlet first.`;
   for (const [section, words] of [['INFLOWS', 'an inflow'], ['DWF', 'a steady inflow'], ['RDII', 'water that rain brings into the sewer'], ['TREATMENT', 'a treatment']] as const) {
@@ -158,11 +160,8 @@ function neededAt(model: Model, node: string, pipe: string): string | null {
   const ground = rowsOf(model, 'GROUNDWATER').filter((row) => same(row[2], node)).map((row) => row[0] as string);
   if (ground.length > 0) return `The groundwater of ${list(ground.slice(0, 3))} goes to ${node}. Send it to another node first.`;
   if (rowsOf(model, 'INLET_USAGE').some((row) => same(row[2], node) || same(row[0], pipe))) return `A street inlet of the file is at ${node} or on ${pipe}. The page leaves those as they are.`;
-  const rules = rowsOf(model, 'CONTROLS');
-  const names = (words: RegExp, id: string): boolean => rules.some((row) => row.some((word, i) => words.test(word) && same(row[i + 1], id)));
-  if (names(/^NODE$/i, node)) return `A control rule names ${node}. Change the rule first, in the Data tab.`;
-  if (names(/^(LINK|CONDUIT)$/i, pipe)) return `A control rule names ${pipe}. Change the rule first, in the Data tab.`;
-  return null;
+  const ruled = isNamedIn(doc, 'node', node) ? node : isNamedIn(doc, 'link', pipe) ? pipe : null;
+  return ruled === null ? null : `A control rule names ${ruled}. Change the rule first, in the Data tab.`;
 }
 
 /**
@@ -189,7 +188,7 @@ export function joinPipes(doc: Doc, node: string, decimals = 3): Joined | { prob
   if (up.length < 7 || down.length < 7) return { problem: `${up.length < 7 ? up[0] : down[0]} is not a pipe that the model has in full.` };
   const [upName, downName] = [up[0] as string, down[0] as string];
   if (same(up[1], down[2] as string)) return { problem: `${upName} and ${downName} together would run from ${up[1]} back to itself.` };
-  const needed = neededAt(model, ref.id, downName);
+  const needed = neededAt(doc, ref.id, downName);
   if (needed) return { problem: needed };
   const [first, second] = [numberOf(up[3] ?? ''), numberOf(down[3] ?? '')];
   if (first === null || second === null) return { problem: `${first === null ? upName : downName} has no length that the page can read.` };

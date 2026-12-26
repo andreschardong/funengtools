@@ -1,6 +1,6 @@
 // The control rules as a form: a rule is its conditions, what it does when they hold and what it does otherwise. A
-// change is one line of the file, read the way SWMM reads it, and what SWMM would stop at is said under the clause and
-// goes nowhere.
+// change is one line of the file, read the way SWMM reads it, and what SWMM would stop at, or take for something else,
+// is said under the clause and goes nowhere.
 import { key, numberOf } from '../../compare/model';
 import type { Model } from '../../compare/model';
 import { count } from '../../compare/words';
@@ -8,15 +8,15 @@ import { byId, h, retype, typingOf } from '../../shared/dom';
 import type { Child } from '../../shared/dom';
 import { modelOf } from '../edit/doc';
 import type { Doc } from '../edit/doc';
-import { unitsOf } from '../edit/fields';
-import type { Units } from '../edit/fields';
 import { find } from '../edit/objects';
 import {
-  ASKS, RELATIONS, actionText, addClause, addRule, conditionText, fitAction, fitCondition, namesFor, removeClause, removeRule, renameRule, rulesOf, rulesText, setClause, setJoin,
-  setPriority, setRulesText, subjectsOf,
+  RELATIONS, actionText, addClause, addRule, asksOf, clauseAt, conditionText, fitAction, fitCondition, hazardsOf, namesFor, removeClause, removeRule, renameRule, rulesOf, rulesText, setClause,
+  setJoin, setPriority, setRulesText, subjectsOf, unitOf, valuesAbove,
 } from '../edit/rules';
 import type { Acted, Action, Clause, Condition, Relation, Rule, Subject } from '../edit/rules';
 import type { Outcome } from '../edit/tables';
+import { unitsOf } from '../edit/units';
+import type { Units } from '../edit/units';
 
 export interface Host {
   /** The model as it is now, or nothing where there is none. */
@@ -46,16 +46,6 @@ const MENU = 60;
 /** The names that a field offers while somebody types. */
 const OFFERED = 1500;
 
-/** The unit of what a condition compares, in the units of the model. */
-function unitOf(ask: string, units: Units): string {
-  if (['DEPTH', 'HEAD', 'MAXDEPTH', 'FULLDEPTH', 'LENGTH'].includes(ask)) return units.length;
-  if (['INFLOW', 'FLOW', 'FULLFLOW'].includes(ask)) return units.flow;
-  if (ask === 'VOLUME') return units.metric ? 'm³' : 'ft³';
-  if (ask === 'VELOCITY') return `${units.length}/s`;
-  if (ask === 'INTENSITY') return units.rate;
-  if (ask.endsWith('-HR_DEPTH')) return units.depth;
-  return ['TIME', 'TIMEOPEN', 'TIMECLOSED'].includes(ask) ? 'h' : '';
-}
 /** What a value looks like, where it is not a plain number. */
 const exampleOf = (ask: string): string => (ask === 'CLOCKTIME' ? '22:45' : ask === 'DATE' ? '7/1/2026' : ask === 'DAYOFYEAR' ? '7/1' : ask === 'DAY' ? '1 to 7' : ask === 'MONTH' ? '1 to 12' : '');
 
@@ -86,7 +76,9 @@ export function watchRules(host: Host): RulesForm {
   function nameField(model: Model, subject: Subject, id: string, attrs: Record<string, string>, needed: Set<Subject>): HTMLElement {
     const names = namesFor(model, subject);
     const label = { ...attrs, 'data-field': 'id', 'aria-label': `Name of the ${THING[subject]}` };
-    if (names.length <= MENU) return menu(names, id, (name) => name, { ...label, class: 'clause-name' });
+    // A part that is gone from the model is still in the rule until another one is picked.
+    const isThere = (name: string): boolean => find(model, FAMILY(subject) ?? 'node', name) !== null;
+    if (names.length <= MENU) return menu(names, id, (name) => (isThere(name) ? name : `${name} (not in the model)`), { ...label, class: isThere(id) ? 'clause-name' : 'clause-name is-gone' });
     needed.add(subject);
     return h('input', { ...label, class: 'clause-name', type: 'text', value: id, list: `rules-names-${subject}`, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
   }
@@ -101,7 +93,7 @@ export function watchRules(host: Host): RulesForm {
     return [
       menu(subjects, left.subject, (subject) => SUBJECT[subject as Subject] ?? subject, { ...attrs, 'data-field': 'subject', 'aria-label': 'What the condition looks at' }),
       left.subject === 'SIMULATION' ? null : nameField(model, left.subject, left.id, attrs, needed),
-      menu(ASKS[left.subject], left.ask, askName, { ...attrs, 'data-field': 'ask', 'aria-label': 'What of it' }),
+      menu(asksOf(model, left.subject, left.id), left.ask, askName, { ...attrs, 'data-field': 'ask', 'aria-label': 'What of it' }),
       menu(RELATIONS, relation, (one) => RELATION[one as Relation] ?? one, { ...attrs, 'data-field': 'relation', class: 'clause-relation', 'aria-label': 'Comparison' }),
       left.ask === 'STATUS'
         ? menu(left.subject === 'PUMP' ? ['ON', 'OFF'] : ['OPEN', 'CLOSED'], statusOf(right), (one) => one.toLowerCase(), { ...attrs, 'data-field': 'value', 'aria-label': 'Status' })
@@ -137,13 +129,14 @@ export function watchRules(host: Host): RulesForm {
       ? h('span', { class: 'clause-join' }, first ? (clause.part === 'if' ? 'If' : clause.part === 'then' ? 'Then' : 'Else') : 'and')
       : menu(['AND', 'OR'], clause.join ?? 'AND', (one) => one.toLowerCase(), { ...attrs('join'), 'data-field': 'join', class: 'clause-join', 'aria-label': 'And, or' });
     const what = clause.part === 'if' ? 'condition' : 'action';
-    return h('li', { class: clause.problem ? 'clause is-wrong' : 'clause', 'data-at': String(clause.at), 'data-row': row, 'data-part': clause.part },
+    const wrong = clause.problem ?? clause.hazard;
+    return h('li', { class: wrong ? 'clause is-wrong' : 'clause', 'data-at': String(clause.at), 'data-row': row, 'data-part': clause.part },
       lead,
       h('div', { class: 'clause-fields' }, ...(clause.condition ? fields(conditionFields(model, units, clause.condition, needed))
         : clause.action ? fields(actionFields(model, clause.action, needed))
           : [h('input', { ...attrs('text'), 'data-field': 'text', class: 'clause-text', type: 'text', value: clause.text, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': `The ${what}, as SWMM writes it` })])),
       alone ? null : h('button', { ...attrs('out'), class: 'edit clause-out', type: 'button', 'data-do': 'out', title: `Remove this ${what}`, 'aria-label': `Remove the ${what} ${clause.text}` }, '×'),
-      h('p', { class: 'field-problem', role: 'alert' }, clause.problem ?? ''));
+      h('p', { class: 'field-problem', role: 'alert' }, wrong ?? ''));
   }
 
   function ruleCard(model: Model, units: Units, rule: Rule, ri: number, needed: Set<Subject>): HTMLElement {
@@ -160,7 +153,7 @@ export function watchRules(host: Host): RulesForm {
         h('label', { class: 'control is-inline rule-priority', title: 'Between two rules that want different things of one link, the higher number wins.' }, h('span', null, 'Priority'),
           h('input', { type: 'text', inputmode: 'decimal', value: rule.priority, 'data-field': 'priority', 'data-key': `r${ri}priority`, autocomplete: 'off' })),
         h('button', { class: 'edit', type: 'button', 'data-do': 'drop', 'data-key': `r${ri}drop`, 'aria-label': `Remove the rule ${rule.name}` }, 'Remove the rule')),
-      h('p', { class: 'field-problem rule-problem', role: 'alert' }, rule.problems.join(' ')),
+      h('p', { class: 'field-problem rule-problem', role: 'alert' }, [...rule.problems, rule.hazard, rule.idle].filter((says) => says !== null).join(' ')),
       partOf('if', 'Conditions', has('if') ? 'Add a condition' : 'Add its condition'),
       partOf('then', 'What it does', has('then') ? 'Add an action' : 'Add what it does'),
       partOf('else', 'What it does otherwise', has('else') ? 'Add an action otherwise' : 'Add what it does otherwise'));
@@ -169,25 +162,27 @@ export function watchRules(host: Host): RulesForm {
   function draw(doc: Doc): void {
     const model = modelOf(doc);
     const units = unitsOf(model);
-    const { rules, named, stray, problems } = rulesOf(doc);
+    const { rules, named, stray, problems, hazards } = rulesOf(doc);
     const needed = new Set<Subject>();
     const cards = rules.map((rule, ri) => ruleCard(model, units, rule, ri, needed));
     const aside = (title: string, lines: { text: string; problem: string | null }[], hint: string): HTMLElement | null => (lines.length === 0 ? null : h('div', { class: 'rules-aside' },
       h('h3', null, title),
-      h('ul', null, ...lines.map((line) => h('li', { class: line.problem ? 'is-wrong' : null }, h('code', null, line.text), line.problem ? h('p', { class: 'field-problem' }, line.problem) : null))),
+      h('ul', null, ...lines.map((line) => h('li', { class: line.problem ? 'is-wrong' : null }, line.text === '' ? null : h('code', null, line.text), line.problem ? h('p', { class: 'field-problem' }, line.problem) : null))),
       h('p', { class: 'hint' }, hint)));
     const held = document.activeElement instanceof HTMLElement && box.contains(document.activeElement) ? document.activeElement.dataset['key'] : undefined;
     const typing = held === undefined ? null : typingOf(document.activeElement);
     box.replaceChildren(...[
-      aside('Named values and formulas', named.map((one) => ({ text: `${one.kind} ${one.text}`, problem: one.problem })), 'A condition can look at them by their names. They are written in the text of the rules, below.'),
-      aside('Lines that belong to no rule', stray, 'They are put right in the text of the rules, below.'),
+      aside('Named values and formulas', named.map((one) => ({ text: `${one.kind} ${one.text}`, problem: one.problem ?? one.hazard })), 'A condition can look at them by their names. They are written in the text of the rules, below.'),
+      aside('Lines that SWMM stops at', stray, 'They are put right in the text of the rules, below.'),
       ...cards,
     ].filter((child): child is HTMLElement => child !== null));
     lists.replaceChildren(...[...needed].map((subject) => h('datalist', { id: `rules-names-${subject}` }, ...namesFor(model, subject).slice(0, OFFERED).map((name) => h('option', { value: name })))));
     note.textContent = rules.length === 0 && named.length + stray.length === 0
       ? 'The model has no rules: a pump runs by its own start and stop depths, and a gate stays as it is.'
-      : `${count(rules.length, 'rule')}. ${problems === 0 ? `SWMM takes ${rules.length === 1 ? 'it as it stands' : 'them as they stand'}.` : `SWMM would stop at ${count(problems, 'place')}, marked below, and not run.`}`;
-    note.classList.toggle('is-wrong', problems > 0);
+      : `${count(rules.length, 'rule')}. ${problems > 0 ? `SWMM would stop at ${count(problems, 'place')}, marked below, and not run.`
+        : hazards > 0 ? `SWMM runs, and does not take ${count(hazards, 'place')}, marked below, as ${hazards === 1 ? 'it stands' : 'they stand'}.`
+          : `SWMM takes ${rules.length === 1 ? 'it as it stands' : 'them as they stand'}.`}`;
+    note.classList.toggle('is-wrong', problems + hazards > 0);
     const wanted = next ? next() : held === undefined ? null : box.querySelector<HTMLElement>(`[data-key="${held}"]`);
     wanted?.focus();
     if (!next) retype(wanted, typing);
@@ -232,19 +227,23 @@ export function watchRules(host: Host): RulesForm {
   const valueOf = (row: HTMLElement, field: string): string => row.querySelector<Control>(`[data-field="${field}"]`)?.value.trim() ?? '';
 
   /** The clause that a row of fields says, after one of them changed. A kind of thing or what is asked of it takes the rest of the row along. */
-  function clauseOf(doc: Doc, row: HTMLElement, changed: string): string | { problem: string } {
+  function clauseOf(doc: Doc, at: number, row: HTMLElement, changed: string): string | { problem: string } {
     const model = modelOf(doc);
     const subject = valueOf(row, 'subject') as Subject;
     const typed = valueOf(row, 'id');
     const family = FAMILY(subject);
-    const settles = changed === 'subject' || changed === 'ask' || changed === 'what';
+    // What was asked of a name that is missing went nowhere, and the row still has the value of what was asked before.
+    const now = clauseAt(doc, at);
+    const [was, asked] = now?.condition ? [now.condition.left.subject, now.condition.left.ask] : [now?.action?.subject, now?.action?.what];
+    const settles = changed === 'subject' || subject !== was || (valueOf(row, 'ask') || valueOf(row, 'what') || asked) !== asked;
     const found = family ? find(model, family, typed) : null;
-    if (changed === 'id' && family && !found) return { problem: typed === '' ? `The ${THING[subject]} needs a name.` : `The model has no ${THING[subject]} “${typed}”.` };
+    // Another kind of thing gets a name of its own. For any other change the name has to be there: none is put in its place unasked.
+    if (changed !== 'subject' && family && !found) return { problem: typed === '' ? `The ${THING[subject]} needs a name.` : `The model has no ${THING[subject]} “${typed}”.` };
     // The name goes into the rule as the model writes it.
     const id = found?.id ?? typed;
     if (row.dataset['part'] === 'if') {
       const wanted: Condition = { left: { subject, id, ask: valueOf(row, 'ask') }, relation: valueOf(row, 'relation') as Relation, right: valueOf(row, 'value') };
-      return conditionText(settles ? fitCondition(model, wanted) : wanted);
+      return conditionText(settles ? fitCondition(model, wanted, valuesAbove(doc, at), hazardsOf(now)) : wanted);
     }
     const what = (valueOf(row, 'what') || (subject === 'CONDUIT' ? 'STATUS' : 'SETTING')) as Action['what'];
     const wanted: Action = { subject: subject as Acted, id, what, value: valueOf(row, 'value') };
@@ -270,8 +269,16 @@ export function watchRules(host: Host): RulesForm {
     if (field === 'join') take(setJoin(doc, at, control.value as 'AND' | 'OR'), said, control);
     else if (field === 'text') take(setClause(doc, at, control.value), said, control);
     else {
-      const clause = clauseOf(doc, row, field);
-      take(typeof clause === 'string' ? setClause(doc, at, clause) : clause, said, control);
+      const clause = clauseOf(doc, at, row, field);
+      const outcome = typeof clause === 'string' ? setClause(doc, at, clause) : clause;
+      take(outcome, said, control);
+      // The other fields of the row are those of the kind of thing that it was, so a new one that goes nowhere does not stay.
+      if (field === 'subject' && 'problem' in outcome) {
+        const now = clauseAt(doc, at);
+        control.value = now?.condition?.left.subject ?? now?.action?.subject ?? control.value;
+        control.removeAttribute('aria-invalid');
+        if (said) said.textContent = `${outcome.problem} The clause is left as it was.`;
+      }
     }
   });
 

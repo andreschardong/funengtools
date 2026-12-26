@@ -428,7 +428,8 @@ const NAMED_IN: Record<Family, readonly (readonly [Section, number])[]> = {
 };
 /** The words of a control rule that a name follows. */
 const RULE_WORDS: Record<Family, string> = { node: 'NODE', link: 'LINK|CONDUIT|PUMP|ORIFICE|WEIR|OUTLET', subcatchment: 'SUBCATCH', gage: 'GAGE' };
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A name as a regular expression finds it. */
+export const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** What is wrong with a name, or null. SWMM tells names apart without looking at capitals. */
 export function nameProblem(model: Model, ref: Ref, name: string): string | null {
@@ -457,11 +458,12 @@ export function rename(doc: Doc, ref: Ref, name: string): Doc {
   if (family === 'gage') next = changeRows(next, 'HYDROGRAPHS', (row) => (row.length === 2 ? swap(1)(row) : undefined));
   next = changeRows(next, 'TAGS', (row) => (key(row[0] ?? '') === TAG[family] ? swap(1)(row) : undefined));
   if (family === 'link') next = changeRows(next, 'PROFILES', (row) => (row.slice(1).some((word) => key(word) === key(ref.id)) ? row.map((word, i) => (i > 0 && key(word) === key(ref.id) ? name : word)) : undefined));
-  const inRule = new RegExp(`(\\b(?:${RULE_WORDS[family]})\\s+)${escaped(ref.id)}(?=\\s|$)`, 'gi');
+  // A longer word is the same to SWMM, and a name can stand in quotes.
+  const inRule = new RegExp(`((?:^|\\s)(?:${RULE_WORDS[family]})\\S*\\s+)(?:"${escaped(ref.id)}"|${escaped(ref.id)}(?=\\s|$))`, 'gi');
   return changeLines(next, 'CONTROLS', (line) => {
     const at = line.indexOf(';');
     const [rule, note] = at < 0 ? [line, ''] : [line.slice(0, at), line.slice(at)];
-    return `${rule.replace(inRule, `$1${name}`)}${note}`;
+    return `${rule.replace(inRule, (_all, word: string) => `${word}${name}`)}${note}`;
   });
 }
 

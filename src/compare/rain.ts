@@ -99,7 +99,7 @@ function whyNoDate(word: string, before: string | null): string {
 export const yearSays = (word: string, day: number): string => `SWMM takes ${word} for a day of the year ${new Date(day * 3_600_000).getUTCFullYear()}. Write all four digits of a year.`;
 const looksLikeDate = (word: string): boolean => /^\d+[-/]\w/.test(word);
 /** What SWMM takes the word of a time for, where that is not what stands there: a date that is none to it, 1:00PM or 2,5. What it leaves out of 6h, 5:00AM or 12:30PM changes nothing. */
-function misreadTime(word: string, hour: number, before: string | null): Misread | null {
+export function misreadTime(word: string, hour: number, before: string | null): Misread | null {
   if (looksLikeDate(word)) return { says: `SWMM takes ${word} for a time of ${hour.toLocaleString('en-CA')} ${hour === 1 ? 'hour' : 'hours'}. It is no date there: ${whyNoDate(word, before)}.`, moves: null };
   if (word === '' || hoursOf(word) !== null) return null;
   const own = plainPart(word);

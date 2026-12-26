@@ -8,8 +8,6 @@ import { byId, h, retype, typingOf } from '../../shared/dom';
 import { modelOf } from '../edit/doc';
 import type { Doc } from '../edit/doc';
 import { optionText } from '../edit/objects';
-import { unitsOf } from '../edit/fields';
-import type { Units } from '../edit/fields';
 import { clashOf, seriesFor, takenLabel } from '../edit/named';
 import {
   CONCENTRATIONS, CONCENTRATION_WORDS, addLanduse, addPollutant, buildupOf, coveredBy, coverOf, landuseNamed, landuseTrouble, landusesOf, massOf, pollutantNamed, pollutantUses, pollutantValue, pollutantsOf,
@@ -17,6 +15,8 @@ import {
 } from '../edit/quality';
 import type { BuildupField, BuildupKind, Landuse, Pollutant, PollutantField, SweepField, WashoffField, WashoffKind } from '../edit/quality';
 import type { Outcome } from '../edit/tables';
+import { unitsOf } from '../edit/units';
+import type { Units } from '../edit/units';
 
 export interface Host {
   /** The model as it is now, or nothing where there is none. */

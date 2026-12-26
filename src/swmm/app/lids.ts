@@ -7,11 +7,11 @@ import { byId, h, retype, s, typingOf } from '../../shared/dom';
 import { digits } from '../../shared/numbers';
 import { modelOf } from '../edit/doc';
 import type { Doc } from '../edit/doc';
-import { unitsOf } from '../edit/fields';
-import type { Units } from '../edit/fields';
 import { KIND_WORDS, LAYERS, LAYER_WORDS, LID_KINDS, VALUES, addLid, addSpot, coverOf, isCovered, lidNamed, lidsOf, removeLid, removeSpot, renameLid, setLidKind, setLidValue, setSpot, spotProblems, spotValue, spotsFor } from '../edit/lids';
 import type { Layer, Lid, LidKind, Spot, SpotField, Unit } from '../edit/lids';
 import type { Outcome } from '../edit/tables';
+import { unitsOf } from '../edit/units';
+import type { Units } from '../edit/units';
 
 export interface Host {
   /** The model as it is now, or nothing where there is none. */

@@ -2348,7 +2348,7 @@ test('builds a control rule by its fields, and SWMM runs by it', { tag: '@engine
 
   // What SWMM would stop at is said under the clause, and the file keeps what it had.
   await typed('then', 'value', '7');
-  await expect(said('then').first().locator('.field-problem')).toHaveText('The setting of an orifice goes from 0, shut, to 1, fully open. 7 is outside that.');
+  await expect(said('then').first().locator('.field-problem')).toHaveText('The setting of an orifice goes from 0, shut, to 1, fully open. “7” is outside that.');
   await expect(of('then', 'value')).toHaveAttribute('aria-invalid', 'true');
   await expect(text).toHaveValue(/SETTING = 0$/);
   await typed('then', 'value', '0.5');
@@ -2396,7 +2396,12 @@ test('builds a control rule by its fields, and SWMM runs by it', { tag: '@engine
   await expect(page.locator('.rules-aside code')).toHaveText('VARIABLE Deep = NODE Pond DEPTH');
   await expect(of('if', 'text', 0)).toHaveValue('Deep < 1.5');
   await expect(said('if').nth(1).locator('.field-problem')).toHaveText('The model has no node “Nowhere”.');
-  await typed('if', 'text', 'NODE MH1 DEPTH > 1', 1);
+  // The rest of the condition has its fields, and nothing goes into the file until the name is one that the model has.
+  await expect(of('if', 'id', 1).locator('option:checked')).toHaveText('Nowhere (not in the model)');
+  await typed('if', 'value', '2', 1);
+  await expect(said('if').nth(1).locator('.field-problem')).toHaveText('The model has no node “Nowhere”.');
+  await typed('if', 'value', '1', 1);
+  await of('if', 'id', 1).selectOption('MH1');
   await expect(status).toHaveText('1 rule. SWMM takes it as it stands.');
   await expect(of('if', 'id', 1)).toHaveValue('MH1');
   await expect(text).toHaveValue('VARIABLE Deep = NODE Pond DEPTH\n; the gate\nRULE Gate\nIF Deep < 1.5\nAND NODE MH1 DEPTH > 1\nTHEN ORIFICE O1 SETTING = 0.5');
@@ -2421,6 +2426,162 @@ test('builds a control rule by its fields, and SWMM runs by it', { tag: '@engine
   await tab(page, 'data');
   await page.click('#rule-add');
   await expect(page.locator('#rules-problem')).toHaveText('A rule acts on a link: a pump, an orifice, a weir, an outlet or a conduit. The model has none yet.');
+});
+
+test('says which control rules still name a part that is removed, and lets them name another', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  await open(page);
+  // A gate that is held by the depth in MH10 and by the rain of a gauge that no subcatchment has, and let go by a named value.
+  const ruled = EXAMPLE.replace(/^Gauge .*$/m, '$&\nSecond  INTENSITY  0:10  1.0  TIMESERIES  Other').replace('[TIMESERIES]', '[TIMESERIES]\nOther  0:00  5\nOther  1:00  0')
+    .replace('\n[CURVES]\n', '\n[CONTROLS]\nVARIABLE Level = NODE MH11 DEPTH\n; the gate\nRULE Hold\nIF NODE MH10 DEPTH > 1\nAND GAGE Second INTENSITY > 2\nTHEN ORIFICE O1 SETTING = 0.5\n\nRULE Free\nIF Level < 1\nTHEN ORIFICE O1 SETTING = 1\n\n[CURVES]\n');
+  await page.setInputFiles('#files', { name: 'ruled.inp', mimeType: 'text/plain', buffer: Buffer.from(ruled) });
+  await expect(page.locator('#loaded')).toContainText('ruled.inp');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  const lines = (kind: string): Locator => page.locator(`#audit .audit-kind[data-kind="${kind}"] li > span`);
+  const status = page.locator('#rules-note');
+  const rain = page.locator('#rules .rule').first().locator('.clause[data-part="if"]').nth(1);
+  const showRules = async (): Promise<void> => {
+    await tab(page, 'data');
+    await page.selectOption('#data-show', 'rules');
+  };
+
+  // SWMM runs it, and has no rain at that gauge for the rule.
+  await tab(page, 'audit');
+  await expect(lines('stops')).toHaveCount(0);
+  await expect(lines('wrong')).toHaveText(['Control rule Hold: No subcatchment takes its rain from Second, and for a rule SWMM takes the rain of such a gauge for 0, all through the run.']);
+  await showRules();
+  await expect(status).toHaveText('2 rules. SWMM runs, and does not take 1 place, marked below, as it stands.');
+  await expect(rain.locator('.field-problem')).toContainText('No subcatchment takes its rain from Second');
+
+  // Without the gauge SWMM stops: the note says so at once, with the rule, and so do the audit and the rule itself.
+  await page.selectOption('#find', { label: 'Second' });
+  await page.click('#delete');
+  await expect(note(page)).toHaveText('Rain gauge Second is gone. The control rule Hold still names Second, so SWMM would stop: change it in the Data tab. Undo brings it back.');
+  await expect(verdict(page)).toHaveText('SWMM stopped at an error');
+  await tab(page, 'audit');
+  await expect(lines('stops')).toHaveText(['Control rule Hold: The model has no rain gauge “Second”.']);
+  await showRules();
+  await expect(status).toHaveText('2 rules. SWMM would stop at 1 place, marked below, and not run.');
+  await expect(rain.locator('.field-problem')).toHaveText('The model has no rain gauge “Second”.');
+  const name = rain.locator('[data-field="id"]');
+  await expect(name.locator('option')).toHaveText(['Gauge', 'Second (not in the model)']);
+  expect((await new AxeBuilder({ page }).include('#rules-part').analyze()).violations.map(({ id }) => id)).toEqual([]);
+  await name.selectOption('Gauge');
+  await expect(status).toHaveText('2 rules. SWMM takes them as they stand.');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+
+  // Two nodes at once, with their links: the rules and the named value that are left behind.
+  await openTable(page);
+  await page.selectOption('#sheet-kind', 'junction');
+  for (const id of ['MH10', 'MH11']) await page.locator('#sheet').getByLabel(`Tick ${id}`, { exact: true }).check();
+  await page.click('#sheet-on-map');
+  await page.click('#delete-group');
+  await expect(note(page)).toHaveText('2 junctions are gone, and 5 links that ended at their nodes. The control rules Hold and Free and the named value Level still name MH11, MH10 and O1, so SWMM would stop: change them in the Data tab. Undo brings them back.');
+  await tab(page, 'audit');
+  await expect(lines('stops')).toContainText([
+    'Named value Level: The model has no node “MH11”.', 'Control rule Hold: The model has no node “MH10”.', 'Control rule Hold: The model has no link “O1”.', 'Control rule Free: The model has no link “O1”.',
+  ]);
+  await page.click('#undo');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await expect(lines('stops')).toHaveCount(0);
+});
+
+test('takes what was asked of a part that is gone once the rule names another one', async ({ page, quiet: _quiet }) => {
+  await open(page);
+  const ruled = EXAMPLE.replace('\n[CURVES]\n', '\n[CONTROLS]\nVARIABLE Lvl = NODE MH1 DEPTH\nRULE Hold\nIF LINK Gone STATUS = OPEN\nAND NODE Pond DEPTH > Lvl\nTHEN ORIFICE O1 SETTING = 0.5\n\n[CURVES]\n');
+  await page.setInputFiles('#files', { name: 'gone.inp', mimeType: 'text/plain', buffer: Buffer.from(ruled) });
+  await expect(verdict(page)).toHaveText('SWMM stopped at an error');
+  await tab(page, 'data');
+  await page.selectOption('#data-show', 'rules');
+  const clause = page.locator('#rules .clause').first();
+  const [name, ask, wrong] = [clause.locator('[data-field="id"]'), clause.locator('[data-field="ask"]'), clause.locator('.field-problem')];
+  const text = page.locator('#rules-text');
+  await expect(name.locator('option:checked')).toHaveText('Gone (not in the model)');
+
+  // The flow of a link that is not there goes nowhere. With a name that is there it is asked for, with a number beside it and not OPEN.
+  await ask.selectOption('FLOW');
+  await expect(wrong).toHaveText('The model has no link “Gone”.');
+  await name.selectOption('P1');
+  await expect(text).toHaveValue(/^IF LINK P1 FLOW = 0$/m);
+  await expect(page.locator('#rules-note')).toHaveText('1 rule. SWMM takes it as it stands.');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+
+  // A refusal is gone when the field has again what the rule has.
+  await ask.selectOption('VELOCITY');
+  await expect(text).toHaveValue(/^IF LINK P1 VELOCITY = 0$/m);
+  await name.selectOption('O1');
+  await expect(wrong).toHaveText('SWMM has no VELOCITY for an orifice, so a condition on it never holds.');
+  await name.selectOption('P1');
+  await expect(wrong).toHaveText('');
+  await expect(text).toHaveValue(/^IF LINK P1 VELOCITY = 0$/m);
+
+  // Something else asked of the pond is compared with the same named value.
+  await page.locator('#rules .clause').nth(1).locator('[data-field="ask"]').selectOption('HEAD');
+  await expect(text).toHaveValue(/^AND NODE Pond HEAD > Lvl$/m);
+});
+
+test('takes the value of a condition along to another kind of thing, and goes back where that one is refused', async ({ page, quiet: _quiet }) => {
+  await open(page);
+  const load = async (name: string, rules: string, model = EXAMPLE): Promise<void> => {
+    await page.setInputFiles('#files', { name, mimeType: 'text/plain', buffer: Buffer.from(model.replace('\n[CURVES]\n', `\n[CONTROLS]\n${rules}\n\n[CURVES]\n`)) });
+    await expect(page.locator('#loaded')).toContainText(name);
+    await tab(page, 'data');
+    await page.selectOption('#data-show', 'rules');
+  };
+  const clause = page.locator('#rules .clause').first();
+  const [subject, wrong] = [clause.locator('[data-field="subject"]'), clause.locator('.field-problem')];
+  const text = page.locator('#rules-text');
+
+  // Ten millimetres of rain in an hour are not ten of anything in a pond, so the number goes along and its unit does not.
+  await load('rain.inp', 'RULE Hold\nIF GAGE Gauge INTENSITY > 10 mm/h\nTHEN ORIFICE O1 SETTING = 0.5');
+  await expect(page.locator('#rules-note')).toHaveText('1 rule. SWMM takes it as it stands.');
+  await subject.selectOption('NODE');
+  await expect(text).toHaveValue(/^IF NODE Pond DEPTH > 10$/m);
+  await expect(page.locator('#rules-note')).toHaveText('1 rule. SWMM takes it as it stands.');
+
+  // Half a metre in millimetres is as wrong in a pipe as in a pond, so the unit stays there with what the page says of it.
+  await load('depth.inp', 'RULE Hold\nIF NODE Pond DEPTH > 500 mm\nTHEN ORIFICE O1 SETTING = 0.5');
+  const misread = 'SWMM takes “500 mm” for 500 m: it leaves out what stands behind a number, and reads that in the units of the model.';
+  await expect(wrong).toHaveText(misread);
+  await subject.selectOption('LINK');
+  await expect(text).toHaveValue(/^IF LINK P1 DEPTH > 500 mm$/m);
+  await expect(wrong).toHaveText(misread);
+
+  // SWMM has no rain for a rule in a sewer without a subcatchment, so there is no gauge to pick, and the keyboard goes past it.
+  await load('sewer.inp', 'RULE Hold\nIF WEIR W1 FLOW > 1\nTHEN ORIFICE O1 SETTING = 0.5', EXAMPLE.replace(/^\[(SUBCATCHMENTS|SUBAREAS|INFILTRATION|POLYGONS)\][^[]*/gm, ''));
+  await expect(subject.locator('option')).toHaveText(['Node', 'Link', 'Orifice', 'Weir', 'The run']);
+
+  // LINK begins with the name of a value here, so SWMM would take the word for that value: the condition stays with the node.
+  await load('short.inp', 'VARIABLE L = NODE Pond DEPTH\nRULE Hold\nIF NODE Pond DEPTH > 1\nTHEN ORIFICE O1 SETTING = 0.5');
+  await subject.selectOption('LINK');
+  await expect(wrong).toHaveText('SWMM takes “LINK” for the named value L, because the word begins with that name. Give L another name. The clause is left as it was.');
+  await expect(subject).toHaveValue('NODE');
+  await expect(subject).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(text).toHaveValue(/^IF NODE Pond DEPTH > 1$/m);
+  await subject.selectOption('WEIR');
+  await expect(wrong).toHaveText('');
+  await expect(text).toHaveValue(/^IF WEIR W1 SETTING > 1$/m);
+});
+
+test('says on a phone what is wrong with a rule, with names of any length', async ({ page, quiet: _quiet }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await open(page);
+  const long = 'Manhole_at_the_corner_of_'.repeat(4);
+  await page.setInputFiles('#files', {
+    name: 'long.inp', mimeType: 'text/plain',
+    buffer: Buffer.from(EXAMPLE.replace('\n[CURVES]\n', `\n[CONTROLS]\nVARIABLE Deep = NODE ${long} DEPTH\n${long}\nRULE Hold\nIF NODE ${long} DEPTH > 1\nAND ${long} > 2\nTHEN ORIFICE O1 SETTING = 0.5\nPRIORITY ${long}\n\n[CURVES]\n`)),
+  });
+  await expect(page.locator('#loaded')).toContainText('long.inp');
+  const wider = (): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  await tab(page, 'data');
+  await page.selectOption('#data-show', 'rules');
+  await expect(page.locator('#rules .is-wrong')).toHaveCount(4);
+  await expect(page.locator('#rules .rule-problem')).toHaveText(`The priority “${long}” is not a number.`);
+  expect(await wider()).toBeLessThanOrEqual(0);
+  // Nothing sticks out of the box of the rule either.
+  expect(await page.locator('#rules .rule').evaluate((card) => Math.max(...[...card.querySelectorAll('*')].map((one) => one.getBoundingClientRect().right)) - card.getBoundingClientRect().right)).toBeLessThanOrEqual(0);
+  await tab(page, 'audit');
+  await expect(page.locator('#audit .audit-kind[data-kind="stops"] li')).toHaveCount(5);
+  expect(await wider()).toBeLessThanOrEqual(0);
 });
 
 test('edits the time series, the curves and the patterns of a model in one place', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {

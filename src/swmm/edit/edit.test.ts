@@ -206,6 +206,12 @@ describe('changing a model', () => {
     expect(text).toMatch(/Main +Well +J10/);
   });
 
+  it('renames behind a keyword with more letters and a name in quotes, as SWMM reads both', () => {
+    const doc = parseDoc('[JUNCTIONS]\nJ1 0 2\nJ2 0 2\n[PUMPS]\nP1 J1 J2 * ON\n[CONTROLS]\nVARIABLE Node_J1 = NODES J1 DEPTH\nRULE J1\nIF Node_J1 > 2\nAND node "j1" HEAD > NODE J1 HEAD ; NODE J1\nTHEN PUMPS "P1" STATUS = ON\n');
+    const text = writeDoc(rename(rename(doc, { kind: 'junction', id: 'J1' }, 'Well$&'), { kind: 'pump', id: 'P1' }, '2nd'));
+    expect(text).toContain('VARIABLE Node_J1 = NODES Well$& DEPTH\nRULE J1\nIF Node_J1 > 2\nAND node Well$& HEAD > NODE Well$& HEAD ; NODE J1\nTHEN PUMPS 2nd STATUS = ON\n');
+  });
+
   it('takes the pipes of a node with it and says which subcatchments are left dry', () => {
     const { doc, also, left } = remove(example, { kind: 'junction', id: 'MH4' });
     expect(also.map(({ id }) => id)).toEqual(['P3', 'P4', 'P6']);

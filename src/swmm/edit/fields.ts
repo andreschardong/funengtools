@@ -20,6 +20,7 @@ import { coverOf, landusesOf, loadOf, massOf, pollutantsOf, setCover, setLoad } 
 import { addTransect, transectsOf } from './transects';
 import { curveOf, curvesOf, freeName, plain, seriesNamed, seriesOf, setCurve, setSeries, setSeriesFile } from './tables';
 import type { Outcome } from './tables';
+import { unitsOf } from './units';
 
 export interface Field {
   id: string;
@@ -37,13 +38,6 @@ export interface Field {
   set: (doc: Doc, typed: string) => Outcome;
 }
 export interface Group { title: string; fields: Field[] }
-
-const FLOW: Record<string, string> = { CFS: 'cfs', GPM: 'gpm', MGD: 'MGD', CMS: 'm³/s', LPS: 'L/s', MLD: 'ML/d' };
-export interface Units { metric: boolean; length: string; area: string; plan: string; depth: string; rate: string; flow: string }
-export const unitsOf = (model: Model): Units => {
-  const metric = isMetric(model);
-  return { metric, length: metric ? 'm' : 'ft', area: metric ? 'ha' : 'ac', plan: metric ? 'm²' : 'ft²', depth: metric ? 'mm' : 'in', rate: metric ? 'mm/h' : 'in/h', flow: FLOW[flowUnits(model)] ?? flowUnits(model) };
-};
 
 export const NAMES: Record<Kind, string> = {
   junction: 'Junction', outfall: 'Outfall', storage: 'Storage', divider: 'Divider', conduit: 'Pipe', pump: 'Pump', orifice: 'Orifice', weir: 'Weir', outlet: 'Outlet',
