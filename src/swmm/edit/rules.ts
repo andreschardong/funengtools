@@ -831,7 +831,11 @@ export function fitAction(model: Model, wanted: Action): Action {
 
 // ---------------------------------------------------------------- changing
 
-const ruleNamed = (doc: Doc, name: string): Rule | undefined => rulesOf(doc).rules.find((rule) => key(rule.name) === key(name));
+/** A rule by its name, or by its place among the rules, which tells two of one name apart. */
+function ruleOf(doc: Doc, which: string | number): Rule | undefined {
+  const { rules } = rulesOf(doc);
+  return typeof which === 'number' ? rules[which] : rules.find((rule) => key(rule.name) === key(which));
+}
 const KEY: Record<Clause['part'], string> = { if: 'IF', then: 'THEN', else: 'ELSE' };
 /** The keyword of a line as its author wrote it: IF, If or if. */
 const keywordAt = (doc: Doc, at: number): string => firstOf(words(ruleLines(doc)[at] ?? '')[0] ?? '');
@@ -901,10 +905,10 @@ function actionFor(model: Model, rule: Rule | undefined, part: 'then' | 'else'):
 }
 
 /** One more condition or action at the end of a part of a rule. */
-export function addClause(before: Doc, name: string, part: Clause['part']): Outcome {
+export function addClause(before: Doc, which: string | number, part: Clause['part']): Outcome {
   const doc = settled(before);
-  const rule = ruleNamed(doc, name);
-  if (!rule) return { problem: `The model has no rule ${name}.` };
+  const rule = ruleOf(doc, which);
+  if (!rule) return { problem: `The model has no rule ${which}.` };
   const model = modelOf(doc);
   let text: string;
   if (part === 'if') text = conditionText(fitCondition(model, { left: { subject: 'SIMULATION', id: '', ask: 'TIME' }, relation: '>', right: '0' }));
@@ -937,10 +941,10 @@ export function removeClause(before: Doc, at: number): Outcome {
 }
 
 /** The priority of a rule, which decides between two rules that want different things of one link. Nothing typed takes the line out. */
-export function setPriority(before: Doc, name: string, typed: string): Outcome {
+export function setPriority(before: Doc, which: string | number, typed: string): Outcome {
   const doc = settled(before);
-  const rule = ruleNamed(doc, name);
-  if (!rule) return { problem: `The model has no rule ${name}.` };
+  const rule = ruleOf(doc, which);
+  if (!rule) return { problem: `The model has no rule ${which}.` };
   const value = typed.trim().replace(',', '.');
   if (value === '') return rule.priorityAt === null ? before : splice(doc, rule.priorityAt, 1);
   if (numberOf(value) === null) return { problem: `“${typed.trim()}” is not a number. A rule with a higher number wins.` };
@@ -949,19 +953,19 @@ export function setPriority(before: Doc, name: string, typed: string): Outcome {
   return splice(doc, last + 1, 0, `${indentOf(ruleLines(doc)[last] ?? '')}${cased('PRIORITY', keywordAt(doc, last))} ${value}`);
 }
 
-const nameProblem = (doc: Doc, name: string, but?: string): string | null => {
+const nameProblem = (doc: Doc, name: string, own: Rule): string | null => {
   if (name === '') return 'A rule needs a name.';
   if (/[\s;"[\]]/.test(name)) return 'A name is one word, without spaces, semicolons, quotes or square brackets.';
-  return rulesOf(doc).rules.some((rule) => key(rule.name) === key(name) && (but === undefined || key(rule.name) !== key(but))) ? `Another rule is called ${name} already.` : null;
+  return rulesOf(doc).rules.some((rule) => rule !== own && key(rule.name) === key(name)) ? `Another rule is called ${name} already.` : null;
 };
 
-export function renameRule(before: Doc, name: string, typed: string): Outcome {
+export function renameRule(before: Doc, which: string | number, typed: string): Outcome {
   const doc = settled(before);
-  const rule = ruleNamed(doc, name);
+  const rule = ruleOf(doc, which);
   const next = typed.trim();
-  if (!rule) return { problem: `The model has no rule ${name}.` };
+  if (!rule) return { problem: `The model has no rule ${which}.` };
   if (next === rule.name) return before;
-  const problem = nameProblem(doc, next, name);
+  const problem = nameProblem(doc, next, rule);
   return problem ? { problem } : splice(doc, rule.at, 1, lineWith(ruleLines(doc)[rule.at] as string, keywordAt(doc, rule.at), next));
 }
 
@@ -993,9 +997,9 @@ export function addRule(before: Doc): { doc: Doc; name: string } | { problem: st
 }
 
 /** Takes a rule out, with the note that stands right over it and the empty line that set it off. */
-export function removeRule(before: Doc, name: string): Doc {
+export function removeRule(before: Doc, which: string | number): Doc {
   const doc = settled(before);
-  const rule = ruleNamed(doc, name);
+  const rule = ruleOf(doc, which);
   if (!rule) return before;
   const lines = ruleLines(doc);
   let from = rule.at;

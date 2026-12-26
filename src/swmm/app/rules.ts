@@ -257,9 +257,9 @@ export function watchRules(host: Host): RulesForm {
     if (!field || !doc) return;
     control.removeAttribute('aria-invalid');
     const card = control.closest<HTMLElement>('.rule');
-    const rule = card?.dataset['rule'] ?? '';
     if (field === 'name' || field === 'priority') {
-      take(field === 'name' ? renameRule(doc, rule, control.value) : setPriority(doc, rule, control.value), card?.querySelector('.rule-problem') ?? null, control);
+      const which = Number(card?.dataset['index']);
+      take(field === 'name' ? renameRule(doc, which, control.value) : setPriority(doc, which, control.value), card?.querySelector('.rule-problem') ?? null, control);
       return;
     }
     const row = control.closest<HTMLElement>('.clause');
@@ -292,14 +292,14 @@ export function watchRules(host: Host): RulesForm {
     const doc = host.doc();
     const card = button?.closest<HTMLElement>('.rule');
     if (!button || !doc || !card) return;
-    const rule = card.dataset['rule'] ?? '';
-    const ri = card.dataset['index'] ?? '';
+    // A rule is known by its place: two can have one name until somebody gives one of them another.
+    const ri = Number(card.dataset['index']);
     const said = card.querySelector('.rule-problem');
     if (button.dataset['do'] === 'add') {
       const partName = button.dataset['part'] as Clause['part'];
       // The keyboard goes to the first field of the new clause.
       next = () => [...box.querySelectorAll<HTMLElement>(`.rule[data-index="${ri}"] .clause[data-part="${partName}"]`)].at(-1)?.querySelector<HTMLElement>('select:not(.clause-join), input');
-      const outcome = addClause(doc, rule, partName);
+      const outcome = addClause(doc, ri, partName);
       if ('problem' in outcome) next = null;
       take(outcome, said, null);
     } else if (button.dataset['do'] === 'out') {
@@ -308,8 +308,8 @@ export function watchRules(host: Host): RulesForm {
       next = () => box.querySelector<HTMLElement>(`[data-key="r${ri}add-${partName}"]`);
       take(removeClause(doc, Number(row.dataset['at'])), row.querySelector('.field-problem'), null);
     } else if (button.dataset['do'] === 'drop') {
-      next = () => box.querySelector<HTMLElement>(`[data-key="r${ri}name"]`) ?? box.querySelector<HTMLElement>(`[data-key="r${Number(ri) - 1}name"]`) ?? byId('rule-add');
-      host.apply(removeRule(doc, rule), `The rule ${rule} is out. Undo brings it back.`);
+      next = () => box.querySelector<HTMLElement>(`[data-key="r${ri}name"]`) ?? box.querySelector<HTMLElement>(`[data-key="r${ri - 1}name"]`) ?? byId('rule-add');
+      host.apply(removeRule(doc, ri), `The rule ${card.dataset['rule'] ?? ''} is out. Undo brings it back.`);
     }
   });
 

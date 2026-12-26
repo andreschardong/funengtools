@@ -2562,6 +2562,26 @@ test('takes the value of a condition along to another kind of thing, and goes ba
   await expect(text).toHaveValue(/^IF WEIR W1 SETTING > 1$/m);
 });
 
+test('changes the rule whose card it is, where two have one name', async ({ page, quiet: _quiet }) => {
+  await open(page);
+  const rule = (name: string, hours: number): string => `RULE ${name}\nIF SIMULATION TIME > ${hours}\nTHEN ORIFICE O1 SETTING = 0.${hours}`;
+  await page.setInputFiles('#files', { name: 'twins.inp', mimeType: 'text/plain', buffer: Buffer.from(EXAMPLE.replace('\n[CURVES]\n', `\n[CONTROLS]\n${rule('A', 1)}\n\n${rule('A', 2)}\n\n${rule('A', 3)}\n\n[CURVES]\n`)) });
+  await expect(page.locator('#loaded')).toContainText('twins.inp');
+  await tab(page, 'data');
+  await page.selectOption('#data-show', 'rules');
+  const [cards, text] = [page.locator('#rules .rule'), page.locator('#rules-text')];
+  await expect(cards.nth(1).locator('.rule-problem')).toHaveText('Another rule is called A already.');
+  await cards.nth(2).getByRole('button', { name: 'Remove the rule A' }).click();
+  await expect(text).toHaveValue(`${rule('A', 1)}\n\n${rule('A', 2)}`);
+  await cards.nth(1).locator('[data-field="priority"]').fill('5');
+  await cards.nth(1).locator('[data-field="priority"]').press('Enter');
+  await expect(text).toHaveValue(`${rule('A', 1)}\n\n${rule('A', 2)}\nPRIORITY 5`);
+  await cards.nth(1).locator('[data-field="name"]').fill('B');
+  await cards.nth(1).locator('[data-field="name"]').press('Enter');
+  await expect(text).toHaveValue(`${rule('A', 1)}\n\n${rule('B', 2)}\nPRIORITY 5`);
+  await expect(page.locator('#rules-note')).toHaveText('2 rules. SWMM takes them as they stand.');
+});
+
 test('says on a phone what is wrong with a rule, with names of any length', async ({ page, quiet: _quiet }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await open(page);

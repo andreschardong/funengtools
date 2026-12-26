@@ -737,6 +737,25 @@ describe('changing the rules', () => {
     expect(problemOf(addClause(doc, 'Nobody', 'if'))).toBe('The model has no rule Nobody.');
   });
 
+  it('changes the one of two rules with one name that is meant', async () => {
+    const [first, second] = ['RULE A\nIF SIMULATION TIME > 1\nTHEN ORIFICE O1 SETTING = 0.1', 'RULE A\nIF SIMULATION TIME > 2\nTHEN ORIFICE O1 SETTING = 0.2'];
+    const doc = withRules(`${first}\n\n${second}`);
+    expect(await stops(doc)).toBe(true);
+    expect(rulesText(removeRule(doc, 1))).toBe(first);
+    expect(rulesText(removeRule(doc, 0))).toBe(second);
+    const renamed = must(renameRule(doc, 1, 'B'));
+    expect(rulesText(renamed)).toBe(`${first}\n\n${second.replace('RULE A', 'RULE B')}`);
+    expect(await stops(renamed)).toBe(false);
+    // The name that both have is taken, in small letters as well.
+    expect(problemOf(renameRule(doc, 1, 'a'))).toBe('Another rule is called a already.');
+    expect(rulesText(must(setPriority(doc, 1, '5')))).toBe(`${first}\n\n${second}\nPRIORITY 5`);
+    expect(rulesOf(must(addClause(doc, 1, 'else'))).rules.map(({ clauses }) => clauses.length)).toEqual([2, 3]);
+    // The rules can stand above the gates of the file, and move below them with the change.
+    const early = parseDoc(BASE.replace('[ORIFICES]', `[CONTROLS]\n${first}\n\n${second}\n\n[ORIFICES]`));
+    expect(rulesText(removeRule(early, 1))).toBe(first);
+    expect(rulesText(must(renameRule(early, 1, 'B')))).toBe(`${first}\n\n${second.replace('RULE A', 'RULE B')}`);
+  });
+
   it('takes a clause out, and makes the next one the first of its part', async () => {
     const doc = withRules(RULES);
     const less = must(removeClause(doc, 2));
