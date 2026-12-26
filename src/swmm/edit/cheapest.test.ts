@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { key, numberOf, rowsOf } from '../../compare/model';
 import { EXAMPLE } from '../app/example';
-import { answerWords, beyondWords, foundWords, money, outflowWords } from '../app/cheapest';
+import { answerWords, beyondWords, foundWords, money, outflowWords, settledWords } from '../app/cheapest';
 import { runCore } from '../engine/core';
 import { readReport } from '../results/report';
 import type { Report } from '../results/report';
@@ -20,9 +20,9 @@ const wasmBinary = new Uint8Array(readFileSync(new URL('../engine/swmm.wasm', im
 const run = async (doc: Doc): Promise<Report> => readReport((await runCore(writeDoc(doc), new Map(), () => {}, { wasmBinary })).report);
 const example = parseDoc(EXAMPLE);
 const pipes = rowsOf(modelOf(example), 'CONDUITS').map((row) => row[0] as string);
-const wish: Wish = { prices: { pipes: roughPrices(true, METRIC_SIZES), deeper: 0.1, tank: 100_000, volume: 1000 }, margin: 0.2, tanks: true, downstream: true, cover: 0.3 };
+const wish: Wish = { prices: { pipes: roughPrices(true, METRIC_SIZES), deeper: 0.1, tank: 100_000, volume: 1000 }, margin: 0.2, tanks: true, downstream: true, cover: 0.3, outfall: null };
 /** So many runs of SWMM, one after the other as one engine does them. */
-const hunt = (most: number, own: Partial<Wish> = {}, doc = example, ids = pipes): Promise<Found> => {
+const hunt = (most: number, own: Partial<Wish> = {}, doc = example, ids = pipes, from: readonly Answer[] = []): Promise<Found> => {
   let left = most;
   let queue: Promise<unknown> = Promise.resolve();
   const next = (model: Doc): Promise<Report> => {
@@ -31,7 +31,7 @@ const hunt = (most: number, own: Partial<Wish> = {}, doc = example, ids = pipes)
     queue = made;
     return made;
   };
-  return cheapest(doc, ids, { ...wish, ...own }, { run: next, lanes: 1, more: () => left > 0 });
+  return cheapest(doc, ids, { ...wish, ...own }, { run: next, lanes: 1, more: () => left > 0, from });
 };
 const flooded = async (doc: Doc, factor: number): Promise<string[]> => ((await run(withRain(doc, factor))).nodeFlooding ?? []).map(({ id }) => id);
 
@@ -183,12 +183,77 @@ describe('a search with SWMM', () => {
   it('ends by itself where there is nothing left to try', async () => {
     const found = await hunt(100_000, { tanks: false, margin: 0, prices: { ...wish.prices, pipes: [{ size: 900, price: 1 }] } }, example, ['P4', 'P7', 'P8']);
     expect(found.runs).toBeLessThan(500);
+    expect(found.ended).toBe(true);
   }, 60_000);
+
+  it('goes on from the answers of an earlier search, and ends no dearer than they were', async () => {
+    const first = await hunt(120);
+    expect(first.ended).toBe(false);
+    expect(first.answers.length).toBeGreaterThan(0);
+    expect(first.last).toBeGreaterThan(0);
+    expect(first.last).toBeLessThanOrEqual(first.runs);
+    const top = first.answers[0] as Answer;
+    // Just the runs that the answers themselves take: the model as it is, and each answer under three rains. So nothing
+    // comes of it but the answers that it was given.
+    const again = await hunt(1 + 3 * first.answers.length, {}, example, pipes, first.answers);
+    expect(again.answers.map(({ cost }) => cost)).toEqual(first.answers.map(({ cost }) => cost));
+    expect(again.answers.map(({ doc }) => writeDoc(doc))).toEqual(first.answers.map(({ doc }) => writeDoc(doc)));
+    const on = await hunt(150, {}, example, pipes, first.answers);
+    expect((on.answers[0] as Answer).cost).toBeLessThanOrEqual(top.cost + 1e-6);
+    for (const answer of on.answers) expect(await flooded(answer.doc, 1.2)).toEqual([]);
+    // An answer that is none for this ground is passed over: a size that is not on the list, a tank where none can be.
+    // One lane with pipes alone runs the same way each time, so the search is the one that it would have been.
+    const odd = [{ ...top, changes: [{ id: 'P1', from: 0.375, to: 0.4 }] }, { ...top, changes: [], tanks: [{ node: 'Creek', volume: 100, surface: 1 }] }];
+    const [plain, fresh] = [await hunt(60, { tanks: false }), await hunt(60, { tanks: false }, example, pipes, odd)];
+    expect(fresh.answers.map(({ doc }) => writeDoc(doc))).toEqual(plain.answers.map(({ doc }) => writeDoc(doc)));
+    expect(fresh.runs).toBe(plain.runs);
+    // An answer that breaks the rule for the pipes below is made to keep it: the pipe below grows with the one above.
+    // Here that brings back the answer that it was cut from.
+    const whole = plain.answers[0] as Answer;
+    const ends = (id: string): [string, string] => [key(rowOf(modelOf(example), 'CONDUITS', id)?.[1] ?? ''), key(rowOf(modelOf(example), 'CONDUITS', id)?.[2] ?? '')];
+    const below = whole.changes.find((one) => whole.changes.some((above) => above.to === one.to && ends(above.id)[1] === ends(one.id)[0]));
+    expect(below).toBeDefined();
+    const kept = await hunt(4, { tanks: false }, example, pipes, [{ ...whole, changes: whole.changes.filter((one) => one !== below) }]);
+    expect(kept.answers.map(({ doc }) => writeDoc(doc))).toEqual([writeDoc(whole.doc)]);
+  }, 120_000);
+
+  it('keeps the peak at every outfall within the limit, or says by how much the best design is over it', async () => {
+    const peak = async (doc: Doc): Promise<number> => ((await run(withRain(doc, 1.2))).outfallLoading ?? []).reduce((most, { maxFlow }) => Math.max(most, maxFlow), 0);
+    const before = await peak(example);
+    const free = await hunt(200);
+    const top = free.answers[0] as Answer;
+    const rise = await peak(top.doc) / before - 1;
+    // Water that came out of the manholes stays in the pipes now, and gets to the creek. The answer says so itself.
+    expect(rise).toBeGreaterThan(0.05);
+    expect(top.most?.outfall).toBe('Creek');
+    expect(top.most?.rise).toBeCloseTo(rise, 3);
+    // With room and to spare, the limit is in nobody's way.
+    const roomy = await hunt(200, { outfall: 1 });
+    expect(roomy.answers.length).toBeGreaterThan(0);
+    expect(roomy.limited).toBeNull();
+    // With no room at all and no tank to hold the water, there is no design: what came out of the manholes has to go
+    // down the pipes. The search says how near it came, and ends by itself.
+    const tight = await hunt(3000, { outfall: 0, tanks: false });
+    expect(tight.answers).toEqual([]);
+    expect(tight.ended).toBe(true);
+    expect(tight.limited?.outfall).toBe('Creek');
+    expect(tight.limited?.rise).toBeGreaterThan(0.02);
+    expect(tight.limited?.rise).toBeLessThan(0.5);
+    // A little less room than the cheapest design takes: whatever holds keeps to it, by SWMM's own report of the file.
+    const between = await hunt(300, { outfall: rise - 0.01 });
+    for (const answer of between.answers) {
+      expect(await peak(answer.doc)).toBeLessThanOrEqual(before * (1 + rise - 0.01) + 0.01);
+      expect(await flooded(answer.doc, 1.2)).toEqual([]);
+      expect(broken(example, answer, wish, pipes)).toEqual([]);
+    }
+    if (between.answers.length === 0) expect(between.limited?.rise).toBeGreaterThan(rise - 0.01);
+  }, 240_000);
 
   it('stops where it is when the engines are gone, and keeps what it found', async () => {
     let left = 100;
     const found = await cheapest(example, pipes, wish, { run: async (model) => { left -= 1; return left < 0 ? null : run(model); }, lanes: 3, more: () => true });
     expect(found.runs).toBe(100);
+    expect(found.ended).toBe(false);
     expect(found.answers.length).toBeGreaterThan(0);
     for (const answer of found.answers) expect(await flooded(answer.doc, 1.2)).toEqual([]);
   }, 60_000);
@@ -196,24 +261,39 @@ describe('a search with SWMM', () => {
 
 describe('what the page says of it', () => {
   const model = modelOf(example);
-  const answer: Answer = { kind: 'any', doc: example, cost: 618_700, changes: [{ id: 'P9', from: 0.525, to: 0.6 }], tanks: [{ node: 'MH1', volume: 150, surface: 78.12 }], outflow: 780 };
-  const found: Found = { answers: [answer], runs: 1816, now: { nodes: 6, volume: 217.3, outflow: 680.5 }, sized: { cost: 1_669_765, pipes: 11, bare: 2, nodes: 0 }, nearest: [], alone: [] };
+  const answer: Answer = { kind: 'any', doc: example, cost: 618_700, changes: [{ id: 'P9', from: 0.525, to: 0.6 }], tanks: [{ node: 'MH1', volume: 150, surface: 78.12 }], outflow: 780, most: { outfall: 'Creek', rise: 0.146 } };
+  const found: Found = { answers: [answer], runs: 1816, now: { nodes: 6, volume: 217.3, outflow: 680.5 }, sized: { cost: 1_669_765, pipes: 11, bare: 2, nodes: 0 }, nearest: [], alone: [], limited: null, last: 400, ended: false };
 
   it('has round amounts, the parts by name, and what more rain does', () => {
     expect([money(618_700), money(1_669_765), money(999_900), money(12_340)]).toEqual(['$619,000', '$1.67 million', '$1 million', '$12,300']);
     expect(answerWords(model, answer)).toEqual(['Pipes, in mm: P9 525 to 600.', 'Tanks: 150 m³ at MH1, on 78.1 m² of ground.']);
     expect(outflowWords(model, 680.5, 780)).toBe('The peak at the outfalls goes from 681 to 780 L/s, +15%.');
     expect(outflowWords(model, 680.5, 680.6)).toBe('The peak at the outfalls stays at 681 L/s.');
+    // One outfall is all of them. Where there are several, the one that gets most more is named.
+    expect(outflowWords(model, 680.5, 780, answer.most)).toBe('The peak at the outfalls goes from 681 to 780 L/s, +15%.');
+    const two = modelOf(parseDoc(EXAMPLE.replace(/^\[OUTFALLS\]$/m, '[OUTFALLS]\nBrook 95 FREE')));
+    expect(rowsOf(two, 'OUTFALLS').length).toBe(2);
+    expect(outflowWords(two, 680.5, 780, { outfall: 'Brook', rise: 0.3 })).toBe('The peak at the outfalls goes from 681 to 780 L/s, +15%. Brook gets the most more: +30%.');
+    expect(outflowWords(two, 680.5, 780, { outfall: 'Brook', rise: Number.POSITIVE_INFINITY })).toContain('Brook gets the most more: it has none now.');
+    expect(outflowWords(two, 680.5, 680.6, { outfall: 'Brook', rise: 0.001 })).toBe('The peak at the outfalls stays at 681 L/s.');
     expect(beyondWords(model, { own: 0, beyond: { margin: 0.4, nodes: 6, volume: 260.4 } })).toBe('With 40% more rain, 6 nodes flood, 260 m³ in all.');
     expect(beyondWords(model, { own: 0, beyond: { margin: 0.4, nodes: 0, volume: 0 } })).toBe('With 40% more rain, it still holds.');
     expect(beyondWords(model, { own: 1, beyond: null })).toBe('With the rain of the model itself, 1 node floods: look at it before you use it.');
   });
 
   it('says what floods now, what was found, and what sizing every pipe would cost', () => {
-    expect(foundWords(model, found, 0.2)).toBe('With 20% more rain, 6 nodes flood as the model is, 217 m³ in all. This held, the cheapest of 1,816 runs of SWMM. Sizing each pipe for its own peak instead would cost $1.67 million for 11 larger pipes, 2 of them with less cover than you ask for.');
+    expect(foundWords(model, found, 0.2)).toBe('With 20% more rain, 6 nodes flood as the model is, 217 m³ in all. This held, the cheapest of 1,816 runs of SWMM. The last 1,416 runs found nothing cheaper. Sizing each pipe for its own peak instead would cost $1.67 million for 11 larger pipes, 2 of them with less cover than you ask for.');
     expect(foundWords(model, { ...found, now: { nodes: 0, volume: 0, outflow: 1 }, answers: [] }, 0.2)).toBe('With 20% more rain nothing floods, so there is nothing to fix.');
     expect(foundWords(model, { ...found, answers: [], nearest: ['MH1'] }, 0.2)).toContain('No design held in 1,816 runs of SWMM. MH1 still floods in the one that came nearest.');
-    expect(foundWords(model, { ...found, sized: null, alone: ['MH1', 'MH2'] }, 0.2)).toContain('1,816 runs of SWMM. No design of larger pipes alone held: MH1 and MH2 still flood in the one that came nearest.');
+    expect(foundWords(model, { ...found, sized: null, alone: ['MH1', 'MH2'] }, 0.2)).toContain('1,816 runs of SWMM. The last 1,416 runs found nothing cheaper. No design of larger pipes alone held: MH1 and MH2 still flood in the one that came nearest.');
+    // A search that went on from an earlier one counts its runs too, and says whether more of it is worth the while.
+    expect(foundWords(model, { ...found, sized: null }, 0.2, 1000)).toContain('the cheapest of 2,816 runs of SWMM. The last 1,416 runs found nothing cheaper.');
+    expect(settledWords({ ...found, last: 1700 })).toBe('It was still finding cheaper ones when it stopped: search on, and the answer may get cheaper.');
+    expect(settledWords({ ...found, runs: 40, last: 12 })).toBe('It was still finding cheaper ones when it stopped: search on, and the answer may get cheaper.');
+    expect(settledWords({ ...found, last: 1700, ended: true })).toBe('The search came to its end: it found nothing more to try.');
+    // The limit for the outfalls, where it is what stood in the way.
+    expect(foundWords(model, { ...found, answers: [], limited: { outfall: 'Creek', rise: 0.1296 } }, 0.2)).toContain('No design held in 1,816 runs of SWMM. Some kept every node from flooding, but in the best of them the peak at Creek rises by 13%, more than you allow');
+    expect(foundWords(model, { ...found, sized: null, limited: { outfall: 'Creek', rise: Number.POSITIVE_INFINITY } }, 0.2)).toContain('Larger pipes alone stop the flooding only with more at the outfalls than you allow: in the best of them water comes to Creek, which has none now.');
     expect(foundWords(model, { ...found, now: null, answers: [] }, 0.2)).toContain('Give it more minutes.');
   });
 });

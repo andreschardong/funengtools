@@ -125,7 +125,9 @@ the page starts with are rough guesses, and the user's stay in the browser (`swm
 The search starts from the sizes of the tool above and from designs built up where the water comes out. It takes out of
 them whatever SWMM shows can go, then tears up a stretch of the best one or moves water from one tank to another, mends
 it another way, and keeps what comes out cheaper. Where nothing new comes of that for a while it goes on from another
-design, until its minutes are over, it is stopped, or there is nothing left to try. A few engines stay loaded for it (`startEngines` in
+design, until its minutes are over, it is stopped, or there is nothing left to try. A search of the same model begins
+with the answers of the one before, so it ends no dearer than they were and its runs count on, and the page says of each
+search whether it was still finding cheaper designs when it stopped. A few engines stay loaded for it (`startEngines` in
 `src/swmm/engine/run.ts`), one for each core but one. A new pipe is on the price list, keeps the cover that was asked
 for under the rim at both ends, since SWMM would otherwise raise the rim to its top and the flooding would be gone on
 paper only, and by default runs into no smaller round pipe. A tank is the junction made a storage node with a curve of
@@ -136,12 +138,22 @@ so it is used only where the rain comes from a file. The cheapest design stands 
 engine built by another compiler can find a few seconds of flooding where this one finds none. So a design has to hold
 one percent more rain than was asked for, and one that is kept has to hold what was asked for and two percent less too.
 
+Water that no longer comes out of a node gets to the outfall, and larger pipes bring it there faster. So the user can
+say by how much the peak at an outfall may rise, and then a design holds only if every outfall keeps to that, each
+against its own peak as the model is under the same rain. A design that is dry and sends too much down gets some of its
+new pipes smaller again, and tanks where the water then comes out. A tank here has no throttle, so it holds water back
+only while the pipe below it runs full, and on some models no design gets under a small limit. Then the search works
+its way toward the limit for as long as it gets nearer, and the page says by how much the best dry design is over it.
+Without a limit the page still says what each answer does to the outfalls, and points at the limit where a peak rises
+by more than 5%.
+
 The answers are the cheapest design, and the cheapest with pipes alone where the first has a tank. Where pipes alone did
 not hold, the page names the nodes that still flood in the design that came nearest. Each answer says its price,
-its parts, what it does to the peak at the outfalls, and what floods with 20 points more rain than was asked for: a
-cheaper design has less to spare. The model stays as it is until one is used, which is one Undo step. The search proves
-nothing. There may be a cheaper design that it did not come upon, two searches can end with different ones, and it knows
-nothing of the ground, of other utilities or of what is downstream. The tests run SWMM on the file that every answer
+its parts, what it does to the peak at the outfalls and which of several outfalls gets the most more, and what floods
+with 20 points more rain than was asked for: a cheaper design has less to spare. The model stays as it is until one is used, which is one Undo step. The search proves
+nothing. There may be a cheaper design that it did not come upon, two searches from nothing can end with different
+ones, most of all on a large model in a few minutes, and it knows nothing of the ground, of other utilities, or of
+what is downstream beyond the peak at the outfalls. The tests run SWMM on the file that every answer
 leaves, with the rain itself and with the margin, and go over the rules for its pipes once more from the file.
 
 The Audit tab is a second look at the model (`src/swmm/edit/audit.ts`, `src/swmm/app/audit.ts`), made from the file

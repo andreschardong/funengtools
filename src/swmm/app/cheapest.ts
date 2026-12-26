@@ -28,9 +28,9 @@ export interface FixHost {
 }
 
 /** What is asked for, as it was typed. The prices are for one system of units each, and stay in this browser. */
-interface Asked { margin: string; minutes: string; tanks: boolean; downstream: boolean; open: boolean; own: Record<'metric' | 'us', { pipes: string; deeper: string; tank: string; volume: string; cover: string }> }
+interface Asked { margin: string; minutes: string; outfall: string; tanks: boolean; downstream: boolean; open: boolean; own: Record<'metric' | 'us', { pipes: string; deeper: string; tank: string; volume: string; cover: string }> }
 const asked: Asked = {
-  margin: '20', minutes: '2', tanks: true, downstream: true, open: false,
+  margin: '20', minutes: '2', outfall: '', tanks: true, downstream: true, open: false,
   own: {
     metric: { pipes: '', deeper: '10', tank: '100000', volume: '1000', cover: '0.3' },
     us: { pipes: '', deeper: '3', tank: '100000', volume: '28', cover: '1' },
@@ -64,8 +64,11 @@ function recallPrices(): void {
 
 /** The search that is under way: how to stop it, what it last said, and how far it is. */
 let working: { stop: () => void; said: string; far: string } | null = null;
-/** What the last search came to, for the model that it was asked of. */
-let last: { doc: Doc; said: string; margin: number; found: Found; checks: (Check | null | undefined)[] } | null = null;
+/**
+ * What the last search came to, for the model that it was asked of: what was asked, how often SWMM ran for that question
+ * in all, and the limit for the outfalls that it kept to.
+ */
+let last: { doc: Doc; asking: string; runs: number; said: string; margin: number; limit: number | null; found: Found; checks: (Check | null | undefined)[] } | null = null;
 /** What was said of a search that has no answers, and for which model. */
 let told: { doc: Doc; said: string } | null = null;
 
@@ -90,10 +93,11 @@ export function answerWords(model: Model, { changes, tanks }: Answer): string[] 
     ...(tanks.length ? [`Tanks: ${some(tanks.map(({ node, volume, surface }) => `${numeral(volume, 0)} ${volumeUnit(model)} at ${node}, on ${threeDigits(surface)} ${metric ? 'm²' : 'ft²'} of ground`), 6)}.`] : []),
   ];
 }
-/** What a design does to the outfalls: water that stays in the pipes gets there. */
-export function outflowWords(model: Model, before: number, after: number): string {
+/** What a design does to the outfalls: water that stays in the pipes gets there. Where there are several, the one that gets most more too. */
+export function outflowWords(model: Model, before: number, after: number, most: Answer['most'] = null): string {
   const [was, now, unit] = [threeDigits(before), threeDigits(after), unitsOf(model).flow];
-  return was === now || before <= 0 ? `The peak at the outfalls stays at ${now} ${unit}.` : `The peak at the outfalls goes from ${was} to ${now} ${unit}, ${percentText((after / before - 1) * 100)}.`;
+  const one = rowsOf(model, 'OUTFALLS').length < 2 || most === null || most.rise < 0.005 ? '' : ` ${most.outfall} gets the most more: ${Number.isFinite(most.rise) ? percentText(most.rise * 100) : 'it has none now'}.`;
+  return `${was === now || before <= 0 ? `The peak at the outfalls stays at ${now} ${unit}.` : `The peak at the outfalls goes from ${was} to ${now} ${unit}, ${percentText((after / before - 1) * 100)}.`}${one}`;
 }
 /** What happens under more rain than the design was made for. */
 export function beyondWords(model: Model, checked: Check): string {
@@ -109,24 +113,37 @@ function sizedWords({ cost, pipes, bare, nodes }: NonNullable<Found['sized']>): 
   return `Sizing each pipe for its own peak instead would cost ${money(cost)} for ${count(pipes, 'larger pipe')}${but.length ? `, ${but.join(', ')}` : ''}.`;
 }
 
-/** What a search came to, in a few sentences. */
-export function foundWords(model: Model, found: Found, margin: number): string {
-  const runs = `${count(found.runs, 'run')} of SWMM`;
+/** Whether more searching is likely to bring a cheaper design. */
+export function settledWords({ runs, last: at, ended }: Found): string {
+  if (ended) return 'The search came to its end: it found nothing more to try.';
+  const since = runs - at;
+  return since < Math.max(runs * 0.3, 30) ? 'It was still finding cheaper ones when it stopped: search on, and the answer may get cheaper.' : `The last ${count(since, 'run')} found nothing cheaper.`;
+}
+
+/** What a search came to, in a few sentences. `earlier` is how often SWMM ran in the searches that this one went on from. */
+export function foundWords(model: Model, found: Found, margin: number, earlier = 0): string {
+  const runs = `${count(found.runs + earlier, 'run')} of SWMM`;
   const rain = hasRain(model) ? `With ${percent(margin)} more rain` : 'With the flows of the model';
   if (found.problem) return `SWMM could not run the model: ${found.problem}`;
   if (found.now === null) return 'SWMM did not get through one run of the model in that time. Give it more minutes.';
   if (found.now.nodes === 0) return `${rain} nothing floods, so there is nothing to fix.`;
   const now = `${rain}, ${count(found.now.nodes, 'node')} ${found.now.nodes === 1 ? 'floods' : 'flood'} as the model is, ${threeDigits(found.now.volume)} ${volumeUnit(model)} in all.`;
+  // The limit for the outfalls is what stood in the way: by how much the best of the dry designs went over it.
+  const high = found.limited === null ? '' : Number.isFinite(found.limited.rise) ? `the peak at ${found.limited.outfall} rises by ${percent(found.limited.rise)}` : `water comes to ${found.limited.outfall}, which has none now`;
+  if (found.answers.length === 0 && high) return `${now} No design held in ${runs}. Some kept every node from flooding, but in the best of them ${high}, more than you allow: the water that no longer comes out of the nodes gets there. Allow more at the outfalls, or give it more minutes.`;
   if (found.answers.length === 0) return `${now} No design held in ${runs}. ${found.nearest.length ? `${some(found.nearest, 4)} still ${found.nearest.length === 1 ? 'floods' : 'flood'} in the one that came nearest. ` : ''}More minutes may help, or tanks, or less cover over the pipes.`;
-  return `${now} ${found.answers.length === 1 ? 'This' : 'These'} held, the cheapest of ${runs}.${found.alone.length ? ` No design of larger pipes alone held: ${some(found.alone, 4)} still ${found.alone.length === 1 ? 'floods' : 'flood'} in the one that came nearest. Less cover over the pipes or a smaller margin may bring one.` : ''}${found.sized && found.sized.pipes > 0 ? ` ${sizedWords(found.sized)}` : ''}`;
+  const alone = high ? ` Larger pipes alone stop the flooding only with more at the outfalls than you allow: in the best of them ${high}.`
+    : found.alone.length ? ` No design of larger pipes alone held: ${some(found.alone, 4)} still ${found.alone.length === 1 ? 'floods' : 'flood'} in the one that came nearest. Less cover over the pipes or a smaller margin may bring one.` : '';
+  return `${now} ${found.answers.length === 1 ? 'This' : 'These'} held, the cheapest of ${runs}. ${settledWords(found)}${alone}${found.sized && found.sized.pipes > 0 ? ` ${sizedWords(found.sized)}` : ''}`;
 }
 
 function answersOf(host: FixHost): Child[] {
   const now = host.doc();
   if (!last || !now) return [];
-  const { doc, found, checks, margin } = last;
+  const { doc, found, checks, margin, limit } = last;
   if (now !== doc && !found.answers.some((answer) => answer.doc === now)) return [];
   const model = modelOf(doc);
+  const before = found.now?.outflow ?? 0;
   return found.answers.map((answer, i) => {
     const checked = checks[i];
     const works = worksOf(answer.changes.length, answer.tanks.length);
@@ -136,12 +153,15 @@ function answersOf(host: FixHost): Child[] {
       h('p', { class: 'fix-cost' }, h('strong', null, money(answer.cost)), ` ${works}`),
       ...answerWords(model, answer).map((words) => h('p', null, words)),
       h('p', null, `${hasRain(model) ? `Holds with ${percent(margin)} more rain. ` : ''}${checked === undefined ? 'SWMM is looking what more rain does…' : checked === null ? '' : beyondWords(model, checked)}`),
-      h('p', null, outflowWords(model, found.now?.outflow ?? 0, answer.outflow)),
+      // Where no limit was set and a good deal more comes down, the answer says where to look.
+      h('p', null, `${outflowWords(model, before, answer.outflow, answer.most)}${limit === null && (answer.most?.rise ?? 0) > 0.05 ? ' Look at what lies below, or set a limit for the outfalls and search again.' : limit === null ? '' : ` That is within the ${percent(limit)} more that you allow at each outfall.`}`),
       answer.doc === now ? h('p', { class: 'fix-used' }, 'This one is in the model.') : h('p', { class: 'buttons' }, use));
   });
 }
 
 const START = 'Find the cheapest fix';
+/** What the button says: a search of the model that has answers goes on from them. */
+const buttonOf = (now: Doc | null): string => (working ? 'Stop, and show what it has' : now !== null && last?.doc === now ? 'Search on for a cheaper one' : START);
 /** What the forms on the page say, wherever the search was started. */
 function tell(host: FixHost): void {
   const now = host.doc();
@@ -150,7 +170,7 @@ function tell(host: FixHost): void {
   // A line that says the same is left alone: it is read out when it changes.
   if (line && line.textContent !== said) line.textContent = said;
   if (far) far.textContent = working?.far ?? '';
-  if (button) button.textContent = working ? 'Stop, and show what it has' : START;
+  if (button) button.textContent = buttonOf(now);
   answers?.replaceChildren(...(working ? [] : answersOf(host)) as Node[]);
 }
 function statusOf(now: Doc | null): string {
@@ -180,16 +200,16 @@ export function fixTool(host: FixHost, among: readonly string[], whole: boolean)
   const without = noTanks(model);
 
   // Each number with its field, the least and the most it can be, and where it is kept.
-  const numbers = new Map<string, { row: HTMLElement; least: number; most: number }>();
+  const numbers = new Map<string, { row: HTMLElement; least: number; most: number; empty: boolean }>();
   const typedIn = (id: string): number => Number((numbers.get(id)?.row.querySelector('input')?.value ?? '').trim().replace(',', '.') || NaN);
-  const number = (id: string, label: string, value: string, unit: string, [least, most, wrong]: [number, number, string], keep: (typed: string) => void, hint?: string): HTMLElement => {
+  const number = (id: string, label: string, value: string, unit: string, [least, most, wrong]: [number, number, string], keep: (typed: string) => void, hint?: string, empty = false): HTMLElement => {
     const row = fieldRow(id, label, 'number', value, (typed) => {
       const read = typed.trim() === '' ? NaN : Number(typed.trim().replace(',', '.'));
-      if (!(read >= least && read <= most)) return wrong;
+      if (!(read >= least && read <= most) && !(empty && typed.trim() === '')) return wrong;
       keep(typed.trim());
       return null;
     }, { unit, ...(hint === undefined ? {} : { hint }) });
-    numbers.set(id, { row, least, most });
+    numbers.set(id, { row, least, most, empty });
     return row;
   };
   const ownNumber = (id: string, name: 'deeper' | 'tank' | 'volume' | 'cover', label: string, unit: string, range: [number, number, string], hint?: string): HTMLElement => number(id, label, own[name], unit, range, (typed) => {
@@ -220,11 +240,13 @@ export function fixTool(host: FixHost, among: readonly string[], whole: boolean)
     tick('fix-downstream', 'downstream', 'No new pipe runs into a smaller one'));
   box.addEventListener('toggle', () => { asked.open = box.open; });
 
-  const go = h('button', { id: 'find-fix', class: 'button is-quiet', type: 'button' }, working ? 'Stop, and show what it has' : START);
+  const go = h('button', { id: 'find-fix', class: 'button is-quiet', type: 'button' }, buttonOf(doc));
   const form = h('fieldset', { class: 'group fix-tool' },
     h('legend', null, 'The cheapest way to stop the flooding'),
-    h('p', { class: 'field-hint' }, `SWMM tries hundreds of mixes of larger pipes and tanks${whole ? '' : ` for the ${count(round.length, 'round pipe')} taken together`}, and the cheapest that keeps every node from flooding is shown. The model stays as it is until you use one.`),
+    h('p', { class: 'field-hint' }, `SWMM tries hundreds of mixes of larger pipes and tanks${whole ? '' : ` for the ${count(round.length, 'round pipe')} taken together`}, and the cheapest that keeps every node from flooding is shown. Search again and it goes on from there. The model stays as it is until you use one.`),
     number('fix-margin', 'More rain than the model has', asked.margin, '%', [0, 200, 'Between 0 and 200 percent.'], (typed) => { asked.margin = typed; }, hasRain(model) ? `What it must hold. Flows that the file gives to a node stay as they are.${rainFromFile(model) ? ' The rain comes from a file here, and SWMM takes its first two readings without the extra.' : ''}` : 'This model has no rain of its own, so this changes nothing: the flows of the file count.'),
+    number('fix-outfall', 'Most that the peak at an outfall may rise', asked.outfall, '%', [0, 500, 'Between 0 and 500 percent, or empty for no limit.'], (typed) => { asked.outfall = typed; },
+      'Empty for no limit. Water that no longer comes out of a node reaches the outfall, and larger pipes bring it there faster.', true),
     number('fix-minutes', 'Search for', asked.minutes, 'min', [0.1, 600, 'Between 0.1 and 600 minutes.'], (typed) => { asked.minutes = typed; }),
     tick('fix-tanks', 'tanks', 'Storage tanks too, not only pipes'),
     without === null ? null : h('p', { class: 'field-hint' }, without),
@@ -245,7 +267,7 @@ export function fixTool(host: FixHost, among: readonly string[], whole: boolean)
     const list = form.querySelector<HTMLTextAreaElement>('#fix-prices')?.value ?? '';
     const pipes = readPrices(list.trim() === '' ? rough : list);
     const wrong = pipes === null ? form.querySelector<HTMLTextAreaElement>('#fix-prices')
-      : [...numbers].filter(([id, { least, most }]) => !(typedIn(id) >= least && typedIn(id) <= most)).map(([, { row }]) => row.querySelector('input'))[0];
+      : [...numbers].filter(([id, { least, most, empty, row }]) => !(typedIn(id) >= least && typedIn(id) <= most) && !(empty && (row.querySelector('input')?.value ?? '').trim() === '')).map(([, { row }]) => row.querySelector('input'))[0];
     if (pipes === null || wrong) {
       if (wrong && box.contains(wrong)) box.open = true;
       wrong?.dispatchEvent(new Event('change', { bubbles: true }));
@@ -253,7 +275,7 @@ export function fixTool(host: FixHost, among: readonly string[], whole: boolean)
       return;
     }
     const paid: Prices = { pipes, deeper: typedIn('fix-deeper') / 100, tank: typedIn('fix-tank'), volume: typedIn('fix-volume') };
-    void search(host, from, round, { prices: paid, margin: typedIn('fix-margin') / 100, tanks: asked.tanks && without === null, downstream: asked.downstream, cover: typedIn('fix-cover') }, typedIn('fix-minutes') * 60);
+    void search(host, from, round, { prices: paid, margin: typedIn('fix-margin') / 100, tanks: asked.tanks && without === null, downstream: asked.downstream, cover: typedIn('fix-cover'), outfall: Number.isNaN(typedIn('fix-outfall')) ? null : typedIn('fix-outfall') / 100 }, typedIn('fix-minutes') * 60);
   });
   return form;
 }
@@ -270,6 +292,11 @@ async function search(host: FixHost, from: Doc, pipes: readonly string[], wish: 
   };
   const mine = { stop, said: 'SWMM is running the model as it is…', far: '' };
   working = mine;
+  // A search of the model as it was searched before goes on from those answers. Where the question is the same as well,
+  // its runs count on, and what was found then stays if this one is stopped before it has anything.
+  const asking = JSON.stringify([pipes, wish]);
+  const earlier = last?.doc === from ? last : null;
+  const same = earlier?.asking === asking ? earlier : null;
   [last, told] = [null, null];
   let progress: Progress = { runs: 0, best: null };
   const show = (): void => {
@@ -286,7 +313,7 @@ async function search(host: FixHost, from: Doc, pipes: readonly string[], wish: 
   let found: Found | null = null;
   let failed = '';
   try {
-    found = await cheapest(from, pipes, wish, { run: engines.run, lanes, more: () => !stopped, onNews: (news) => { progress = news; } });
+    found = await cheapest(from, pipes, wish, { run: engines.run, lanes, more: () => !stopped, onNews: (news) => { progress = news; }, from: earlier?.found.answers ?? [] });
   } catch (error) {
     failed = error instanceof Error ? error.message : String(error);
   }
@@ -296,8 +323,9 @@ async function search(host: FixHost, from: Doc, pipes: readonly string[], wish: 
   working = null;
   if (found === null) told = { doc: from, said: `The search broke off${failed ? `: ${failed}` : '.'}` };
   else if (host.doc() !== from) told = { doc: host.doc() ?? from, said: 'The model changed while SWMM was searching, so what it found is not shown.' };
+  else if (found.answers.length === 0 && same) last = same;
   else if (found.answers.length === 0) told = { doc: from, said: foundWords(model, found, wish.margin) };
-  else last = { doc: from, said: foundWords(model, found, wish.margin), margin: wish.margin, found, checks: found.answers.map(() => undefined) };
+  else last = { doc: from, asking, runs: (same?.runs ?? 0) + found.runs, said: foundWords(model, found, wish.margin, same?.runs ?? 0), margin: wish.margin, limit: wish.outfall, found, checks: found.answers.map(() => undefined) };
   tell(host);
   if (!last || last.found !== found || found === null) return;
   // Then each answer under the rain of the model itself, and under more rain than it was made for.

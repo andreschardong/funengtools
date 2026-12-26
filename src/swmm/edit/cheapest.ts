@@ -36,6 +36,8 @@ export interface Wish {
   downstream: boolean;
   /** The least cover over the top of a new pipe at both of its ends, in metres or feet. */
   cover: number;
+  /** By how much the peak at an outfall may rise, as a share of what it is now: 0.1 for 10%. Null where it may rise as it will. */
+  outfall: number | null;
 }
 
 /** The depth to the bottom of a pipe that its price includes, in metres or feet. */
@@ -55,6 +57,8 @@ const LOST = 2;
  * for, and one that is kept has to hold what was asked for and a little less as well.
  */
 const [SPARE, AROUND] = [1.01, [1, 0.98]] as const;
+/** SWMM prints the peak at an outfall with two decimals, so two of them are compared no closer than that. */
+const STEP = 0.01;
 
 /** Rough prices to start from, for a pipe laid in a street: 15 dollars for each inch of its diameter and each foot of its length. */
 export const roughPrices = (metric: boolean, sizes: readonly number[]): PipePrice[] => sizes.map((size) => ({ size, price: metric ? Math.round((size * 15 * 3.28084) / 25.4 / 10) * 10 : size * 15 }));
@@ -287,8 +291,9 @@ export interface Verdict {
   floods: readonly { id: string; volume: number }[];
   /** All the water that came out of the nodes, in m³ or ft³. */
   volume: number;
-  /** The peaks of all the outfalls together, in the unit of the flow. */
+  /** The peaks of all the outfalls together, in the unit of the flow, and that of each by its name in capitals. */
   outflow: number;
+  outfalls: ReadonlyMap<string, number>;
   /** By how many percent the water in the pipes does not add up. */
   lost: number;
 }
@@ -297,7 +302,8 @@ export function judge(report: Report): Verdict {
   const problem = report.errors[0] ?? (report.nodeFlooding === null || report.linkFlow === null ? 'SWMM’s report has no table of the flooding.' : null);
   return {
     problem, floods, volume: floods.reduce((sum, { volume }) => sum + volume, 0),
-    outflow: (report.outfallLoading ?? []).reduce((sum, row) => sum + row.maxFlow, 0), lost: Math.abs(report.continuity.routing ?? 0),
+    outflow: (report.outfallLoading ?? []).reduce((sum, row) => sum + row.maxFlow, 0),
+    outfalls: new Map((report.outfallLoading ?? []).map((row) => [key(row.id), row.maxFlow])), lost: Math.abs(report.continuity.routing ?? 0),
   };
 }
 const dry = (verdict: Verdict, allowed: number): boolean => verdict.problem === null && verdict.floods.length === 0 && verdict.lost <= allowed;
@@ -312,7 +318,11 @@ export interface Answer {
   tanks: Tank[];
   /** The peaks of the outfalls together, under the rain with its margin. */
   outflow: number;
+  /** The outfall whose peak rises most under that rain, and by what share of what it is as the model is. */
+  most: Rise | null;
 }
+/** An outfall, and the share by which its peak is more than as the model is: 0.1 for 10% more. */
+export interface Rise { outfall: string; rise: number }
 export interface Found {
   answers: Answer[];
   /** How often SWMM ran. */
@@ -325,6 +335,14 @@ export interface Found {
   nearest: string[];
   /** Where only designs with tanks held: the nodes that still flood in the one of pipes alone that came nearest. */
   alone: string[];
+  /**
+   * Where the limit for the outfalls is what a kind of design has no answer for: of the designs of that kind that kept
+   * every node dry, the one that raises a peak the least, with the outfall that it raises most and by what share.
+   */
+  limited: Rise | null;
+  /** The run in which the cheapest design was found, and whether the search came to its own end before it was stopped. */
+  last: number;
+  ended: boolean;
   problem?: string;
 }
 export interface Progress { runs: number; best: { cost: number; pipes: number; tanks: number } | null }
@@ -337,6 +355,8 @@ export interface Hunt {
   more: () => boolean;
   random?: () => number;
   onNews?: (progress: Progress) => void;
+  /** Answers of an earlier search of the same model. The search goes on from them, so what it ends with is no dearer. */
+  from?: readonly Answer[];
 }
 
 /** Numbers that look like chance and are the same every time, so that a search in one lane can be repeated. */
@@ -351,7 +371,7 @@ export function chance(seed: number): () => number {
 }
 
 type Kind = Answer['kind'];
-interface Held { cost: number; design: Design; outflow: number }
+interface Held { cost: number; design: Design; outflow: number; most: Rise | null }
 
 /** The search was stopped, or its time is up. It goes up through whatever was under way, and what was found stays. */
 const ENOUGH = Symbol('enough');
@@ -376,7 +396,7 @@ export async function check(answer: Doc, margin: number, run: (doc: Doc) => Prom
   return { own: own.floods.length, beyond: more && more.problem === null ? { margin: far, nodes: more.floods.length, volume: more.volume } : null };
 }
 
-export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { run, lanes, more, random = chance(1), onNews = () => {} }: Hunt): Promise<Found> {
+export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { run, lanes, more, random = chance(1), onNews = () => {}, from = [] }: Hunt): Promise<Found> {
   const ground = survey(doc, ids, wish);
   const { pipes, leaving, entering, onward, spots, volumes } = ground;
   const rainy = hasRain(modelOf(doc));
@@ -388,6 +408,32 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
   let allowed = LOST;
   const best: Record<Kind, Held | null> = { any: null, pipes: null };
   const near: Record<Kind, { volume: number; nodes: string[] } | null> = { any: null, pipes: null };
+  const least: Record<Kind, Rise & { design: Design } | null> = { any: null, pipes: null };
+  let found = 0;
+  // The most that each outfall may carry at its peak, under the rain that was asked for and under the rain that designs
+  // are tried with. Nothing where the peaks may rise as they will.
+  type Caps = ReadonlyMap<string, number> | null;
+  const rise = wish.outfall ?? null;
+  const capsOf = (now: Verdict): Caps => (rise === null ? null : new Map([...now.outfalls].map(([id, peak]) => [id, peak * (1 + rise) + STEP])));
+  let [capAsked, capTest]: [Caps, Caps] = [null, null];
+  // The peaks as the model is, under the rain that was asked for and under the rain that designs are tried with, and
+  // the outfall that a design raises most.
+  let [wasAsked, wasTest]: [ReadonlyMap<string, number>, ReadonlyMap<string, number>] = [new Map(), new Map()];
+  const names = new Map(rowsOf(modelOf(doc), 'OUTFALLS').map((row) => [key(row[0] ?? ''), row[0] ?? '']));
+  const worst = (verdict: Verdict, was: ReadonlyMap<string, number>): Rise | null => {
+    let [outfall, most] = ['', Number.NEGATIVE_INFINITY];
+    for (const [id, peak] of verdict.outfalls) {
+      const old = was.get(id) ?? 0;
+      const share = old > 0 ? peak / old - 1 : peak > STEP ? Number.POSITIVE_INFINITY : 0;
+      if (share > most) [outfall, most] = [id, share];
+    }
+    return outfall === '' ? null : { outfall: names.get(outfall) ?? outfall, rise: most };
+  };
+  /** A design that keeps every node dry and sends too much to an outfall: the nearest of them is kept, for each kind. */
+  const tooMuch = (verdict: Seen, was: ReadonlyMap<string, number>, design: Design, kinds: readonly Kind[]): void => {
+    const high = dry(verdict, allowed) && verdict.over ? worst(verdict, was) : null;
+    if (high) for (const kind of kinds) if (least[kind] === null || high.rise < least[kind].rise) least[kind] = { ...high, design };
+  };
   const pick = <T>(from: readonly T[]): T => from[Math.floor(random() * from.length)] as T;
   const widthOf = (at: readonly number[], i: number): number => (pipes[i] as Pipe).sizes[at[i] as number] as number;
   const news = (): void => {
@@ -395,44 +441,57 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
     onNews({ runs, best: top && { cost: top.cost, pipes: top.design.at.filter((place) => place > 0).length, tanks: top.design.tanks.size } });
   };
 
+  let cut = false;
   const report = async (model: Doc): Promise<Report> => {
-    if (!more()) throw ENOUGH;
-    const made = await run(model);
-    if (made === null) throw ENOUGH;
+    const made = more() ? await run(model) : null;
+    if (made === null) {
+      cut = true;
+      throw ENOUGH;
+    }
     runs += 1;
     news();
     return made;
   };
   // A design is run once, whoever asks for it. What is kept of it is small: a long search has thousands of them. The peaks
   // of the pipes, as shares of their full flow, stand in the order of the pipes.
-  type Seen = Verdict & { peaks: Float32Array };
+  type Seen = Verdict & { peaks: Float32Array; over: boolean };
+  const fine = (verdict: Seen): boolean => dry(verdict, allowed) && !verdict.over;
   const known = new Map<string, Promise<Seen>>();
   const nameOf = ({ at, tanks }: Design): string => `${at.join()}|${[...tanks].sort(([a], [b]) => (a < b ? -1 : 1)).join()}`;
   const better = (kind: Kind, cost: number): boolean => best[kind] === null || cost < best[kind].cost - 1e-6;
-  const look = async (design: Design, onto: Doc): Promise<Seen> => {
+  const look = async (design: Design, onto: Doc, caps: Caps = null): Promise<Seen> => {
     const made = await report(built(ground, design, onto));
     const verdict = judge(made);
     const ratios = verdict.floods.length ? ratiosOf(made) : null;
-    return { ...verdict, peaks: ratios === null ? NONE : Float32Array.from(pipes, ({ id }) => ratios.get(key(id)) ?? 0) };
+    const over = caps !== null && [...verdict.outfalls].some(([id, peak]) => peak > (caps.get(id) ?? STEP));
+    return { ...verdict, over, peaks: ratios === null ? NONE : Float32Array.from(pipes, ({ id }) => ratios.get(key(id)) ?? 0) };
   };
   const seen = async (design: Design): Promise<Seen> => {
     const kinds: Kind[] = design.tanks.size === 0 ? ['any', 'pipes'] : ['any'];
-    const verdict = await look(design, test);
-    if (!dry(verdict, allowed)) {
+    const verdict = await look(design, test, capTest);
+    if (!fine(verdict)) {
       const { volume, floods } = verdict;
       if (verdict.problem === null && floods.length) for (const kind of kinds) if (volume < (near[kind]?.volume ?? Number.POSITIVE_INFINITY)) near[kind] = { volume, nodes: floods.map(({ id }) => id) };
+      // Dry, and too much at an outfall: the limit is what stands in the way of this kind of design.
+      tooMuch(verdict, wasTest, design, kinds);
       return verdict;
     }
     const cost = costOf(ground, design);
     if (!kinds.some((kind) => better(kind, cost))) return verdict;
     // A design that would be the best one so far: once more with the rain that was asked for, and with a little less.
-    let outflow = verdict.outflow;
+    let [outflow, most] = [verdict.outflow, worst(verdict, wasAsked)];
     for (const [i, other] of around.entries()) {
-      const again = await look(design, other);
-      if (!dry(again, allowed)) return again;
-      if (i === 0) outflow = again.outflow;
+      const again = await look(design, other, i === 0 ? capAsked : null);
+      if (!fine(again)) {
+        tooMuch(again, wasAsked, design, kinds);
+        return again;
+      }
+      if (i === 0) [outflow, most] = [again.outflow, worst(again, wasAsked)];
     }
-    for (const kind of kinds) if (better(kind, cost)) best[kind] = { cost, design, outflow };
+    for (const kind of kinds) if (better(kind, cost)) {
+      best[kind] = { cost, design, outflow, most };
+      if (kind === 'any') found = runs;
+    }
     return verdict;
   };
   const ask = (design: Design): Promise<Seen> => {
@@ -444,7 +503,7 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
     }
     return made;
   };
-  const holds = async (design: Design): Promise<boolean> => dry(await ask(design), allowed);
+  const holds = async (design: Design): Promise<boolean> => fine(await ask(design));
 
   /** Makes every pipe at least as large as the new ones that run into it. The ground has room for that by its survey. */
   const mended = (at: readonly number[], from: readonly number[]): number[] => {
@@ -502,17 +561,33 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
 
   /**
    * Adds to a design until it holds: where a node floods, the pipe below it that is fullest for its size gets larger, or
-   * the node gets a tank. Nothing comes of it once the design costs more than the limit.
+   * the node gets a tank. Where nothing floods and more reaches an outfall than may, larger pipes brought it down faster:
+   * some of them get smaller again, and the water that comes out then goes into a tank where there may be one. Nothing
+   * comes of it once the design costs more than the limit.
    */
   const build = async (start: Design, limit: number, tankShare: number, rounds: number): Promise<Design | null> => {
     let [at, tanks]: [readonly number[], Map<string, number>] = [start.at, new Map(start.tanks)];
     const reach = pick([2, 4, 8, 14]);
+    let [share, overs] = [tankShare, 0];
     for (let round = 0; round < rounds; round += 1) {
       const design = { at, tanks: new Map(tanks) };
       if (costOf(ground, design) >= limit) return null;
       const verdict = await ask(design);
-      if (dry(verdict, allowed)) return design;
-      if (verdict.problem !== null || verdict.floods.length === 0) return null;
+      if (fine(verdict)) return design;
+      if (verdict.problem !== null) return null;
+      if (verdict.floods.length === 0) {
+        const grown = at.flatMap((place, i) => (place > 0 ? [i] : []));
+        overs += 1;
+        if (!verdict.over || grown.length === 0 || overs > (share > 0 ? 8 : 4)) return null;
+        const less = new Map<number, number>();
+        for (let times = pick([1, 1, 2, 4]); times > 0; times -= 1) {
+          const i = pick(grown);
+          less.set(i, Math.max((less.get(i) ?? (at[i] as number)) - pick([1, 1, 2]), 0));
+        }
+        at = lowered(at, less);
+        if (share > 0) share = Math.max(share, 0.8);
+        continue;
+      }
       const next = [...at];
       const done = new Set<number>();
       let moved = false;
@@ -527,7 +602,7 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
         const node = key(id);
         const way = down(node, reach);
         // A tank is built where the water comes out, for what comes out.
-        if (tankShare > 0 && random() < tankShare && store(node, volume)) {
+        if (share > 0 && random() < share && store(node, volume)) {
           way.slice(0, 3).forEach((i) => done.add(i));
           continue;
         }
@@ -535,7 +610,7 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
         let open = growing(way);
         if (open.length === 0) open = growing(down(node, pipes.length));
         if (open.length === 0) {
-          if (tankShare > 0) store(node, volume);
+          if (share > 0) store(node, volume);
           continue;
         }
         if (open.some((i) => done.has(i)) && random() < 0.7) continue;
@@ -598,6 +673,25 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
     return { at: mended(next, next.flatMap((place, i) => (place > 0 ? [i] : []))), tanks: more };
   };
 
+  /**
+   * A design that sends less to the outfalls than this one, with luck: some of its new pipes are smaller again, or a tank
+   * is larger. `build` mends what floods of it.
+   */
+  const nearer = ({ at, tanks }: Design, kind: Kind): Design => {
+    const grown = at.flatMap((place, i) => (place > 0 ? [i] : []));
+    const less = new Map<number, number>();
+    for (let times = grown.length ? pick([1, 1, 2, 3]) : 0; times > 0; times -= 1) {
+      const i = pick(grown);
+      less.set(i, random() < 0.5 ? 0 : Math.max((less.get(i) ?? (at[i] as number)) - 1, 0));
+    }
+    const more = new Map(tanks);
+    if (kind === 'any' && more.size && (less.size === 0 || random() < 0.4)) {
+      const node = pick([...more.keys()]);
+      more.set(node, nextVolume(more.get(node) as number, pick([1, 2, 3])) ?? (more.get(node) as number));
+    }
+    return { at: lowered(at, less), tanks: more };
+  };
+
   /** One lane of the search. It starts from a design of its own, and then takes the best one apart again and again. */
   const lane = async (own: Kind, start: () => Promise<Design | null>): Promise<void> => {
     const first = await start();
@@ -620,7 +714,7 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
         const other = await (starts % 2 === 1 ? build(untouched(ground), Number.POSITIVE_INFINITY, kind === 'any' ? random() : 0, 40) : build(shaken(top.design, kind), Number.POSITIVE_INFINITY, kind === 'any' ? 0.3 : 0, 12));
         if (other) {
           const design = await trim(other, null);
-          now = { cost: costOf(ground, design), design, outflow: 0 };
+          now = { cost: costOf(ground, design), design, outflow: 0, most: null };
           if ((best[kind] as Held).cost < cheapestYet - 1e-6) starts = 0;
         }
         continue;
@@ -631,12 +725,15 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
       // once where it began anew.
       if (now === null || (top && away <= 0 && (now.cost > top.cost * 1.03 || random() < 0.1))) now = top;
       if (now === null) {
-        // Nothing held yet: again from the start, by another way.
-        const fresh = await build(untouched(ground), Number.POSITIVE_INFINITY, kind === 'any' ? random() : 0, 40);
+        // Nothing held yet: again from the start, by another way. Where the limit for the outfalls is what stands in the
+        // way, mostly from the dry design that came nearest to it, and for as long as that brings one that is nearer still.
+        const close = least[kind];
+        const fresh = await (close && random() < 0.8 ? build(nearer(close.design, kind), Number.POSITIVE_INFINITY, kind === 'any' ? 1 : 0, 12) : build(untouched(ground), Number.POSITIVE_INFINITY, kind === 'any' ? random() : 0, 40));
         if (fresh) await trim(fresh, null);
-        else failed += 1;
+        else failed = close && (least[kind]?.rise ?? 0) < close.rise - 1e-4 ? 0 : failed + 1;
         // Larger pipes alone do not do it here: the lane goes over to tanks, or gives up.
-        if (failed >= 6 && best[kind] === null) {
+        const patience = least[kind] === null ? 6 : kind === 'pipes' && spots.size > 0 ? 3 : 12;
+        if (failed >= patience && best[kind] === null) {
           if (kind === 'any' || spots.size === 0) return;
           [kind, failed] = ['any', 0];
         }
@@ -700,12 +797,12 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
       const changed = new Set(made.at.flatMap((place, i) => (place > 0 && (region.has(i) || place > (design.at[i] as number)) ? [i] : [])));
       const touched = new Set([...made.tanks].flatMap(([node, volume]) => (design.tanks.get(node) === volume ? [] : [node])));
       const next = await trim(made, changed, touched);
-      const found = { cost: costOf(ground, next), design: next, outflow: 0 };
+      const found = { cost: costOf(ground, next), design: next, outflow: 0, most: null };
       if (found.cost < cost || random() < 0.05) now = found;
     }
   };
 
-  const result: Found = { answers: [], runs: 0, now: null, sized: null, nearest: [], alone: [] };
+  const result: Found = { answers: [], runs: 0, now: null, sized: null, nearest: [], alone: [], limited: null, last: 0, ended: false };
   const until = async (work: Promise<unknown>): Promise<void> => {
     try {
       await work;
@@ -725,6 +822,36 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
   if (first.problem) return { ...result, runs, problem: first.problem };
   result.now = { nodes: first.floods.length, volume: first.volume, outflow: first.outflow };
   if (first.floods.length === 0) return { ...result, runs };
+  [wasAsked, wasTest] = [first.outfalls, first.outfalls];
+  if (rise !== null) {
+    // The peaks of the outfalls as the model is, under each of the two rains that a design has to keep to them with.
+    [capAsked, capTest] = [capsOf(first), capsOf(first)];
+    if (rainy) {
+      await until((async () => {
+        const tried = await look(start, test);
+        [capTest, wasTest] = [capsOf(tried), tried.outfalls];
+      })());
+    }
+  }
+
+  // Answers that an earlier search gave come first, as far as they are designs of this ground. The rules may be others
+  // now: a pipe below a new one is made as large as it, as in every design here.
+  const placeOf = new Map(pipes.map(({ id }, i) => [key(id), i]));
+  const designOf = ({ changes, tanks }: Answer): Design | null => {
+    const at = pipes.map(() => 0);
+    for (const { id, to } of changes) {
+      const i = placeOf.get(key(id));
+      const place = i === undefined ? -1 : (pipes[i] as Pipe).sizes.findIndex((own) => Math.abs(own - to) < 1e-6);
+      if (i === undefined || place < 1) return null;
+      at[i] = place;
+    }
+    if (tanks.some(({ node, volume }) => !spots.has(key(node)) || !volumes.includes(volume))) return null;
+    return { at: mended(at, at.flatMap((place, i) => (place > 0 ? [i] : []))), tanks: new Map(tanks.map(({ node, volume }) => [key(node), volume])) };
+  };
+  await until(Promise.all(from.flatMap((answer) => {
+    const design = designOf(answer);
+    return design ? [ask(design)] : [];
+  })));
 
   /** The sizes that the tool beside this one gives, as far as the ground has room for them. */
   const bySizing = async (): Promise<Design | null> => {
@@ -746,17 +873,21 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
   const withTanks = spots.size > 0;
   const plans: [Kind, () => Promise<Design | null>][] = [['pipes', bySizing]];
   for (let i = 1; i < Math.max(lanes, withTanks ? 2 : 1); i += 1) plans.push(withTanks && i % 2 === 1 ? ['any', byHand(pick([0.5, 0.9, 0.3]))] : ['pipes', byHand(0)]);
-  await Promise.all(plans.map(([kind, from]) => until(lane(kind, from))));
-  if (best.any === null) result.nearest = near.any?.nodes ?? [];
-  else if (best.pipes === null) result.alone = near.pipes?.nodes ?? [];
+  await Promise.all(plans.map(([kind, begin]) => until(lane(kind, begin))));
+  [result.last, result.ended] = [found, !cut];
+  const missing: Kind | null = best.any === null ? 'any' : best.pipes === null ? 'pipes' : null;
+  if (missing === 'any') result.nearest = near.any?.nodes ?? [];
+  else if (missing === 'pipes') result.alone = near.pipes?.nodes ?? [];
+  const high = missing === null ? null : least[missing];
+  if (high) result.limited = { outfall: high.outfall, rise: high.rise };
 
   // What was found, the cheapest first. Pipes alone are an answer of their own where the cheapest design has a tank.
   const top = best.any as Held | null;
   const alone = best.pipes as Held | null;
   const shown: [Kind, Held][] = top === null ? [] : [['any', top], ...(alone !== null && top.design.tanks.size > 0 ? [['pipes', alone] as [Kind, Held]] : [])];
-  for (const [kind, { cost, design, outflow }] of shown) {
+  for (const [kind, { cost, design, outflow, most }] of shown) {
     result.answers.push({
-      kind, cost, doc: built(ground, design), outflow,
+      kind, cost, doc: built(ground, design), outflow, most,
       changes: design.at.flatMap((place, i) => (place > 0 ? [{ id: (pipes[i] as Pipe).id, from: (pipes[i] as Pipe).sizes[0] as number, to: widthOf(design.at, i) }] : [])),
       tanks: [...design.tanks].map(([node, volume]) => ({ node: (spots.get(node) as Spot).id, volume, surface: shapeOf(ground, spots.get(node) as Spot, volume, design.at).surface })),
     });

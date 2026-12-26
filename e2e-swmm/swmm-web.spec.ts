@@ -3790,6 +3790,18 @@ test('finds the cheapest fix for the flooding: answers with a price, one of them
   expect(await page.evaluate(() => scrollY)).toBe(0);
   await expect(page.locator('#fix-margin')).toHaveValue('20');
   await expect(page.locator('#fix-tanks')).toBeChecked();
+  // The peak at an outfall may rise as it will until a limit is typed, and a limit that is none is said to be none.
+  const outfall = page.locator('#fix-outfall');
+  await expect(outfall).toHaveValue('');
+  await outfall.fill('a lot');
+  await outfall.blur();
+  await expect(page.locator('#fix-outfall-problem')).toHaveText('Between 0 and 500 percent, or empty for no limit.');
+  await go.click();
+  await expect(outfall).toBeFocused();
+  await expect(go).toHaveText('Find the cheapest fix');
+  await outfall.fill('');
+  await outfall.blur();
+  await expect(page.locator('#fix-outfall-problem')).toBeEmpty();
 
   // A price list that is none: the button opens the prices, sends the keyboard there, and SWMM is left alone.
   await page.locator('#fix-more summary').click();
@@ -3815,10 +3827,29 @@ test('finds the cheapest fix for the flooding: answers with a price, one of them
   await expect(status).toHaveText(/^The cheapest so far: \$[\d.,]+( million)?, .*(pipe|tank)s?\.$/, { timeout: 60_000 });
   await expect(verdict(page)).toHaveText('3 nodes flood');
   await go.click();
-  await expect(go).toHaveText('Find the cheapest fix');
-  await expect(status).toHaveText(/^With 20% more rain, \d+ nodes flood as the model is, [\d,.]+ m³ in all\. (This|These) held, the cheapest of [\d,]+ runs? of SWMM\./);
+  // It says whether more searching is worth the while, and the button goes on from what it has.
+  const HELD = /^With 20% more rain, \d+ nodes flood as the model is, [\d,.]+ m³ in all\. (?:This|These) held, the cheapest of ([\d,]+) runs? of SWMM\. (?:It was still finding cheaper ones when it stopped: search on, and the answer may get cheaper\.|The last [\d,]+ runs? found nothing cheaper\.|The search came to its end: it found nothing more to try\.)/;
+  await expect(go).toHaveText('Search on for a cheaper one');
+  await expect(status).toHaveText(HELD);
   const fix = page.locator('.fix').first();
   await expect(fix.locator('.fix-cost')).toHaveText(/^\$[\d.,]+( million)? \d+ (larger pipe|tank)/);
+  // Searching on begins with the answers that are there: it ends no dearer, and its runs count on.
+  const priceOf = async (): Promise<number> => {
+    const [, amount = '', million] = /^\$([\d.,]+)( million)?/.exec(await fix.locator('.fix-cost').innerText()) ?? [];
+    return Number(amount.replace(/,/g, '')) * (million ? 1e6 : 1);
+  };
+  const runsOf = async (): Promise<number> => Number((HELD.exec(await status.innerText())?.[1] ?? '').replace(/,/g, ''));
+  const [price, ran] = [await priceOf(), await runsOf()];
+  expect(price).toBeGreaterThan(0);
+  expect(ran).toBeGreaterThan(0);
+  await go.click();
+  await expect(go).toHaveText('Stop, and show what it has');
+  await expect(status).toHaveText(/^The cheapest so far: /, { timeout: 60_000 });
+  await go.click();
+  await expect(go).toHaveText('Search on for a cheaper one');
+  await expect(status).toHaveText(HELD);
+  expect(await priceOf()).toBeLessThanOrEqual(price);
+  expect(await runsOf()).toBeGreaterThan(ran);
   await expect(fix).toContainText(/Holds with 20% more rain\. With 40% more rain, (it still holds|\d+ nodes? floods?, [\d,.]+ m³ in all)\./, { timeout: 30_000 });
   await expect(fix).toContainText('The peak at the outfalls');
 
@@ -3828,10 +3859,24 @@ test('finds the cheapest fix for the flooding: answers with a price, one of them
   await expect(verdict(page)).toHaveText('Nothing floods', { timeout: 30_000 });
   await expect(page.locator('.fix').first()).toContainText('This one is in the model.');
   await expect(page.locator('#to-fix')).toBeHidden();
+  await expect(go).toHaveText('Find the cheapest fix');
   // One step back for all of it, and the answers are still there.
   await page.click('#undo');
   await expect(verdict(page)).toHaveText('3 nodes flood', { timeout: 30_000 });
   await expect(page.locator('.fix').first().getByRole('button', { name: 'Use this one' })).toBeVisible();
+  await expect(go).toHaveText('Search on for a cheaper one');
+
+  // With no room at the outfall and no tank to hold the water, no design holds: what no longer comes out of the nodes
+  // gets to the creek. The page says how near the best one came, and the answers from before stay away.
+  await page.locator('#fix-tanks').uncheck();
+  await outfall.fill('0');
+  await outfall.blur();
+  await page.locator('#fix-minutes').fill('0.5');
+  await page.locator('#fix-minutes').blur();
+  await go.click();
+  await expect(status).toHaveText(/No design held in [\d,]+ runs of SWMM\. Some kept every node from flooding, but in the best of them the peak at Creek rises by [\d.]+%, more than you allow/, { timeout: 60_000 });
+  await expect(page.locator('.fix')).toHaveCount(0);
+  await expect(go).toHaveText('Find the cheapest fix');
   // Another model is another question.
   await page.click('#new');
   await expect(page.locator('.fix')).toHaveCount(0);
