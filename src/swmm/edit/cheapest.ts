@@ -355,6 +355,8 @@ interface Held { cost: number; design: Design; outflow: number }
 
 /** The search was stopped, or its time is up. It goes up through whatever was under way, and what was found stays. */
 const ENOUGH = Symbol('enough');
+/** How often a lane goes on from another place without a cheaper design before it ends. */
+const STARTS = 12;
 const NONE = new Float32Array(0);
 
 /** How much rain beyond the margin an answer is run with, to say what happens then. */
@@ -550,7 +552,7 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
   };
 
   /** Takes out of a design whatever it holds without: groups of pipes at first, then one by one, and then a size at a time. */
-  const trim = async (start: Design, only: ReadonlySet<number> | null): Promise<Design> => {
+  const trim = async (start: Design, only: ReadonlySet<number> | null, touched: ReadonlySet<string> = new Set()): Promise<Design> => {
     let design = start;
     const attempt = async (next: Design): Promise<boolean> => {
       if (costOf(ground, next) >= costOf(ground, design) - 1e-6 || !(await holds(next))) return false;
@@ -558,7 +560,7 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
       return true;
     };
     for (const node of [...design.tanks.keys()]) {
-      if (only && random() < 0.5) continue;
+      if (only && !touched.has(node) && random() < 0.8) continue;
       const without = new Map(design.tanks);
       without.delete(node);
       if (await attempt({ at: design.at, tanks: without })) continue;
@@ -587,24 +589,47 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
     return design;
   };
 
+  /** A design with some pipes larger and some tanks more, anywhere: another place to go on from. */
+  const shaken = ({ at, tanks }: Design, kind: Kind): Design => {
+    const share = pick([0.1, 0.25, 0.5]);
+    const next = at.map((place, i) => (random() < share ? place + Math.floor(random() * ((pipes[i] as Pipe).sizes.length - place)) : place));
+    const more = new Map(tanks);
+    if (kind === 'any') for (const node of spots.keys()) if (random() < share * 0.5) more.set(node, Math.max(more.get(node) ?? 0, pick(volumes.slice(0, 6))));
+    return { at: mended(next, next.flatMap((place, i) => (place > 0 ? [i] : []))), tanks: more };
+  };
+
   /** One lane of the search. It starts from a design of its own, and then takes the best one apart again and again. */
   const lane = async (own: Kind, start: () => Promise<Design | null>): Promise<void> => {
     const first = await start();
     if (first) await trim(first, null);
     let kind = own;
     let now: Held | null = best[kind];
-    let [seen, still, failed] = [known.size, 0, 0];
+    let [seen, still, failed, starts, away] = [known.size, 0, 0, 0, 0];
     for (;;) {
-      // A small network has only so many designs. Where none has been new for a while, there is nothing left to try, and
-      // the page gets its turn meanwhile.
+      // A small network has only so many designs, and the page gets its turn meanwhile. Where none has been new for a while,
+      // the lane goes on from another place, and once that has brought nothing new for long, there is nothing left to try.
       still = known.size === seen ? still + 1 : 0;
       seen = known.size;
-      if (still > 200) return;
       if (still > 0) await new Promise((resolve) => { setTimeout(resolve); });
       if (!more()) return;
       const top = best[kind];
-      // What another lane found is as good a place to go on from. A lane that strayed too far comes back to it.
-      if (now === null || (top && (now.cost > top.cost * 1.03 || random() < 0.1))) now = top;
+      if (still > 60 && top) {
+        if (starts >= STARTS) return;
+        [still, starts, away] = [0, starts + 1, 30];
+        const cheapestYet = top.cost;
+        const other = await (starts % 2 === 1 ? build(untouched(ground), Number.POSITIVE_INFINITY, kind === 'any' ? random() : 0, 40) : build(shaken(top.design, kind), Number.POSITIVE_INFINITY, kind === 'any' ? 0.3 : 0, 12));
+        if (other) {
+          const design = await trim(other, null);
+          now = { cost: costOf(ground, design), design, outflow: 0 };
+          if ((best[kind] as Held).cost < cheapestYet - 1e-6) starts = 0;
+        }
+        continue;
+      }
+      if (still > 200) return;
+      away -= 1;
+      // What another lane found is as good a place to go on from. A lane that strayed too far comes back to it, but not at
+      // once where it began anew.
+      if (now === null || (top && away <= 0 && (now.cost > top.cost * 1.03 || random() < 0.1))) now = top;
       if (now === null) {
         // Nothing held yet: again from the start, by another way.
         const fresh = await build(untouched(ground), Number.POSITIVE_INFINITY, kind === 'any' ? random() : 0, 40);
@@ -648,11 +673,33 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
         const volume = spots.has(node) ? nextVolume(tanks.get(node) ?? 0, pick([2, 3, 4, 5])) : null;
         if (volume !== null) tanks.set(node, volume);
       }
-      const torn = lowered(design.at, new Map([...region].map((i) => [i, random() < 0.8 ? 0 : (design.at[i] as number) - 1])));
+      let start = design.at;
+      if (kind === 'any' && tanks.size && random() < 0.5) {
+        // Water goes from one tank to another, or into a larger pipe beside it. The longer nothing new came of it, the more at once.
+        for (let times = 1 + Math.floor(random() * Math.min(1 + still / 20, 4)); times > 0 && tanks.size > 0; times -= 1) {
+          const node = pick([...tanks.keys()]);
+          const volume = tanks.get(node) as number;
+          const smaller = random() < 0.5 ? volumes.findLast((own) => own < volume - 1e-9) : undefined;
+          if (smaller === undefined) tanks.delete(node);
+          else tanks.set(node, smaller);
+          const beside = [...(leaving.get(node) ?? []), ...(entering.get(node) ?? [])].filter((i) => (start[i] as number) < (pipes[i] as Pipe).sizes.length - 1);
+          if (beside.length && random() < 0.4) {
+            const i = pick(beside);
+            const next = [...start];
+            next[i] = Math.min((next[i] as number) + pick([1, 1, 2, 3]), (pipes[i] as Pipe).sizes.length - 1);
+            start = mended(next, [i]);
+          } else if (tanks.size) {
+            const other = pick([...tanks.keys()]);
+            tanks.set(other, nextVolume(tanks.get(other) as number) ?? (tanks.get(other) as number));
+          }
+        }
+      }
+      const torn = lowered(start, new Map([...region].map((i) => [i, random() < 0.8 ? 0 : (design.at[i] as number) - 1])));
       const made = await build({ at: torn, tanks }, cost * 1.03, kind === 'any' ? pick([0, 0.3, 0.7]) : 0, 12);
       if (!made) continue;
       const changed = new Set(made.at.flatMap((place, i) => (place > 0 && (region.has(i) || place > (design.at[i] as number)) ? [i] : [])));
-      const next = await trim(made, changed);
+      const touched = new Set([...made.tanks].flatMap(([node, volume]) => (design.tanks.get(node) === volume ? [] : [node])));
+      const next = await trim(made, changed, touched);
       const found = { cost: costOf(ground, next), design: next, outflow: 0 };
       if (found.cost < cost || random() < 0.05) now = found;
     }

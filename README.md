@@ -123,8 +123,9 @@ list: a price for each size of pipe by its length, a share more for depth, and a
 the page starts with are rough guesses, and the user's stay in the browser (`swmm-web.prices`).
 
 The search starts from the sizes of the tool above and from designs built up where the water comes out. It takes out of
-them whatever SWMM shows can go, then tears up a stretch of the best one, mends it another way, and keeps what comes out
-cheaper, until its minutes are over or it is stopped. A few engines stay loaded for it (`startEngines` in
+them whatever SWMM shows can go, then tears up a stretch of the best one or moves water from one tank to another, mends
+it another way, and keeps what comes out cheaper. Where nothing new comes of that for a while it goes on from another
+design, until its minutes are over, it is stopped, or there is nothing left to try. A few engines stay loaded for it (`startEngines` in
 `src/swmm/engine/run.ts`), one for each core but one. A new pipe is on the price list, keeps the cover that was asked
 for under the rim at both ends, since SWMM would otherwise raise the rim to its top and the flooding would be gone on
 paper only, and by default runs into no smaller round pipe. A tank is the junction made a storage node with a curve of
