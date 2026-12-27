@@ -460,7 +460,7 @@ the chart; it is set by either slider, by Play or by a click in the chart.
 - Two runs are compared part by part (`src/swmm/results/compare.ts`), and `src/swmm/app/versus.ts` puts it in words. A
   difference under 1% is left out, because SWMM's own tolerances move a number that far.
 - The engine is EPA's C code compiled to WebAssembly and run in a worker (`engine/`, `src/swmm/engine/`). EPA's Windows
-  build computes 550 of SWMM's divisions as multiplications; `engine/epa-arithmetic.json` lists them, read from the
+  build computes 548 of SWMM's divisions as multiplications; `engine/epa-arithmetic.json` lists them, read from the
   listing of Microsoft's compiler, and the build writes them into its copy of the source so that the engine rounds alike.
 - On 34 test models it stops at the same errors and gives the same warnings as EPA's Windows program. On 22 of the 32
   with results every saved number is the same to the last bit, and on four more a few differ in the last digit. The

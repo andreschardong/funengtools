@@ -1,18 +1,29 @@
 # Third-party notices
 
-## Rainfall data: Environment and Climate Change Canada
+## Rainfall data and weather stations: Environment and Climate Change Canada
 
-`src/data/stations.json`, `public/data/years/` and `src/storm/fixtures/` are derived from the *Engineering Climate
-Datasets* of Environment and Climate Change Canada (ECCC), IDF release 3.40, processed 2025-12-05.
+`src/data/stations.json`, `src/data/quiz.json`, `public/data/years/` and `src/shared/fixtures/eccc-amounts.json` are
+derived from the *Engineering Climate Datasets* of Environment and Climate Change Canada (ECCC), IDF release 3.40,
+processed 2025-12-05.
 
 > Contains information licensed under the
 > [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
 
 Source: <https://climate.weather.gc.ca/prods_servs/engineering_e.html>
 
+`public/data/weather-stations.json` is made from the list of climate stations and the hourly records of ECCC's
+[public data service](https://api.weather.gc.ca/), as they were on 2026-12-22. The page for Canadian weather data gets
+its records from the same service, straight to the visitor's browser.
+
+> Data Source: Environment and Climate Change Canada
+>
+> Contains information licenced under the
+> [Data Server End-use Licence](https://eccc-msc.github.io/open-data/en/licence/) of Environment and Climate Change
+> Canada.
+
 This project is independent. It is not affiliated with, or endorsed by, ECCC or the Government of Canada. The data has
-been reformatted, station names have been put in ordinary capitals, and two impossible yearly values (negative
-rainfall) are treated as missing.
+been reformatted, and the names in both lists of stations have been put in ordinary capitals. In the yearly records,
+two impossible values (negative rainfall) are treated as missing.
 
 ## Towns: GeoNames
 
@@ -22,8 +33,8 @@ provinces and coordinates of Canadian places, without census tracts and with Qu�
 
 ## Map outlines: Natural Earth
 
-`src/data/canada.json` is made from the 1:50m provinces and lakes of
-[Natural Earth](https://www.naturalearthdata.com/), projected and simplified. Natural Earth is in the public domain.
+`src/data/canada.json` is made from the 1:50m provinces of [Natural Earth](https://www.naturalearthdata.com/), in the
+version without the large lakes, projected and simplified. Natural Earth is in the public domain.
 
 ## Typeface: National Park
 
@@ -36,22 +47,24 @@ from [Fontsource](https://fontsource.org/fonts/national-park) and is served by t
 `src/swmm/engine/swmm.wasm` and `swmm.mjs` are the solver of the U.S. Environmental Protection Agency's
 [Storm Water Management Model](https://www.epa.gov/water-research/storm-water-management-model-swmm), version 5.2.4
 (tag `v5.2.4` of <https://github.com/USEPA/Stormwater-Management-Model>), compiled for the web as `engine/README.md`
-describes. EPA's own code is not changed. EPA released the source in the public domain and provides it "as is", without warranty.
+describes. EPA's code is changed in one way only: 548 of its 1,247 divisions are written as the multiplications that
+EPA's own build makes of them, so that the engine rounds there as EPA's program does. `engine/epa-arithmetic.json`
+lists each of them. EPA released the source in the public domain and provides it "as is", without warranty.
 
 This project is independent. It is not affiliated with, reviewed by or endorsed by EPA or the United States
 Government, and EPA's seal and logos are not used.
 
 The compiled engine also contains run-time code of [Emscripten](https://emscripten.org/) (MIT licence, copyright
 2010-2014 Emscripten authors) and of the [musl](https://musl.libc.org/) C library (MIT licence, copyright 2005-2020
-Rich Felker and others).
+Rich Felker and others). The text of the MIT licence is [below](#engine-of-the-epanet-page-epanet-22), under EPANET.
 
 ## Street map of the SWMM page: OpenStreetMap
 
 When a visitor asks for streets behind a model, the page shows map tiles from `tile.openstreetmap.org`, the servers of
 the [OpenStreetMap Foundation](https://osmfoundation.org/), under its
 [tile usage policy](https://operations.osmfoundation.org/policies/tiles/). The map data is © OpenStreetMap contributors
-and available under the [Open Database License](https://www.openstreetmap.org/copyright); the page says so on the map.
-No tile is stored in this repository or served by this site.
+and available under the [Open Database License](https://www.openstreetmap.org/copyright); the map shows this credit,
+with a link to the licence. No tile is stored in this repository or served by this site.
 
 ## Engine of the EPANET page: EPANET 2.2
 
@@ -59,7 +72,8 @@ No tile is stored in this repository or served by this site.
 <https://github.com/USEPA/EPANET2.2>), the program for water distribution networks that the U.S. Environmental Protection
 Agency [distributes](https://www.epa.gov/water-research/epanet). It is compiled for the web as `engine-epanet/README.md`
 describes. The solver's own code is not changed. The networks `Net1.inp`, `Net2.inp` and `Net3.inp` in
-`src/epanet/engine/fixtures/` come from the same project, <https://github.com/OpenWaterAnalytics/EPANET>.
+`src/epanet/engine/fixtures/` and `src/epanet/model/fixtures/` come from the same project,
+<https://github.com/OpenWaterAnalytics/EPANET>.
 
 This project is independent. It is not affiliated with, reviewed by or endorsed by EPA or the United States
 Government, and EPA's seal and logos are not used.
@@ -94,3 +108,8 @@ Shang, Yunier Soad, Markus Sunela, Tom Taxon, James Uber and Hyoungmin Woo. The 
 The compiled engine also contains run-time code of [Emscripten](https://emscripten.org/) (MIT licence, copyright
 2010-2014 Emscripten authors) and of the [musl](https://musl.libc.org/) C library (MIT licence, copyright 2005-2020
 Rich Felker and others).
+
+## Run-time code of the pages: Vite
+
+[Vite](https://vite.dev/), the program that builds the three sites, puts a few lines of its own into their scripts (MIT
+licence, copyright 2019-present VoidZero Inc. and Vite contributors; its text is above, under EPANET).

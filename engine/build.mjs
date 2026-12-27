@@ -59,7 +59,7 @@ if (!existsSync(join(emsdk, 'upstream/emscripten/emcc.py'))) {
 // Writes its settings into its own folder only.
 if (!existsSync(join(emsdk, '.emscripten'))) run(python(), [join(emsdk, 'emsdk.py'), 'activate', EMSCRIPTEN], { stdio: 'ignore' });
 
-// EPA builds its Windows program with fast floating point, and Microsoft's compiler then computes 550 of SWMM's divisions
+// EPA builds its Windows program with fast floating point, and Microsoft's compiler then computes 548 of SWMM's divisions
 // as multiplications: by 1/x where x divides more than once, by 1/1000 for 1000. A product can differ from the quotient in
 // its last digit, and SWMM's results follow that digit. epa-arithmetic.json lists every such place, read from the
 // compiler's own listing (engine/arithmetic). Written into a copy of the source, they make this compiler, which computes

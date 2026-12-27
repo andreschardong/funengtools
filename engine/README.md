@@ -12,7 +12,7 @@ Emscripten 7.0.5 into `engine/.build/`, checks both commits, and always makes th
 
 ## What is different from EPA's program
 
-EPA's code is compiled as it is, with one exception: 550 divisions are written as the multiplications that EPA's own
+EPA's code is compiled as it is, with one exception: 548 divisions are written as the multiplications that EPA's own
 build makes of them ([the same rounding](#the-same-rounding-as-epas-program), below). `shim.c` stands around it:
 
 - The run is cut in pieces, so that the page hears about progress.
@@ -42,11 +42,12 @@ multiplications:
 | in the tables of cross-sections, `x / delta` with `delta = 1 / (n - 1)`, and `x / (c * y)` | `x * (n - 1)`, and `x * ((1 / c) / y)` | 10 |
 
 A product is not always the number that the quotient is: the two can differ in the last of sixteen digits, and SWMM's
-results follow that digit. The other 697 divisions are left as they are written.
+results follow that digit. The other 699 divisions are left as they are written.
 
-`epa-arithmetic.json` lists the 550 places as edits, with the line before and after for a reader. `build.mjs` writes them
-into its own copy of the source before it compiles, and checks the hash of every file before and after. The clone of EPA's
-source is not touched. This compiler computes what the source says, so with the edits it rounds as EPA's program does.
+`epa-arithmetic.json` lists the 550 places as edits, with the line before and after for a reader. Two of the 548
+divisions run over two lines, and have a place for each line. `build.mjs` writes the edits into its own copy of the
+source before it compiles, and checks the hash of every file before and after. The clone of EPA's source is not
+touched. This compiler computes what the source says, so with the edits it rounds as EPA's program does.
 
 The list is read from the compiler and not guessed. `engine/arithmetic/` has the four steps:
 
