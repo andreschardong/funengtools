@@ -54,6 +54,10 @@ describe.each(Object.entries(pages))('what search engines and link previews read
   });
 });
 
+it('says in the footer of every page that nothing is guaranteed', () => {
+  for (const page of [...Object.values(pages), read('swmm-web/index.html'), read('epanet-web/index.html')]) expect(/<footer[\s\S]*<\/footer>/.exec(page)?.[0]).toContain('No guarantees: check the numbers before you rely on them.');
+});
+
 it('keeps the 404 page out of search results', () => {
   expect(meta(read('404.html'), 'robots')).toBe('noindex');
   expect(sitemap.match(/<loc>/g)).toHaveLength(Object.keys(pages).length);
