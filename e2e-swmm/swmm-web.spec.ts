@@ -1501,6 +1501,179 @@ test('forgets a run that was under way when another model takes its place, an em
   await expect(page.locator('#running')).toBeHidden();
 });
 
+test('keeps the results of a model that Undo or Redo brings back, and ends the run of the model in between', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  const { engines, running, hold } = await countEngines(page);
+  await open(page);
+  const flooding = page.locator('#tiles .tile').first();
+  await expect(flooding).toContainText('29 m³');
+  await expect.poll(running).toBe(0);
+  await runsAgain(page);
+  // The run of a larger pipe gets no order from here on: it is under way for as long as the test wants.
+  await hold(0);
+  await page.selectOption('#find', { label: 'P1' });
+  await type(page, 'Diameter', '0,6');
+  await expect.poll(running).toBe(1);
+  await expect(verdict(page)).toHaveText('Running maple-court.inp');
+  await expect(page.locator('#running')).toBeVisible();
+  // One step back by the keyboard, from the Stop button. The page has the results of this model already: they stay,
+  // the run that the page began of the other one ends, and the keyboard goes from the button that is gone to what the
+  // page says.
+  await page.locator('#stop').focus();
+  await page.keyboard.press('Control+z');
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await expect(verdict(page)).toBeFocused();
+  await expect(page.locator('#running')).toBeHidden();
+  await expect.poll(running).toBe(0);
+  await expect(page.locator('#more')).toContainText('10 of 11 pipes ran full. SWMM took');
+  await expect(flooding).toContainText('29 m³');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+
+  // And forward again, to a model that was run, while the run of the one from before has only begun.
+  await hold(null);
+  await page.click('#redo');
+  await expect(flooding).not.toContainText('29 m³', { timeout: 30_000 });
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  const larger = (await verdict(page).textContent()) ?? '';
+  expect(larger).toMatch(/flood/);
+  await runsAgain(page);
+  await hold(0);
+  await page.click('#undo');
+  await expect.poll(running).toBe(1);
+  // The keyboard is somewhere else than on the Stop button this time, and it is left there.
+  await page.locator('#find').focus();
+  await page.click('#redo');
+  await expect.poll(running).toBe(0);
+  await expect(verdict(page)).toHaveText(larger);
+  await expect(verdict(page)).not.toBeFocused();
+  await expect(flooding).not.toContainText('29 m³');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(page.locator('#running')).toBeHidden();
+
+  // A change is another matter. The page has no results of the new model, so its run of the model before gives way to
+  // a run of the new one, as it always did.
+  await page.selectOption('#find', { label: 'P1' });
+  await type(page, 'Diameter', '0,7');
+  await expect.poll(running).toBe(1);
+  const before = await engines();
+  await type(page, 'Diameter', '0,8');
+  await expect.poll(async () => (await engines()).filter((engine) => !before.includes(engine))).toHaveLength(1);
+  expect(await running()).toBe(1);
+
+  // With the box unticked meanwhile the page would not begin that run again, so it is left to end.
+  await page.locator('#auto').uncheck();
+  await page.click('#undo');
+  await page.click('#undo');
+  expect(await running()).toBe(1);
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+});
+
+test('lets a run that was asked for go on when Undo or Redo brings back another model, and runs that one after it', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  const { engines, running, hold, pass } = await countEngines(page);
+  await open(page);
+  const flooding = page.locator('#tiles .tile').first();
+  await expect(flooding).toContainText('29 m³');
+  await runsAgain(page);
+  await page.selectOption('#find', { label: 'P1' });
+  await type(page, 'Diameter', '0,6');
+  await expect(flooding).not.toContainText('29 m³', { timeout: 30_000 });
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  const larger = (await verdict(page).textContent()) ?? '';
+  expect(larger).toMatch(/flood/);
+  await expect.poll(running).toBe(0);
+  await runsAgain(page);
+  // One step back, and the page begins a run of that model. It gets no order from here on, and neither does the run
+  // that is asked for by hand in its place: that one is under way for as long as the test wants.
+  await hold(0);
+  await page.click('#undo');
+  await expect.poll(running).toBe(1);
+  const own = await engines();
+  await page.click('#run');
+  await expect(verdict(page)).toHaveText('Running maple-court.inp');
+  await expect.poll(async () => (await engines()).filter((engine) => !own.includes(engine))).toHaveLength(1);
+  // Forward again, to the model that the results on the page are of. Somebody asked for the run, so it goes on, and
+  // its Stop button stays.
+  await page.click('#redo');
+  expect(await running()).toBe(1);
+  await expect(page.locator('#running')).toBeVisible();
+  // It ends, and its results take the place of those of the model on the page.
+  await pass();
+  await expect(flooding).toContainText('29 m³', { timeout: 30_000 });
+  // So the page runs the model that is on it, by itself. Had that run taken over three seconds, the box would be
+  // unticked now, and ticking it runs the model as well.
+  await hold(null);
+  await runsAgain(page);
+  await pass();
+  await expect(verdict(page)).toHaveText(larger, { timeout: 30_000 });
+  await expect(flooding).not.toContainText('29 m³');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect(page.locator('#running')).toBeHidden();
+  await expect.poll(running).toBe(0);
+
+  // With the box unticked the page starts no run itself. The one that was asked for goes on through a step forward
+  // and a step back, and its results are those of the model that it began with.
+  await page.locator('#auto').uncheck();
+  await hold(0);
+  await page.click('#undo');
+  await expect(verdict(page)).toHaveText('The model changed');
+  await page.click('#run');
+  await expect(verdict(page)).toHaveText('Running maple-court.inp');
+  await expect.poll(running).toBe(1);
+  await page.click('#redo');
+  await page.click('#undo');
+  expect(await running()).toBe(1);
+  await hold(null);
+  await pass();
+  await expect(verdict(page)).toHaveText('3 nodes flood', { timeout: 30_000 });
+  await expect(flooding).toContainText('29 m³');
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect.poll(running).toBe(0);
+});
+
+test('runs a model with its file when Undo brings it back with results from before the file', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  const { engines, running, hold, pass } = await countEngines(page);
+  await open(page);
+  await page.setInputFiles('#files', fixture('ditch.inp'));
+  await expect(verdict(page)).toHaveText('SWMM stopped at an error', { timeout: 30_000 });
+  await expect.poll(running).toBe(0);
+  await runsAgain(page);
+  // The file that the model reads comes. The run with it gets no order: it is under way for as long as the test wants.
+  await hold(0);
+  await page.setInputFiles('#files', fixture('field.dat'));
+  await expect(verdict(page)).toHaveText('Running ditch.inp');
+  const withFile = await engines();
+  expect(withFile).toHaveLength(1);
+  // A change, and the page's own run of the changed model takes the place of the run with the file.
+  await page.selectOption('#find', { label: 'Ditch_1' });
+  await type(page, 'Roughness (Manning’s n)', '0.03');
+  await expect.poll(async () => (await engines()).filter((engine) => !withFile.includes(engine))).toHaveLength(1);
+  // One step back. The results on the page are of this model, but from before its file: they do not say what it does
+  // now, so the run under way is not ended for them.
+  await page.click('#undo');
+  expect(await running()).toBe(1);
+  // That run ends, and its results are not of the model on the page.
+  await pass();
+  await expect(page.locator('#desk')).toHaveClass(/is-stale/, { timeout: 30_000 });
+  // So the page runs the model that is on it, with the file this time. Had that run taken over three seconds, the box
+  // would be unticked now, and ticking it runs the model as well.
+  await hold(null);
+  await runsAgain(page);
+  await pass();
+  await expect(verdict(page)).toHaveText(/flood/, { timeout: 30_000 });
+  await expect(page.locator('#warnings li.is-error')).toHaveCount(0);
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+  await expect.poll(running).toBe(0);
+  const withIt = (await verdict(page).textContent()) ?? '';
+  // Every run from here on is with the file, so a step forward and a step back are as they are for any model.
+  await runsAgain(page);
+  await hold(0);
+  await page.click('#redo');
+  await expect.poll(running).toBe(1);
+  await page.click('#undo');
+  await expect.poll(running).toBe(0);
+  await expect(verdict(page)).toHaveText(withIt);
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+});
+
 test('leaves the keyboard in a field when a run ends, and takes whoever waited to the result', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
   await open(page);
   // Two days of one-second steps: a run long enough to start typing in.
@@ -3913,16 +4086,18 @@ test('finds the cheapest fix for the flooding: answers with a price, one of them
 });
 
 /** What a page that counts its engines has more than another: see `countEngines`. */
-type Counting = Window & { enginesNow: () => number[]; holdRuns: (after: number | null) => void };
+type Counting = Window & { enginesNow: () => number[]; holdRuns: (after: number | null) => void; passRuns: () => void };
 
 /**
  * SWMM runs in threads of its own. The page counts them where it makes one and where it ends one, each by a number
  * of its own, so a test knows at once which are left. It can also keep the orders for a run back, after so many more
- * of them: an engine that has none of its order never comes back with a result. Called before the page is opened.
+ * of them: an engine that has none of its order never comes back with a result, unless the test passes on what was
+ * kept back. Called before the page is opened.
  */
-async function countEngines(page: Page): Promise<{ engines: () => Promise<number[]>; running: () => Promise<number>; hold: (after: number | null) => Promise<void> }> {
+async function countEngines(page: Page): Promise<{ engines: () => Promise<number[]>; running: () => Promise<number>; hold: (after: number | null) => Promise<void>; pass: () => Promise<void> }> {
   await page.addInitScript(() => {
     const live = new Map<Worker, number>();
+    const kept: (() => void)[] = [];
     let [made, left] = [0, Number.POSITIVE_INFINITY];
     class Counted extends Worker {
       constructor(url: string | URL, options?: WorkerOptions) {
@@ -3937,12 +4112,21 @@ async function countEngines(page: Page): Promise<{ engines: () => Promise<number
       }
 
       override postMessage(message: unknown, options?: Transferable[] | StructuredSerializeOptions): void {
-        if (left <= 0) return;
+        const post = (): void => super.postMessage(message, options as StructuredSerializeOptions);
+        if (left <= 0) {
+          kept.push(post);
+          return;
+        }
         left -= 1;
-        super.postMessage(message, options as StructuredSerializeOptions);
+        post();
       }
     }
-    const counting: Pick<Counting, 'enginesNow' | 'holdRuns'> = { enginesNow: () => [...live.values()], holdRuns: (after) => { left = after ?? Number.POSITIVE_INFINITY; } };
+    const counting: Pick<Counting, 'enginesNow' | 'holdRuns' | 'passRuns'> = {
+      enginesNow: () => [...live.values()],
+      holdRuns: (after) => { left = after ?? Number.POSITIVE_INFINITY; },
+      // An engine that was ended meanwhile takes no order any more.
+      passRuns: () => { for (const post of kept.splice(0)) post(); },
+    };
     Object.assign(window, { Worker: Counted }, counting);
   });
   const engines = (): Promise<number[]> => page.evaluate(() => (window as unknown as Counting).enginesNow());
@@ -3950,6 +4134,7 @@ async function countEngines(page: Page): Promise<{ engines: () => Promise<number
     engines,
     running: async () => (await engines()).length,
     hold: (after) => page.evaluate((so) => (window as unknown as Counting).holdRuns(so), after),
+    pass: () => page.evaluate(() => (window as unknown as Counting).passRuns()),
   };
 }
 

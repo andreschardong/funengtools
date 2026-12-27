@@ -223,6 +223,13 @@ let versionsMade = 0;
 let versionsRunning = false;
 let against: Against | null = null;
 let runner: AbortController | null = null;
+/** The model of the run under way, when the page began that run by itself. Nobody asked for it. */
+let unasked: Doc | null = null;
+/**
+ * A file came for the model after the results on the page, so those are of the model without it. The next run that
+ * ends is with it.
+ */
+let refiled = false;
 /** A run that somebody is watching: the page says what it does. */
 let watched = false;
 let auto = true;
@@ -327,6 +334,7 @@ async function load(chosenFiles: Iterable<File>): Promise<void> {
   } else if (project && !project.example) {
     // More files for the model that is already here.
     for (const { name, bytes } of others) project.files.set(name, bytes);
+    refiled = true;
     // What a search for the cheapest fix said was said without these files.
     leaveFix();
     void run(true);
@@ -485,10 +493,22 @@ function changed(note: string): void {
   message = note;
   keepSoon();
   clearTimeout(pending);
-  if (auto && !fresh() && troubleOf(modelNow()).length === 0) pending = window.setTimeout(() => void run(false), 450);
+  // Undo, Redo or a kept version brought back the model that the results on the page are of, while the page ran the
+  // model in between by itself. That run has nothing to say any more: its results would take the place of these.
+  // The page begins it again if its model comes back. A run that somebody asked for is theirs, and goes on.
+  const gone = auto && runner !== null && unasked !== null && unasked !== project.doc && fresh() && !refiled;
+  const onStop = gone && byId('running').contains(document.activeElement);
+  if (gone) {
+    runner?.abort(new DOMException('Replaced', 'AbortError'));
+    runner = null;
+    watched = false;
+    show('running', false);
+  } else runSoon();
   refresh();
   showState();
   showChosen();
+  // The Stop button went with its run: whoever had the keyboard there is taken to the results.
+  if (onStop) byId('verdict').focus();
 }
 
 function step(from: Doc[], to: Doc[], word: string): void {
@@ -504,6 +524,12 @@ const redo = (): void => step(future, past, 'Done again');
 
 // ---------------------------------------------------------------- the run
 
+/** Runs the model in a moment, where the box says so and the results on the page are not of it. */
+function runSoon(): void {
+  clearTimeout(pending);
+  if (auto && !fresh() && troubleOf(modelNow()).length === 0) pending = window.setTimeout(() => void run(false), 450);
+}
+
 async function run(byHand: boolean): Promise<void> {
   if (!project) return;
   clearTimeout(pending);
@@ -513,6 +539,7 @@ async function run(byHand: boolean): Promise<void> {
   // Where the keyboard is when the run is asked for. Its result takes the keyboard only from there.
   const asker = document.activeElement;
   const { doc, files, name } = project;
+  unasked = byHand ? null : doc;
   const bar = byId<HTMLProgressElement>('progress');
   bar.value = 0;
   // The page says what a run does when somebody asked for it, or when it takes a while. A quick run after a change
@@ -559,11 +586,15 @@ async function run(byHand: boolean): Promise<void> {
   runner = null;
   watched = false;
   show('running', false);
+  const had = fresh();
   finish(doc, result);
   if (result.seconds > PATIENCE && auto) {
     auto = false;
     byId<HTMLInputElement>('auto').checked = false;
   }
+  // The page had the results of the model that is on it, and these are of another one: somebody went back to that
+  // model while a run of this one went on. No change is left to start a run, so the end of this one does.
+  if (had) runSoon();
   // Whoever asked and waited is taken to the result. Whoever went on meanwhile, into a field of the form say, is
   // left there: a number that is half typed must not lose its keyboard to a run that ends.
   const at = document.activeElement;
@@ -603,6 +634,8 @@ function finish(doc: Doc, result: RunResult): void {
   byId<HTMLDetailsElement>('report-part').open = false;
   byId('report').textContent = '';
   outcome = outcomeOf(doc, result);
+  // A run that ends here began after the last file came: that one ended every run before it.
+  refiled = false;
   if (outcome.done) {
     cursor = -1;
     showTiles();
