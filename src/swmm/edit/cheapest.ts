@@ -3,14 +3,15 @@
 // the designs that hold the one that costs least by the user's prices is kept. The search starts from designs that hold,
 // takes out of them whatever SWMM shows can go, tears up a part, mends it another way, and keeps what came out cheaper.
 // It proves nothing: there may be a cheaper design that it did not come upon.
-import { isDynamic, isMetric, key, numberOf, numberRead, optionOf, rowsOf } from '../../compare/model';
+import { flowUnits, isDynamic, isMetric, key, numberOf, numberRead, optionOf, rowsOf } from '../../compare/model';
 import type { Model, Section } from '../../compare/model';
 import { dayRead } from '../../compare/rain';
 import type { Report } from '../results/report';
 import { addRows, changeRows, modelOf, replaceRows, rowsNamed, setLines } from './doc';
 import type { Doc } from './doc';
-import { rowOf, write } from './objects';
-import { bottomOf, endLevel, rimOf } from './pipes';
+import { HOME, find, rowOf, write } from './objects';
+import type { Ref } from './objects';
+import { bottomOf, endLevel } from './pipes';
 import { diameterOf, inFile, ratiosOf, resized, sizePipes } from './sizing';
 import type { Resize } from './sizing';
 import { freeName } from './tables';
@@ -43,7 +44,7 @@ export interface Wish {
 /** The depth to the bottom of a pipe that its price includes, in metres or feet. */
 export const freeDepth = (metric: boolean): number => (metric ? 2.5 : 8);
 /** The least depth of a manhole that a tank can stand at. */
-const tankDepth = (metric: boolean): number => (metric ? 1.8 : 6);
+export const tankDepth = (metric: boolean): number => (metric ? 1.8 : 6);
 /** The volumes that the search tries, in cubic metres or cubic feet. */
 const VOLUMES = { metric: [50, 100, 150, 200, 300, 400, 600, 800, 1000, 1400, 2000, 3000], us: [2000, 4000, 6000, 8000, 10000, 15000, 20000, 30000, 40000, 50000, 75000, 100000] } as const;
 /** The surface of a manhole, which a tank has below the top of its pipes: SWMM's own 12.566 ft². */
@@ -57,16 +58,36 @@ const LOST = 2;
  * for, and one that is kept has to hold what was asked for and a little less as well.
  */
 const [SPARE, AROUND] = [1.01, [1, 0.98]] as const;
-/** SWMM prints the peak at an outfall with two decimals, so two of them are compared no closer than that. */
-const STEP = 0.01;
+/**
+ * SWMM prints the peak at an outfall with two decimals, and with three where the flow is in CMS or MGD (statsrpt.c),
+ * so two peaks are compared no closer than that.
+ */
+export const stepOf = (model: Model): number => (['CMS', 'MGD'].includes(flowUnits(model)) ? 0.001 : 0.01);
+/**
+ * The most that an outfall may carry at its peak, where it has this peak as the model is and may have this share more.
+ * One step of the report comes on top, since two peaks that are next to the same can be printed a step apart, and a
+ * hair of it more: the sum of a peak and a step is not always the number that SWMM prints for the peak one step
+ * higher.
+ */
+export const capOf = (peak: number, rise: number, step: number): number => peak * (1 + rise) + step * 1.001;
+/**
+ * Two diameters this close are one size, in metres or feet. A file has 10 inches as 0.8333 ft or as 0.83, and 375 mm
+ * as 0.38 m: the pipe of the list that is as large as the one in the ground is no new pipe, and costs nothing.
+ */
+const SAME = 0.0051;
 
 /** Rough prices to start from, for a pipe laid in a street: 15 dollars for each inch of its diameter and each foot of its length. */
 export const roughPrices = (metric: boolean, sizes: readonly number[]): PipePrice[] => sizes.map((size) => ({ size, price: metric ? Math.round((size * 15 * 3.28084) / 25.4 / 10) * 10 : size * 15 }));
 
-/** A number of a price list: a sign for money and commas between thousands are left out, and a comma before a fraction is a point. */
-function priceOf(word: string): number {
-  const bare = word.replace(/[$€£]/g, '');
-  return Number(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(bare) ? bare.replaceAll(',', '') : bare.replace(',', '.'));
+/**
+ * A number as somebody typed it, in the price list or in a field of the tool. A sign for money is left out, and so are
+ * commas or spaces between thousands: "100,000" is a hundred thousand, and "0,125" is an eighth. Not a number for
+ * nothing at all.
+ */
+export function amountOf(typed: string): number {
+  const bare = typed.replace(/[$€£]/g, '').trim();
+  if (bare === '') return Number.NaN;
+  return Number(/^[1-9]\d{0,2}([,\s]\d{3})+(\.\d*)?$/.test(bare) ? bare.replace(/[,\s]/g, '') : bare.replace(',', '.'));
 }
 /** The price list as somebody typed or pasted it: a size and its price on each line. In rising order, the last word on a size counts. */
 export function readPrices(typed: string): PipePrice[] | null {
@@ -74,7 +95,7 @@ export function readPrices(typed: string): PipePrice[] | null {
   for (const line of typed.split(/\r\n|\n|\r/)) {
     const words = line.split(/[\s;]+/).filter((word) => word !== '');
     if (words.length === 0) continue;
-    const [size, price] = [Number((words[0] as string).replace(',', '.')), priceOf(words[1] ?? '')];
+    const [size, price] = [amountOf(words[0] as string), amountOf(words[1] ?? '')];
     if (words.length !== 2 || !Number.isFinite(size) || size <= 0 || !Number.isFinite(price) || price <= 0) return null;
     found.set(size, price);
   }
@@ -148,6 +169,11 @@ interface Pipe {
   /** The largest diameter that has the least cover over it, and whether the pipe is one of those that may change. */
   room: number;
   mayChange: boolean;
+  /**
+   * Whether nodes without a depth in the file are all that keeps it as it is: with a depth at each of them, it would
+   * have the next size of the list.
+   */
+  held: boolean;
 }
 interface Spot { id: string; bottom: number; depth: number; init: string; sur: string }
 /** What the search needs of a model, worked out once. Nodes go by their names in capitals. */
@@ -159,20 +185,53 @@ export interface Ground {
   entering: ReadonlyMap<string, readonly number[]>;
   /** Every way on from a node, through links of any kind. The number is that of a round pipe, or -1. */
   onward: ReadonlyMap<string, readonly { pipe: number; to: string }[]>;
-  /** The junctions that a tank can stand at. */
+  /** The junctions that a tank can stand at, and how many there would be of them were tanks asked for. */
   spots: ReadonlyMap<string, Spot>;
+  places: number;
+  /** Whether less cover than was asked for would give a pipe a larger size. */
+  lessCover: boolean;
+  /**
+   * The nodes without a depth in the file that keep pipes as they are, by their names there. Those of such a pipe
+   * itself, where they leave too little room for its next size, and those of the pipes that it runs into, which would
+   * have to be as large, where no new pipe runs into a smaller one.
+   */
+  rimless: readonly string[];
   volumes: readonly number[];
   wish: Wish;
 }
 /** For each pipe the place of its size among those it can have, and the volume of each tank by the name of its node. */
 export interface Design { at: readonly number[]; tanks: ReadonlyMap<string, number> }
 
-const push = <T>(map: Map<string, T[]>, name: string, value: T): void => {
+const push = <K, T>(map: Map<K, T[]>, name: K, value: T): void => {
   const own = map.get(name);
   if (own) own.push(value);
   else map.set(name, [value]);
 };
 const LINKS: readonly Section[] = ['CONDUITS', 'PUMPS', 'ORIFICES', 'WEIRS', 'OUTLETS'];
+
+/** Where a divider has its depth in its line: after what its way of dividing takes. */
+const DIVIDER_DEPTH: Readonly<Record<string, number>> = { OVERFLOW: 4, CUTOFF: 5, TABULAR: 5, WEIR: 7 };
+/** The depth that a node has in the file, where it has one over 0. An outfall has none. */
+function depthOf(model: Model, { kind, id }: Ref): number | null {
+  if (kind === 'outfall') return null;
+  const row = rowOf(model, HOME[kind], id);
+  const depth = numberOf(row?.[kind === 'divider' ? DIVIDER_DEPTH[key(row?.[3] ?? '')] ?? 4 : 2]);
+  return depth !== null && depth > 0 ? depth : null;
+}
+/**
+ * How high a conduit stands over the level of its end, as SWMM takes it (xsect.c, link.c). A pipe with sediment in it
+ * has its top where the pipe has it. A channel by a transect or a street has its height elsewhere, and an ellipse or
+ * an arch of a standard size has it in a table, by a code: those count as nothing here, which leaves less room, not
+ * more.
+ */
+function heightOf(model: Model, id: string): number {
+  const shape = rowOf(model, 'XSECTIONS', id);
+  const form = key(shape?.[1] ?? '');
+  if (!shape || ['IRREGULAR', 'STREET', 'DUMMY'].includes(form)) return 0;
+  // SWMM reads a code where the second number is 0, or where the third is over 0.
+  if (['HORIZ_ELLIPSE', 'VERT_ELLIPSE', 'ARCH'].includes(form) && ((numberOf(shape[3]) ?? 0) === 0 || (numberOf(shape[4]) ?? 0) > 0)) return 0;
+  return Math.max(numberOf(shape[2]) ?? 0, 0);
+}
 
 /** Goes over the ground: which pipes among those named can be larger and how large, and where a tank could stand. */
 export function survey(doc: Doc, ids: readonly string[], wish: Wish): Ground {
@@ -183,6 +242,32 @@ export function survey(doc: Doc, ids: readonly string[], wish: Wish): Ground {
   const list = prices.pipes.map(({ size, price }) => ({ size: inFile(model, size), price }));
   const rows = rowsOf(model, 'CONDUITS').filter((row) => row[0] !== undefined && diameterOf(model, row[0]) !== null);
   const [leaving, entering] = [new Map<string, number[]>(), new Map<string, number[]>()];
+  // The top of the highest conduit at each node, by its name in capitals. SWMM takes the top of the highest link for
+  // the rim of a node that has no depth of its own (link.c), so a larger pipe there would only raise the rim with it.
+  // A weir or an orifice that stands higher than the conduits is left out here, which leaves less room, not more.
+  const tops = new Map<string, number>();
+  for (const row of rowsOf(model, 'CONDUITS')) {
+    const height = heightOf(model, row[0] ?? '');
+    for (const [node, offset] of [[row[1], row[5]], [row[2], row[6]]]) {
+      const level = endLevel(model, node ?? '', offset);
+      if (level !== null) tops.set(key(node ?? ''), Math.max(tops.get(key(node ?? '')) ?? level, level + height));
+    }
+  }
+  /**
+   * What one end of a pipe has over its bottom: up to the rim, how deep it lies where the file says where the ground
+   * is, and the name of its node where that one has its rim from its pipes.
+   */
+  const over = (node: string, offset: string | undefined): { room: number; depth: number | null; bare: string | null } => {
+    const [ref, level, bottom] = [find(model, 'node', node), endLevel(model, node, offset), bottomOf(model, node)];
+    // An outfall has no rim, and neither has a node that the file does not have: SWMM stops at that one.
+    if (!ref || level === null || bottom === null || ref.kind === 'outfall') return { room: Number.POSITIVE_INFINITY, depth: null, bare: null };
+    const depth = depthOf(model, ref);
+    // A storage node keeps the depth that it has, unless it may be surcharged: without one its rim is at its bottom
+    // here, and no pipe gets larger there.
+    if (depth === null && ref.kind === 'storage') return { room: bottom - level, depth: null, bare: null };
+    if (depth === null) return { room: (tops.get(key(node)) ?? level) - level, depth: null, bare: ref.id };
+    return { room: bottom + depth - level, depth: bottom + depth - level, bare: null };
+  };
   const found = rows.map((row, i) => {
     const [id, from, to] = [row[0] as string, row[1] ?? '', row[2] ?? ''];
     push(leaving, key(from), i);
@@ -190,52 +275,86 @@ export function survey(doc: Doc, ids: readonly string[], wish: Wish): Ground {
     const base = diameterOf(model, id) as number;
     // The top of a pipe stays under the rim at both ends. SWMM would raise the rim to it, and a manhole that stands
     // higher than the street floods in no model.
-    const ends = [[from, row[5]], [to, row[6]]].map(([node, offset]) => {
-      const [level, rim] = [endLevel(model, node as string, offset), rimOf(model, node as string)];
-      return { room: level === null || rim === null ? Number.POSITIVE_INFINITY : rim - level };
-    });
+    const ends = [over(from, row[5]), over(to, row[6])];
     const room = Math.min(...ends.map((end) => end.room)) - cover;
-    const depths = ends.map((end) => end.room).filter(Number.isFinite);
+    // The room that it has by the nodes that have a depth of their own.
+    const firm = Math.min(...ends.map((end) => (end.bare === null ? end.room : Number.POSITIVE_INFINITY))) - cover;
+    const depths = ends.flatMap((end) => (end.depth === null ? [] : [end.depth]));
     const deep = depths.length ? depths.reduce((sum, depth) => sum + depth, 0) / depths.length : 0;
     const barrels = Math.max(numberOf(rowOf(model, 'XSECTIONS', id)?.[6]) ?? 1, 1);
     const factor = (numberOf(row[3]) ?? 0) * barrels * (1 + prices.deeper * Math.max(deep - freeDepth(metric), 0));
-    return { id, from: key(from), to: key(to), base, factor, room, mayChange: wanted.has(key(id)) };
+    return { id, from: key(from), to: key(to), base, factor, room, firm, ends, mayChange: wanted.has(key(id)) };
   });
-  // The largest that each pipe can be. A new pipe runs into none that is smaller, so it is no larger than what the pipes
-  // after it can become, and that goes on up the network until nothing changes.
-  const most = found.map(({ base, room, mayChange }) => list.reduce((best, { size }) => (mayChange && size <= room + 1e-9 ? Math.max(best, size) : best), base));
-  if (wish.downstream) {
-    for (let again = true; again;) {
-      again = false;
-      found.forEach(({ to, base }, i) => {
-        const after = (leaving.get(to) ?? []).filter((j) => j !== i).map((j) => most[j] as number);
-        const limit = Math.min(...after);
-        if ((most[i] as number) <= base + 1e-9 || (most[i] as number) <= limit + 1e-9) return;
-        most[i] = list.reduce((best, { size }) => (size <= limit + 1e-9 ? Math.max(best, size) : best), base);
-        again = true;
-      });
+  // The largest that each pipe can be for the room that it has. A new pipe runs into none that is smaller, so it is no
+  // larger than what the pipes after it can become, and that goes on up the network until nothing changes: each pipe
+  // is looked at once, and again whenever a pipe that it runs into got smaller.
+  const mostFor = (rooms: readonly number[]): number[] => {
+    const most = found.map(({ base, mayChange }, i) => list.reduce((best, { size }) => (mayChange && size <= (rooms[i] as number) + 1e-9 ? Math.max(best, size) : best), base));
+    if (!wish.downstream) return most;
+    const queue = found.map((_, i) => i);
+    for (let i = queue.pop(); i !== undefined; i = queue.pop()) {
+      const { from, to, base } = found[i] as (typeof found)[number];
+      let limit = Number.POSITIVE_INFINITY;
+      for (const j of leaving.get(to) ?? []) if (j !== i) limit = Math.min(limit, most[j] as number);
+      if ((most[i] as number) <= base + SAME || (most[i] as number) <= limit + SAME) continue;
+      most[i] = list.reduce((best, { size }) => (size <= limit + SAME ? Math.max(best, size) : best), base);
+      for (const j of entering.get(from) ?? []) if (j !== i) queue.push(j);
+    }
+    return most;
+  };
+  const most = mostFor(found.map(({ room }) => room));
+  // And the largest that each could be with a depth at every node that has none.
+  const freed = found.some(({ room, firm }) => firm > room) ? mostFor(found.map(({ firm }) => firm)) : most;
+  // And whether one would be larger with no cover over it at all.
+  const lessCover = cover > 0 && mostFor(found.map(({ room }) => room + cover)).some((size, i) => size > (most[i] as number) + SAME);
+  // The pipes that stay as they are, and would not with a depth at every node, by the next size of the list, which
+  // each of them would have then.
+  const kept = new Map<number, number[]>();
+  const pipes = found.map(({ base, firm: _firm, ends: _ends, ...pipe }, i): Pipe => {
+    const within = (limit: number): PipePrice[] => list.filter(({ size }) => size > base + SAME && size <= limit + 1e-9);
+    const larger = within(most[i] as number);
+    const next = Math.min(...within(freed[i] as number).map(({ size }) => size));
+    const held = larger.length === 0 && Number.isFinite(next);
+    if (held) push(kept, next, i);
+    return { ...pipe, held, sizes: [base, ...larger.map(({ size }) => size)], costs: [0, ...larger.map(({ price }) => price * pipe.factor)] };
+  });
+  // The nodes without a depth that keep them from that size: their own, where they leave too little room for it, and
+  // those of the pipes that they run into, which would have to be as large. The way down is gone once for each size,
+  // from all the pipes that it is the next size of, so a long sewer without a depth at any node takes no longer.
+  const rimless = new Map<string, string>();
+  for (const [size, starts] of kept) {
+    const seen = new Set(starts);
+    for (let at = 0; at < starts.length; at += 1) {
+      const i = starts[at] as number;
+      const { ends, to } = found[i] as (typeof found)[number];
+      for (const end of ends) if (end.bare !== null && end.room - cover < size - 1e-9) rimless.set(key(end.bare), end.bare);
+      if (!wish.downstream) continue;
+      for (const j of leaving.get(to) ?? []) {
+        if (seen.has(j) || (most[j] as number) >= size - SAME || (freed[j] as number) < size - SAME) continue;
+        seen.add(j);
+        starts.push(j);
+      }
     }
   }
-  const pipes = found.map(({ base, ...pipe }, i): Pipe => {
-    const larger = list.filter(({ size }) => size > base + 1e-9 && size <= (most[i] as number) + 1e-9);
-    return { ...pipe, sizes: [base, ...larger.map(({ size }) => size)], costs: [0, ...larger.map(({ price }) => price * pipe.factor)] };
-  });
 
   const number = new Map(pipes.map(({ id }, i) => [key(id), i]));
   const onward = new Map<string, { pipe: number; to: string }[]>();
   for (const section of LINKS) for (const row of rowsOf(model, section)) if (row[2] !== undefined) push(onward, key(row[1] as string), { pipe: section === 'CONDUITS' ? number.get(key(row[0] as string)) ?? -1 : -1, to: key(row[2]) });
 
-  // A tank stands where the pipes that may change start or end.
-  const spots = new Map<string, Spot>();
-  if (wish.tanks && noTanks(model) === null) {
+  // A tank stands where the pipes that may change start or end, at a junction that is deep enough. The places are
+  // counted also where no tank was asked for: the page then knows whether tanks are a way out.
+  const [spots, places] = [new Map<string, Spot>(), new Set<string>()];
+  if (noTanks(model) === null) {
     const near = new Set(pipes.flatMap(({ from, to, mayChange }) => (mayChange ? [from, to] : [])));
     for (const row of rowsOf(model, 'JUNCTIONS')) {
       const [id, depth] = [row[0] ?? '', numberOf(row[2])];
       const bottom = bottomOf(model, id);
-      if (near.has(key(id)) && bottom !== null && depth !== null && depth >= tankDepth(metric)) spots.set(key(id), { id, bottom, depth, init: row[3] ?? '0', sur: row[4] ?? '0' });
+      if (!near.has(key(id)) || bottom === null || depth === null || depth < tankDepth(metric)) continue;
+      places.add(key(id));
+      if (wish.tanks) spots.set(key(id), { id, bottom, depth, init: row[3] ?? '0', sur: row[4] ?? '0' });
     }
   }
-  return { doc, metric, pipes, leaving, entering, onward, spots, volumes: metric ? VOLUMES.metric : VOLUMES.us, wish };
+  return { doc, metric, pipes, leaving, entering, onward, spots, places: places.size, lessCover, rimless: [...rimless.values()], volumes: metric ? VOLUMES.metric : VOLUMES.us, wish };
 }
 
 export const untouched = (ground: Ground): Design => ({ at: ground.pipes.map(() => 0), tanks: new Map() });
@@ -333,16 +452,50 @@ export interface Found {
   sized: { cost: number; pipes: number; bare: number; nodes: number } | null;
   /** Where no design held: the nodes that still flood in the one that came nearest. */
   nearest: string[];
-  /** Where only designs with tanks held: the nodes that still flood in the one of pipes alone that came nearest. */
+  /**
+   * Where no design of pipes alone held, whether or not one with a tank did: the nodes that still flood in the one of
+   * pipes alone that came nearest, and how much water comes out of them there. That volume tells which of two
+   * searches of one question came nearer.
+   */
   alone: string[];
+  aloneVolume: number;
   /**
    * Where the limit for the outfalls is what a kind of design has no answer for: of the designs of that kind that kept
-   * every node dry, the one that raises a peak the least, with the outfall that it raises most and by what share.
+   * every node dry, the one that raises a peak the least, with the outfall that it raises most and by what share. It
+   * is said of every design where none held, and of pipes alone where only designs with tanks did. `aloneLimited` is
+   * of pipes alone in both, so that two searches of one question can be taken together.
    */
   limited: Rise | null;
-  /** The run in which the cheapest design was found, and whether the search came to its own end before it was stopped. */
+  aloneLimited: Rise | null;
+  /**
+   * The run in which the latest of the answers was found, or 0 where they are all ones that the search began with, and
+   * whether the search came to its own end: it was not stopped, and SWMM got through every run.
+   */
   last: number;
   ended: boolean;
+  /** The pipes that only nodes without a depth in the file keep as they are: how many, and those nodes. */
+  rimless: { pipes: number; nodes: string[] };
+  /**
+   * Whether tanks were part of the search, and at how many junctions of these pipes one could stand: none where the
+   * model can have no tanks.
+   */
+  tanks: { tried: boolean; places: number };
+  /** Whether less cover over the pipes than was asked for would give one of them a larger size. */
+  lessCover: boolean;
+  /**
+   * Whether the search has judged the answers that it began with: SWMM got through each of them that is a design
+   * under these prices and rules, and the search has a verdict of its own, on one design at the least or that there is
+   * none to try. An answer that is no design under them is no answer to this question, whatever SWMM makes of it.
+   * Where the search was stopped before, or SWMM did not get through one of those runs, or through the model as it
+   * is under the rain that they are tried with, which gives the peaks of a limit at the outfalls, it says nothing of
+   * the answers that are not among its own.
+   */
+  judged: boolean;
+  /**
+   * The runs that SWMM did not get through, and what it said of the first of them. Nothing where it got through all.
+   */
+  failed: { runs: number; problem: string } | null;
+  /** Why SWMM did not run the model as it is. */
   problem?: string;
 }
 export interface Progress { runs: number; best: { cost: number; pipes: number; tanks: number } | null }
@@ -354,6 +507,11 @@ export interface Hunt {
   /** Whether there is time for more. */
   more: () => boolean;
   random?: () => number;
+  /**
+   * How a lane lets go where it has no run of SWMM to wait for, so that whoever stops the search gets a turn. A timer,
+   * which lets the page draw and hear a button, unless something else is given.
+   */
+  pause?: () => Promise<void>;
   onNews?: (progress: Progress) => void;
   /** Answers of an earlier search of the same model. The search goes on from them, so what it ends with is no dearer. */
   from?: readonly Answer[];
@@ -396,10 +554,13 @@ export async function check(answer: Doc, margin: number, run: (doc: Doc) => Prom
   return { own: own.floods.length, beyond: more && more.problem === null ? { margin: far, nodes: more.floods.length, volume: more.volume } : null };
 }
 
-export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { run, lanes, more, random = chance(1), onNews = () => {}, from = [] }: Hunt): Promise<Found> {
+const timer = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve); });
+
+export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { run, lanes, more, random = chance(1), pause = timer, onNews = () => {}, from = [] }: Hunt): Promise<Found> {
   const ground = survey(doc, ids, wish);
   const { pipes, leaving, entering, onward, spots, volumes } = ground;
   const rainy = hasRain(modelOf(doc));
+  const step = stepOf(modelOf(doc));
   const rained = (share: number): Doc => bare(withRain(doc, rainy ? (1 + wish.margin) * share : 1));
   const asked = rained(1);
   const test = rainy ? rained(SPARE) : asked;
@@ -409,12 +570,20 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
   const best: Record<Kind, Held | null> = { any: null, pipes: null };
   const near: Record<Kind, { volume: number; nodes: string[] } | null> = { any: null, pipes: null };
   const least: Record<Kind, Rise & { design: Design } | null> = { any: null, pipes: null };
-  let found = 0;
+  // The run in which the best design of each kind was found.
+  const latest: Record<Kind, number> = { any: 0, pipes: 0 };
+  // The designs that have their verdict: the model as it is, with nothing new in it, is none.
+  let tried = 0;
+  let trouble: Found['failed'] = null;
+  const losses = (): number => trouble?.runs ?? 0;
+  // How many of those lost runs another run of the same model made good. They are counted and named like the others,
+  // and no verdict is the worse for them.
+  let madeGood = 0;
   // The most that each outfall may carry at its peak, under the rain that was asked for and under the rain that designs
   // are tried with. Nothing where the peaks may rise as they will.
   type Caps = ReadonlyMap<string, number> | null;
   const rise = wish.outfall ?? null;
-  const capsOf = (now: Verdict): Caps => (rise === null ? null : new Map([...now.outfalls].map(([id, peak]) => [id, peak * (1 + rise) + STEP])));
+  const capsOf = (now: Verdict): Caps => (rise === null ? null : new Map([...now.outfalls].map(([id, peak]) => [id, capOf(peak, rise, step)])));
   let [capAsked, capTest]: [Caps, Caps] = [null, null];
   // The peaks as the model is, under the rain that was asked for and under the rain that designs are tried with, and
   // the outfall that a design raises most.
@@ -424,7 +593,7 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
     let [outfall, most] = ['', Number.NEGATIVE_INFINITY];
     for (const [id, peak] of verdict.outfalls) {
       const old = was.get(id) ?? 0;
-      const share = old > 0 ? peak / old - 1 : peak > STEP ? Number.POSITIVE_INFINITY : 0;
+      const share = old > 0 ? peak / old - 1 : peak > step ? Number.POSITIVE_INFINITY : 0;
       if (share > most) [outfall, most] = [id, share];
     }
     return outfall === '' ? null : { outfall: names.get(outfall) ?? outfall, rise: most };
@@ -449,6 +618,9 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
       throw ENOUGH;
     }
     runs += 1;
+    // A run that SWMM did not get through says nothing of its design.
+    const error = made.errors[0];
+    if (error !== undefined) trouble = { runs: (trouble?.runs ?? 0) + 1, problem: trouble?.problem ?? error };
     news();
     return made;
   };
@@ -463,7 +635,7 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
     const made = await report(built(ground, design, onto));
     const verdict = judge(made);
     const ratios = verdict.floods.length ? ratiosOf(made) : null;
-    const over = caps !== null && [...verdict.outfalls].some(([id, peak]) => peak > (caps.get(id) ?? STEP));
+    const over = caps !== null && [...verdict.outfalls].some(([id, peak]) => peak > (caps.get(id) ?? step));
     return { ...verdict, over, peaks: ratios === null ? NONE : Float32Array.from(pipes, ({ id }) => ratios.get(key(id)) ?? 0) };
   };
   const seen = async (design: Design): Promise<Seen> => {
@@ -490,7 +662,7 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
     }
     for (const kind of kinds) if (better(kind, cost)) {
       best[kind] = { cost, design, outflow, most };
-      if (kind === 'any') found = runs;
+      latest[kind] = runs;
     }
     return verdict;
   };
@@ -498,7 +670,12 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
     const name = nameOf(design);
     let made = known.get(name);
     if (!made) {
-      made = seen(design);
+      // A design has its verdict once SWMM got through the run that settled it: up to three runs for one that holds.
+      // A search that was stopped in one of them has no verdict on it.
+      made = seen(design).then((verdict) => {
+        if (verdict.problem === null && (design.tanks.size > 0 || design.at.some((place) => place > 0))) tried += 1;
+        return verdict;
+      });
       known.set(name, made);
     }
     return made;
@@ -514,8 +691,10 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
       if (next[i] === 0) continue;
       const size = widthOf(next, i);
       for (const j of leaving.get((pipes[i] as Pipe).to) ?? []) {
-        if (j === i || widthOf(next, j) >= size - 1e-9) continue;
-        next[j] = (pipes[j] as Pipe).sizes.findIndex((own) => own >= size - 1e-9);
+        if (j === i || widthOf(next, j) >= size - SAME) continue;
+        const { sizes } = pipes[j] as Pipe;
+        const place = sizes.findIndex((own) => own >= size - SAME);
+        next[j] = place < 0 ? sizes.length - 1 : place;
         queue.push(j);
       }
     }
@@ -533,8 +712,8 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
     for (let i = queue.pop(); i !== undefined; i = queue.pop()) {
       const size = widthOf(next, i);
       for (const j of entering.get((pipes[i] as Pipe).from) ?? []) {
-        if (j === i || next[j] === 0 || widthOf(next, j) <= size + 1e-9) continue;
-        next[j] = Math.max((pipes[j] as Pipe).sizes.findLastIndex((own) => own <= size + 1e-9), 0);
+        if (j === i || next[j] === 0 || widthOf(next, j) <= size + SAME) continue;
+        next[j] = Math.max((pipes[j] as Pipe).sizes.findLastIndex((own) => own <= size + SAME), 0);
         queue.push(j);
       }
     }
@@ -704,8 +883,12 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
       // the lane goes on from another place, and once that has brought nothing new for long, there is nothing left to try.
       still = known.size === seen ? still + 1 : 0;
       seen = known.size;
-      if (still > 0) await new Promise((resolve) => { setTimeout(resolve); });
-      if (!more()) return;
+      if (still > 0) await pause();
+      if (!more()) {
+        // Stopped between two runs: that is no end of its own either.
+        cut = true;
+        return;
+      }
       const top = best[kind];
       if (still > 60 && top) {
         if (starts >= STARTS) return;
@@ -802,7 +985,11 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
     }
   };
 
-  const result: Found = { answers: [], runs: 0, now: null, sized: null, nearest: [], alone: [], limited: null, last: 0, ended: false };
+  const rimless = { pipes: pipes.filter(({ held }) => held).length, nodes: [...ground.rimless] };
+  const result: Found = {
+    answers: [], runs: 0, now: null, sized: null, nearest: [], alone: [], aloneVolume: 0, limited: null, aloneLimited: null, last: 0, ended: false, rimless,
+    tanks: { tried: wish.tanks && noTanks(modelOf(doc)) === null, places: ground.places }, lessCover: ground.lessCover, judged: false, failed: null,
+  };
   const until = async (work: Promise<unknown>): Promise<void> => {
     try {
       await work;
@@ -828,8 +1015,12 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
     [capAsked, capTest] = [capsOf(first), capsOf(first)];
     if (rainy) {
       await until((async () => {
-        const tried = await look(start, test);
-        [capTest, wasTest] = [capsOf(tried), tried.outfalls];
+        // A run that SWMM did not get through has no peaks, so this one is run once more. Where that is lost too, the
+        // peaks of the first run stay. They are of a little less rain: a design is allowed a little less, and with a
+        // limit of next to nothing there may be no design left.
+        let second = await look(start, test);
+        if (second.problem !== null) second = await look(start, test);
+        if (second.problem === null) [capTest, wasTest, madeGood] = [capsOf(second), second.outfalls, losses()];
       })());
     }
   }
@@ -848,10 +1039,13 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
     if (tanks.some(({ node, volume }) => !spots.has(key(node)) || !volumes.includes(volume))) return null;
     return { at: mended(at, at.flatMap((place, i) => (place > 0 ? [i] : []))), tanks: new Map(tanks.map(({ node, volume }) => [key(node), volume])) };
   };
-  await until(Promise.all(from.flatMap((answer) => {
-    const design = designOf(answer);
-    return design ? [ask(design)] : [];
-  })));
+  // Each of them for itself: one whose runs all came back is an answer, though the search was stopped under another.
+  await Promise.all(from.flatMap((answer) => designOf(answer) ?? []).map((design) => until(ask(design))));
+  // No run was refused, and SWMM got through each, or made good the one of the model as it is that it did not get
+  // through: every one of them that is a design here has its verdict, against the peaks of the same rain.
+  const through = !cut && losses() === madeGood;
+  // That is where this search begins, and nothing that it found.
+  [latest.any, latest.pipes] = [0, 0];
 
   /** The sizes that the tool beside this one gives, as far as the ground has room for them. */
   const bySizing = async (): Promise<Design | null> => {
@@ -860,10 +1054,18 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
     const watched = async (model: Doc): Promise<Report> => (end = await report(model));
     const made = await sizePipes(asked, pipes.filter(({ mayChange }) => mayChange).map(({ id }) => id), { fullest: 1, sizes: wish.prices.pipes.map(({ size }) => size), shrink: false, downstream: wish.downstream }, watched);
     if (made.problem) return null;
-    const to = new Map(made.changes.map((change) => [key(change.id), change.to]));
-    const cost = pipes.reduce((sum, { id, factor }) => sum + factor * (list.find(({ size }) => Math.abs(size - (to.get(key(id)) ?? -1)) < 1e-3)?.price ?? 0), 0);
+    // A pipe that the sizing takes to the size of the list that it has in the ground is no new pipe.
+    const grown = made.changes.filter(({ from: old, to: next }) => next > old + SAME);
+    const to = new Map(grown.map((change) => [key(change.id), change.to]));
+    // A pipe that is no smaller than one above it can get a size that is not on the list. It costs what the next size
+    // of the list does, and where there is none the sizing has no price to compare.
+    const paid = pipes.flatMap(({ id, factor }) => {
+      const size = to.get(key(id));
+      return size === undefined ? [] : [factor * (list.find((listed) => listed.size >= size - SAME)?.price ?? Number.NaN)];
+    });
+    const cost = paid.reduce((sum, price) => sum + price, 0);
     const uncovered = pipes.filter(({ id, room }) => (to.get(key(id)) ?? 0) > room + 1e-3).length;
-    result.sized = { cost, pipes: made.changes.length, bare: uncovered, nodes: (end as Report | null)?.nodeFlooding?.length ?? 0 };
+    if (Number.isFinite(cost)) result.sized = { cost, pipes: grown.length, bare: uncovered, nodes: (end as Report | null)?.nodeFlooding?.length ?? 0 };
     const at = pipes.map(({ id, sizes }) => (to.has(key(id)) ? Math.max(sizes.findLastIndex((own) => own <= (to.get(key(id)) as number) + 1e-3), 0) : 0));
     return build({ at: mended(at, at.map((_, i) => i)), tanks: new Map() }, Number.POSITIVE_INFINITY, 0, 20);
   };
@@ -874,17 +1076,29 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
   const plans: [Kind, () => Promise<Design | null>][] = [['pipes', bySizing]];
   for (let i = 1; i < Math.max(lanes, withTanks ? 2 : 1); i += 1) plans.push(withTanks && i % 2 === 1 ? ['any', byHand(pick([0.5, 0.9, 0.3]))] : ['pipes', byHand(0)]);
   await Promise.all(plans.map(([kind, begin]) => until(lane(kind, begin))));
-  [result.last, result.ended] = [found, !cut];
+  // A run that SWMM did not get through says nothing of its design, and that design is not tried again: a search that
+  // lost a run did not come to an end of its own.
+  const failed = trouble as Found['failed'];
+  [result.failed, result.ended] = [failed, !cut && failed === null];
+  // The answers that it began with are judged once the search has a verdict of its own: SWMM got through those that
+  // were run again, or, where none of them is a design here, through one of its own, or it found that there is none.
+  result.judged = result.ended || (through && tried > 0);
+  // What stood in the way of the kind of design that has no answer. A search without any says it of every design, and
+  // of pipes alone too: one that goes on from an earlier answer and loses the run of it is taken together with that
+  // search, and what it learned of pipes alone counts there.
   const missing: Kind | null = best.any === null ? 'any' : best.pipes === null ? 'pipes' : null;
+  const riseOf = (kind: Kind): Rise | null => (least[kind] === null ? null : { outfall: least[kind].outfall, rise: least[kind].rise });
   if (missing === 'any') result.nearest = near.any?.nodes ?? [];
-  else if (missing === 'pipes') result.alone = near.pipes?.nodes ?? [];
-  const high = missing === null ? null : least[missing];
-  if (high) result.limited = { outfall: high.outfall, rise: high.rise };
+  if (missing !== null) {
+    [result.alone, result.aloneVolume] = [near.pipes?.nodes ?? [], near.pipes?.volume ?? 0];
+    [result.limited, result.aloneLimited] = [riseOf(missing), riseOf('pipes')];
+  }
 
   // What was found, the cheapest first. Pipes alone are an answer of their own where the cheapest design has a tank.
   const top = best.any as Held | null;
   const alone = best.pipes as Held | null;
   const shown: [Kind, Held][] = top === null ? [] : [['any', top], ...(alone !== null && top.design.tanks.size > 0 ? [['pipes', alone] as [Kind, Held]] : [])];
+  result.last = Math.max(0, ...shown.map(([kind]) => latest[kind]));
   for (const [kind, { cost, design, outflow, most }] of shown) {
     result.answers.push({
       kind, cost, doc: built(ground, design), outflow, most,
@@ -893,4 +1107,42 @@ export async function cheapest(doc: Doc, ids: readonly string[], wish: Wish, { r
     });
   }
   return { ...result, runs };
+}
+
+/**
+ * What two searches of one question came to, taken together. The later one began with the answers of the earlier one,
+ * and has them only as far as SWMM ran them again: not all of them where it was stopped at once, or where SWMM did not
+ * get through a run. They are answers still. The cheapest of both are shown, and of two that cost the same the earlier
+ * one, which the page has looked at already.
+ */
+export function joined(earlier: Found, later: Found): Found {
+  type Own = { answer: Answer; fresh: boolean };
+  const all: Own[] = [...earlier.answers.map((answer) => ({ answer, fresh: false })), ...later.answers.map((answer) => ({ answer, fresh: true }))];
+  const cheapestOf = (some: readonly Own[]): Own | null => some.reduce<Own | null>((best, one) => (best === null || one.answer.cost < best.answer.cost - 1e-6 ? one : best), null);
+  const top = cheapestOf(all);
+  if (top === null) return later;
+  // Pipes alone are an answer of their own where the cheapest design has a tank.
+  const alone = top.answer.tanks.length > 0 ? cheapestOf(all.filter(({ answer }) => answer.tanks.length === 0)) : null;
+  const as = ({ answer }: Own, kind: Kind): Answer => (answer.kind === kind ? answer : { ...answer, kind });
+  // Where there is still no design of pipes alone, both searches say what stood in its way, also one that has no
+  // answer of its own: SWMM did not get through its run of the earlier answer, and the search went on. The nearest
+  // that either came counts: to the limit at the outfalls, and to a design that floods nowhere. Both ran under the
+  // same rain, so the one that left less water out came nearer, and of two that left as much the later one.
+  const missing = top.answer.tanks.length > 0 && alone === null;
+  const both = [later, earlier];
+  const limited = both.reduce<Rise | null>((best, { aloneLimited: own }) => (own !== null && (best === null || own.rise < best.rise) ? own : best), null);
+  const nearer = both.reduce<Found | null>((best, own) => (own.alone.length > 0 && (best === null || own.aloneVolume < best.aloneVolume) ? own : best), null);
+  return {
+    ...later,
+    answers: [as(top, 'any'), ...(alone ? [as(alone, 'pipes')] : [])],
+    now: later.now ?? earlier.now,
+    nearest: [],
+    alone: missing ? nearer?.alone ?? [] : [],
+    aloneVolume: missing ? nearer?.aloneVolume ?? 0 : 0,
+    limited: missing ? limited : null,
+    aloneLimited: missing ? limited : null,
+    sized: later.sized ?? earlier.sized,
+    // Where nothing that is shown is the later search's own, its runs found nothing cheaper.
+    last: top.fresh || alone?.fresh ? later.last : 0,
+  };
 }

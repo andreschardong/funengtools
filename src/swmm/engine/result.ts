@@ -21,5 +21,10 @@ export const crash = (why: string, report = '', seconds = 0): RunResult => ({
   output: null,
   seconds,
 });
+/** What a crash left as the last line of a report, or nothing where SWMM ran to its own end. */
+export function crashLine(report: string): string | null {
+  const last = report.trimEnd().split(/\r?\n/).at(-1)?.trim() ?? '';
+  return last.startsWith('The SWMM engine stopped') ? last : null;
+}
 /** Emscripten adds advice for programmers to its messages. */
 export const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/ Build with -sASSERTIONS.*/s, '');

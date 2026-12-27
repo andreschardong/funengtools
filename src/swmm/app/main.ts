@@ -65,7 +65,7 @@ import type { HydrographForm } from './rdii';
 import { watchQuality } from './quality';
 import type { QualityForm } from './quality';
 import { watchAudit } from './audit';
-import { canFix, fixTool } from './cheapest';
+import { canFix, fixTool, leaveFix, reportOf } from './cheapest';
 import type { FixHost } from './cheapest';
 import { sizingTool } from './sizing';
 import type { SizingHost } from './sizing';
@@ -327,6 +327,8 @@ async function load(chosenFiles: Iterable<File>): Promise<void> {
   } else if (project && !project.example) {
     // More files for the model that is already here.
     for (const { name, bytes } of others) project.files.set(name, bytes);
+    // What a search for the cheapest fix said was said without these files.
+    leaveFix();
     void run(true);
     // A version that did not run may have waited for the same file.
     for (const version of versions) {
@@ -347,6 +349,8 @@ async function load(chosenFiles: Iterable<File>): Promise<void> {
 function open(name: string, text: string, files: Map<string, Uint8Array>, example: boolean, byHand: boolean, touched = false, where: Place | null = null): void {
   runner?.abort(new DOMException('Replaced', 'AbortError'));
   runner = null;
+  // A search for the cheapest fix goes with its model too.
+  leaveFix();
   // A run that the page was watching went with its model: the page is the new model's to fill, also where the new
   // model is an empty map and nothing runs.
   watched = false;
@@ -2979,7 +2983,7 @@ const fixHost: FixHost = {
     const engines = startEngines(number, project?.files);
     return { run: async (doc) => {
       const report = await engines.run(writeDoc(doc));
-      return report === null ? null : readReport(report);
+      return report === null ? null : reportOf(report);
     }, stop: engines.stop };
   },
   apply: (next, note) => apply(next, note),

@@ -3774,7 +3774,17 @@ test('stops a sizing when asked, and changes nothing', { tag: '@engines' }, asyn
   await expect(page.locator('#running')).toBeHidden({ timeout: 90_000 });
 });
 
+/**
+ * A run of more than three seconds turns the runs after a change off, and a busy computer takes that long. A test that
+ * waits for such a run ticks the box again first: that runs the model where the page had left it as it was.
+ */
+async function runsAgain(page: Page): Promise<void> {
+  await page.locator('#auto').check();
+}
+
 test('finds the cheapest fix for the flooding: answers with a price, one of them in the model, and one step back', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  // Three searches, each with its engines to load: more than a test usually takes.
+  test.slow();
   await open(page);
   await expect(verdict(page)).toHaveText('3 nodes flood');
   const go = page.locator('#find-fix');
@@ -3786,8 +3796,9 @@ test('finds the cheapest fix for the flooding: answers with a price, one of them
   await expect(page.locator('.fix-tool legend')).toHaveText('The cheapest way to stop the flooding');
   await expect(go).toBeFocused();
   await expect(page.locator('.fix-tool legend')).toBeInViewport();
-  // The form scrolls to it, and the page stays where it is.
-  expect(await page.evaluate(() => scrollY)).toBe(0);
+  // On a wide screen the form scrolls to it, and the page stays where it is. On a narrow one the form is down the
+  // page.
+  if (await page.locator('#tabs').isVisible()) expect(await page.evaluate(() => scrollY)).toBe(0);
   await expect(page.locator('#fix-margin')).toHaveValue('20');
   await expect(page.locator('#fix-tanks')).toBeChecked();
   // The peak at an outfall may rise as it will until a limit is typed, and a limit that is none is said to be none.
@@ -3816,9 +3827,18 @@ test('finds the cheapest fix for the flooding: answers with a price, one of them
   await page.locator('#fix-prices').fill('450 800\n600 1100\n750 1400\n900 1700\n1200 2300');
   await page.locator('#fix-prices').blur();
   await expect(page.locator('#fix-prices-problem')).toBeEmpty();
+  // A price is read as money is written, with a comma between its thousands, and words are no price.
+  const tank = page.locator('#fix-tank');
+  await tank.fill('a lot');
+  await tank.blur();
+  await expect(page.locator('#fix-tank-problem')).toHaveText('A price of 0 or more.');
+  await tank.fill('$100,000');
+  await tank.blur();
+  await expect(page.locator('#fix-tank-problem')).toBeEmpty();
   await page.reload();
   await expect(verdict(page)).toHaveText('3 nodes flood');
   await expect(page.locator('#fix-prices')).toHaveValue('450 800\n600 1100\n750 1400\n900 1700\n1200 2300');
+  await expect(tank).toHaveValue('$100,000');
 
   // The search says how far it is, and the model stays as it is meanwhile. Stopped, it shows what it has.
   await go.click();
@@ -3828,7 +3848,7 @@ test('finds the cheapest fix for the flooding: answers with a price, one of them
   await expect(verdict(page)).toHaveText('3 nodes flood');
   await go.click();
   // It says whether more searching is worth the while, and the button goes on from what it has.
-  const HELD = /^With 20% more rain, \d+ nodes flood as the model is, [\d,.]+ m³ in all\. (?:This|These) held, the cheapest of ([\d,]+) runs? of SWMM\. (?:It was still finding cheaper ones when it stopped: search on, and the answer may get cheaper\.|The last [\d,]+ runs? found nothing cheaper\.|The search came to its end: it found nothing more to try\.)/;
+  const HELD = /^With 20% more rain, \d+ nodes flood as the model is, [\d,.]+ m³ in all\. (?:This|These) held, the cheapest of ([\d,]+) runs? of SWMM\. (?:It was still finding cheaper ones when it stopped: search on, and the answer may get cheaper\.|The last [\d,]+ runs? found nothing cheaper\.|The [\d,]+ runs? of this search found nothing cheaper\.|The search came to its end: it found nothing more to try\.)/;
   await expect(go).toHaveText('Search on for a cheaper one');
   await expect(status).toHaveText(HELD);
   const fix = page.locator('.fix').first();
@@ -3845,7 +3865,14 @@ test('finds the cheapest fix for the flooding: answers with a price, one of them
   await go.click();
   await expect(go).toHaveText('Stop, and show what it has');
   await expect(status).toHaveText(/^The cheapest so far: /, { timeout: 60_000 });
-  await go.click();
+  // A press that is held for a second and more stops it too. The page says every second how far the search is, and
+  // the button keeps its words meanwhile: Safari drops a press whose button was written anew under it.
+  await go.scrollIntoViewIfNeeded();
+  const under = (await go.boundingBox())!;
+  await page.mouse.move(under.x + under.width / 2, under.y + under.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(1500);
+  await page.mouse.up();
   await expect(go).toHaveText('Search on for a cheaper one');
   await expect(status).toHaveText(HELD);
   expect(await priceOf()).toBeLessThanOrEqual(price);
@@ -3856,12 +3883,14 @@ test('finds the cheapest fix for the flooding: answers with a price, one of them
   // One of them in the model: SWMM runs it, and nothing floods. The form says which one it is.
   await fix.getByRole('button', { name: 'Use this one' }).click();
   await expect(note(page)).toHaveText(/in the model now, for about \$[\d.,]+( million)?\. Undo takes (it|them) out again\.$/);
+  await runsAgain(page);
   await expect(verdict(page)).toHaveText('Nothing floods', { timeout: 30_000 });
   await expect(page.locator('.fix').first()).toContainText('This one is in the model.');
   await expect(page.locator('#to-fix')).toBeHidden();
   await expect(go).toHaveText('Find the cheapest fix');
   // One step back for all of it, and the answers are still there.
   await page.click('#undo');
+  await runsAgain(page);
   await expect(verdict(page)).toHaveText('3 nodes flood', { timeout: 30_000 });
   await expect(page.locator('.fix').first().getByRole('button', { name: 'Use this one' })).toBeVisible();
   await expect(go).toHaveText('Search on for a cheaper one');
@@ -3880,6 +3909,250 @@ test('finds the cheapest fix for the flooding: answers with a price, one of them
   // Another model is another question.
   await page.click('#new');
   await expect(page.locator('.fix')).toHaveCount(0);
+});
+
+/** What a page that counts its engines has more than another: see `countEngines`. */
+type Counting = Window & { enginesNow: () => number[]; holdRuns: (after: number | null) => void };
+
+/**
+ * SWMM runs in threads of its own. The page counts them where it makes one and where it ends one, each by a number
+ * of its own, so a test knows at once which are left. It can also keep the orders for a run back, after so many more
+ * of them: an engine that has none of its order never comes back with a result. Called before the page is opened.
+ */
+async function countEngines(page: Page): Promise<{ engines: () => Promise<number[]>; running: () => Promise<number>; hold: (after: number | null) => Promise<void> }> {
+  await page.addInitScript(() => {
+    const live = new Map<Worker, number>();
+    let [made, left] = [0, Number.POSITIVE_INFINITY];
+    class Counted extends Worker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        made += 1;
+        live.set(this, made);
+      }
+
+      override terminate(): void {
+        live.delete(this);
+        super.terminate();
+      }
+
+      override postMessage(message: unknown, options?: Transferable[] | StructuredSerializeOptions): void {
+        if (left <= 0) return;
+        left -= 1;
+        super.postMessage(message, options as StructuredSerializeOptions);
+      }
+    }
+    const counting: Pick<Counting, 'enginesNow' | 'holdRuns'> = { enginesNow: () => [...live.values()], holdRuns: (after) => { left = after ?? Number.POSITIVE_INFINITY; } };
+    Object.assign(window, { Worker: Counted }, counting);
+  });
+  const engines = (): Promise<number[]> => page.evaluate(() => (window as unknown as Counting).enginesNow());
+  return {
+    engines,
+    running: async () => (await engines()).length,
+    hold: (after) => page.evaluate((so) => (window as unknown as Counting).holdRuns(so), after),
+  };
+}
+
+/** Three pipes ticked in the table and taken together: another question for the search than the whole model. */
+async function threeTogether(page: Page): Promise<void> {
+  await openTable(page);
+  // The table takes a kind that is chosen for a new one, and starts without ticks: the kind is chosen once.
+  if (await page.locator('#sheet-kind').inputValue() !== 'conduit') await page.selectOption('#sheet-kind', 'conduit');
+  for (const id of ['P1', 'P2', 'P3']) await page.locator('#sheet').getByLabel(`Tick ${id}`, { exact: true }).check();
+  await page.locator('#sheet-on-map').click();
+  await expect(page.locator('#props-title')).toHaveText('3 parts together');
+  await expect(page.locator('.fix-tool')).toContainText('for the 3 round pipes taken together');
+}
+
+test('ends a search for the cheapest fix when the model changes, and shows what it found to the pipes that it was asked of', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  test.slow();
+  const { engines, running, hold } = await countEngines(page);
+  await open(page);
+  const [go, status, fixes] = [page.locator('#find-fix'), page.locator('#fix-status'), page.locator('.fix')];
+  // The page has no engine while nothing runs.
+  await expect.poll(running).toBe(0);
+  await page.locator('#to-fix').click();
+  await expect(go).toBeFocused();
+  await go.click();
+  await expect(status).toHaveText(/^The cheapest so far: /, { timeout: 60_000 });
+  expect(await running()).toBeGreaterThan(0);
+  // A pipe gets another roughness while SWMM searches. The search was of the model as it was, so it ends by itself
+  // while the form of the pipe is on the page and none of the search: its engines are gone before the form of the
+  // model is looked at again, and that form says why.
+  await page.selectOption('#find', { label: 'P1' });
+  await type(page, 'Roughness (Manning’s n)', '0.014');
+  await expect.poll(running, { timeout: 30_000 }).toBe(0);
+  await page.selectOption('#find', '');
+  await expect(status).toHaveText('The model changed while SWMM was searching, so the search stopped. What it had found is shown again when Undo or Redo takes the model back to what it was.', { timeout: 30_000 });
+  await expect(go).toHaveText('Find the cheapest fix');
+  await expect(page.locator('#fix-far')).toBeEmpty();
+  await expect(fixes).toHaveCount(0);
+  // Undone, the model is the one that was searched, and its answers are there to go on from.
+  await page.click('#undo');
+  await expect(go).toHaveText('Search on for a cheaper one');
+  await expect(status).toHaveText(/held, the cheapest of [\d,]+ runs? of SWMM\./);
+  await expect(fixes.first().getByRole('button', { name: 'Use this one' })).toBeVisible();
+
+  // Whoever is on the button of an answer stays there while SWMM looks what more rain does to it.
+  await go.click();
+  await expect(status).toHaveText(/^The cheapest so far: /, { timeout: 60_000 });
+  await go.click();
+  const use = fixes.first().getByRole('button', { name: 'Use this one' });
+  await use.focus();
+  await expect(fixes.first()).toContainText(/With 40% more rain, (it still holds|\d+ nodes? floods?)/, { timeout: 60_000 });
+  await expect(use).toBeFocused();
+
+  // Three pipes taken together are another question: their form has none of the answers for all the pipes, and says
+  // where those are.
+  const ELSEWHERE = 'The last search was of the whole model, and what it came to is shown in the form of the model.';
+  await threeTogether(page);
+  await expect(go).toHaveText('Find the cheapest fix');
+  await expect(status).toHaveText(ELSEWHERE);
+  await expect(fixes).toHaveCount(0);
+  // Back at the whole model, what was found for it is there again.
+  await page.selectOption('#find', '');
+  await expect(page.locator('#props-title')).toHaveText('The model');
+  await expect(go).toHaveText('Search on for a cheaper one');
+  await expect(fixes.first()).toBeVisible();
+  // While SWMM searches the whole model, the form of the three pipes says whose search it is, and can stop it. What
+  // the search has is shown where it was asked for.
+  await go.click();
+  await expect(go).toHaveText('Stop, and show what it has');
+  await threeTogether(page);
+  await expect(go).toHaveText('Stop the search');
+  await expect(status).toHaveText(/^A search of the whole model is under way\. /);
+  await go.click();
+  await expect(go).toHaveText('Find the cheapest fix');
+  await expect(status).toHaveText(ELSEWHERE);
+  await expect(fixes).toHaveCount(0);
+  await page.selectOption('#find', '');
+  await expect(go).toHaveText('Search on for a cheaper one');
+  await expect(fixes.first()).toBeVisible();
+
+  // The pipe gets its other roughness again, and that model is searched. Stopped, it has an answer that SWMM looks at
+  // under more rain, with engines of their own, and those have none of their orders here: they are still at it when
+  // the search goes on, with its own engines.
+  await page.click('#redo');
+  await expect(go).toHaveText('Find the cheapest fix');
+  await runsAgain(page);
+  await expect(page.locator('#desk')).not.toHaveClass(/is-stale/, { timeout: 30_000 });
+  await expect.poll(running, { timeout: 30_000 }).toBe(0);
+  await go.click();
+  await expect(status).toHaveText(/^The cheapest so far: /, { timeout: 60_000 });
+  await hold(0);
+  await go.click();
+  await expect(go).toHaveText('Search on for a cheaper one');
+  await expect(fixes.first()).toContainText('SWMM is looking what more rain does…');
+  await expect.poll(running).toBeGreaterThan(0);
+  const looking = await engines();
+  await go.click();
+  await expect(go).toHaveText('Stop, and show what it has');
+  await expect.poll(running).toBeGreaterThan(looking.length);
+  const searching = (await engines()).filter((one) => !looking.includes(one));
+  // An empty model takes the place of this one. The search goes with its model, and so does the look at its answers:
+  // none of their engines is left when the press is over, and nothing runs for a model that is empty.
+  const left = await page.evaluate(() => {
+    document.getElementById('new')?.click();
+    return (window as unknown as Counting).enginesNow();
+  });
+  expect(left.filter((one) => searching.includes(one))).toEqual([]);
+  expect(left.filter((one) => looking.includes(one))).toEqual([]);
+  expect(left).toEqual([]);
+  await expect(page.locator('.fix-tool')).toHaveCount(0);
+});
+
+test('keeps the answers of the cheapest fix when a search after them comes to nothing, or the model changes under it', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
+  test.slow();
+  const { running, hold } = await countEngines(page);
+  await open(page);
+  const [go, status, fixes] = [page.locator('#find-fix'), page.locator('#fix-status'), page.locator('.fix')];
+  // A search that is stopped as soon as it has a design that holds: the searches after it go on from its answers.
+  await page.locator('#to-fix').click();
+  await go.click();
+  await expect(status).toHaveText(/^The cheapest so far: /, { timeout: 60_000 });
+  await go.click();
+  await expect(go).toHaveText('Search on for a cheaper one');
+
+  // A search that goes on is stopped when SWMM has run the model as it is and nothing after it. It has not run the
+  // answers again, and they are answers still: they stay as they are, and the one run counts on.
+  const HELD = /held, the cheapest of ([\d,]+) runs? of SWMM\./;
+  const cost = fixes.first().locator('.fix-cost');
+  await expect(fixes.first()).toContainText(/With 40% more rain, (it still holds|\d+ nodes? floods?)/, { timeout: 60_000 });
+  await expect.poll(running, { timeout: 30_000 }).toBe(0);
+  const ran = Number((HELD.exec(await status.innerText())?.[1] ?? '').replace(/,/g, ''));
+  const [shown, price] = [await fixes.count(), await cost.innerText()];
+  expect(ran).toBeGreaterThan(0);
+  await hold(1);
+  await go.click();
+  await expect(page.locator('#fix-far')).toHaveText(/^1 run, /, { timeout: 30_000 });
+  await go.click();
+  await expect(go).toHaveText('Search on for a cheaper one');
+  await expect(status).toHaveText(new RegExp(`held, the cheapest of ${(ran + 1).toLocaleString('en-US')} runs of SWMM\\. The 1 run of this search found nothing cheaper\\.`));
+  await expect(fixes).toHaveCount(shown);
+  await expect(cost).toHaveText(price);
+  await expect(fixes.first()).toContainText(/With 40% more rain, (it still holds|\d+ nodes? floods?)/);
+  // The model changes under a search that has run so much and no more: the orders after those are lost with the
+  // engines that they are given to, so the search has not said what it came to when a pipe gets another roughness.
+  // The form of the changed model says why the search stopped, and that the answers from before come back: the
+  // search has none of its own. After Undo they stand as they stood, with nothing said beside them. The page runs
+  // the changed model by itself, and the one that Undo brings back, while its box for that is ticked: the test sees
+  // to the box and waits for each of those runs, so that neither loses its order to a hold that comes after.
+  const [desk, margin] = [page.locator('#desk'), page.locator('#fix-margin')];
+  const changedUnder = async (orders: number, runs: number): Promise<void> => {
+    await hold(orders);
+    await go.click();
+    await expect(page.locator('#fix-far')).toHaveText(new RegExp(`^${orders} runs?, `), { timeout: 30_000 });
+    await hold(null);
+    await page.selectOption('#find', { label: 'P1' });
+    await type(page, 'Roughness (Manning’s n)', '0.014');
+    await runsAgain(page);
+    await expect(desk).not.toHaveClass(/is-stale/, { timeout: 30_000 });
+    await expect.poll(running, { timeout: 30_000 }).toBe(0);
+    await page.selectOption('#find', '');
+    await expect(status).toHaveText('The model changed while SWMM was searching, so the search stopped. The answers from before are shown again when Undo or Redo takes the model back to what it was.', { timeout: 30_000 });
+    await page.click('#undo');
+    await expect(go).toHaveText('Search on for a cheaper one');
+    await expect(status).toHaveText(new RegExp(`held, the cheapest of ${runs.toLocaleString('en-US')} runs of SWMM\\. The 1 run of this search found nothing cheaper\\.`));
+    await expect(status).not.toContainText('A search after that');
+    await expect(fixes).toHaveCount(shown);
+    await expect(cost).toHaveText(price);
+    await runsAgain(page);
+    await expect(desk).not.toHaveClass(/is-stale/, { timeout: 30_000 });
+    await expect.poll(running, { timeout: 30_000 }).toBe(0);
+  };
+  // The same question once more, with the model as it is run and nothing after it. That run found nothing cheaper,
+  // and it counts on with the answers.
+  await changedUnder(1, ran + 2);
+  // And another question, which leaves them too. 150% more rain is more than any of the answers holds: SWMM runs the
+  // model as it is and each of the answers again, so the search has its verdict on them when the model changes. With
+  // no answer of its own by then, it takes none away.
+  await margin.fill('150');
+  await margin.blur();
+  await changedUnder(1 + shown, ran + 2);
+  await margin.fill('20');
+  await margin.blur();
+  // One that SWMM does not get through a single run of leaves them as well, and the page says what became of it.
+  await hold(0);
+  await go.click();
+  await expect(go).toHaveText('Stop, and show what it has');
+  await go.click();
+  await expect(go).toHaveText('Search on for a cheaper one');
+  await expect(status).toHaveText(/ runs of SWMM\. .* A search after that came to nothing\. SWMM did not get through one run of the model in that time\. Give it more minutes\.$/);
+  await expect(fixes).toHaveCount(shown);
+  // So does a search of other pipes that comes to nothing: it says so in its own form, and the answers for the whole
+  // model are still in the form of the model.
+  await threeTogether(page);
+  await go.click();
+  await expect(go).toHaveText('Stop, and show what it has');
+  await go.click();
+  await expect(go).toHaveText('Find the cheapest fix');
+  await expect(status).toHaveText('SWMM did not get through one run of the model in that time. Give it more minutes.');
+  await page.selectOption('#find', '');
+  await expect(go).toHaveText('Search on for a cheaper one');
+  await expect(fixes).toHaveCount(shown);
+  await expect(cost).toHaveText(price);
+  await hold(null);
+  // Nothing of all those searches is left running.
+  await expect.poll(running, { timeout: 30_000 }).toBe(0);
 });
 
 test('looks closer at a stretch of the run in the chart: by the keyboard, by its buttons, by a pull of the mouse, and back', { tag: '@engines' }, async ({ page }, testInfo) => {
