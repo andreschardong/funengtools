@@ -3783,8 +3783,9 @@ async function runsAgain(page: Page): Promise<void> {
 }
 
 test('finds the cheapest fix for the flooding: answers with a price, one of them in the model, and one step back', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
-  // Three searches, each with its engines to load: more than a test usually takes.
-  test.slow();
+  // Three searches, each with its engines to load: more than a test usually takes, and in Safari on a busy computer
+  // more than the three minutes of a slow test.
+  test.setTimeout(300_000);
   await open(page);
   await expect(verdict(page)).toHaveText('3 nodes flood');
   const go = page.locator('#find-fix');
@@ -3964,7 +3965,8 @@ async function threeTogether(page: Page): Promise<void> {
 }
 
 test('ends a search for the cheapest fix when the model changes, and shows what it found to the pipes that it was asked of', { tag: '@engines' }, async ({ page, quiet: _quiet }) => {
-  test.slow();
+  // Several searches and a model that changes under them: as long as the test above.
+  test.setTimeout(300_000);
   const { engines, running, hold } = await countEngines(page);
   await open(page);
   const [go, status, fixes] = [page.locator('#find-fix'), page.locator('#fix-status'), page.locator('.fix')];
