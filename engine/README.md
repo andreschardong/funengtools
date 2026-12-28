@@ -119,5 +119,6 @@ first changed to `field.dat`.
 
 ## Licence
 
-EPA's README says that the source is "released in the Public Domain". `swmm.wasm` and `swmm.mjs` also have parts of Emscripten
-(MIT) and of musl, its C library (MIT).
+EPA's README says that the source is "released in the Public Domain". `swmm.wasm` and `swmm.mjs` also have parts of Emscripten,
+of Node.js and of musl, the C library. Their notices have to go wherever the engine goes: they are in `THIRD_PARTY_NOTICES.md`
+and in `swmm-web/public/licences.txt`, which the page links to.

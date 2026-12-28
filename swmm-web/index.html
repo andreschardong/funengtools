@@ -467,14 +467,14 @@
       <section aria-labelledby="source-title">
         <h2 id="source-title">Where it comes from</h2>
         <p>The engine is <a href="https://github.com/USEPA/Stormwater-Management-Model">EPA’s Storm Water Management Model</a>, version 5.2.4, which EPA released in the public domain. This page is not from EPA, and EPA has not reviewed or endorsed it.</p>
-        <p>The same 34 test models were run here and in EPA’s Windows program. Both stop at the same errors and give the same warnings. EPA’s program is built so that its compiler computes 550 of SWMM’s divisions as multiplications, which round differently in the sixteenth digit, and this engine is built to round the same way. On 22 of the 32 models that give results, every saved number is the same to the last bit. On four more, a few numbers differ in their last digit.</p>
+        <p>The same 34 test models were run here and in EPA’s Windows program. Both stop at the same errors and give the same warnings. EPA’s program is built so that its compiler computes 548 of SWMM’s divisions as multiplications, which round differently in the sixteenth digit, and this engine is built to round the same way. On 22 of the 32 models that give results, every saved number is the same to the last bit. On four more, a few numbers differ in their last digit.</p>
         <p>The other six do not settle from one time step to the next, and for such a model there is no single right number. EPA’s own program changes its report for each of them when one pipe is made a millionth of a millionth longer. In a town of 1,015 pipes that moved the highest water level at 50 manholes, at one of them by 0.77 m, and this page’s run of that town differs from EPA’s by about as much. A design should not hang on the third digit of such a model, in any program.</p>
         <p>For every line that changed between two files, and the mistakes a new version brought with it, there is <a href="https://funengtools.com/what-changed-in-that-swmm-model/">What changed in that SWMM model?</a></p>
       </section>
     </div>
   </main>
   <footer class="foot">
-    <div class="wrap"><p><a href="https://funengtools.com/">All tools</a></p><p>No guarantees: check the numbers before you rely on them.</p><p>Made by <a href="https://andreschardong.com/">Andre Schardong</a></p></div>
+    <div class="wrap"><p><a href="https://funengtools.com/">All tools</a></p><p>No guarantees: check the numbers before you rely on them.</p><p>Made by <a href="https://andreschardong.com/">Andre Schardong</a></p><p><a href="/licences.txt">Licences</a></p></div>
   </footer>
 </body>
 </html>

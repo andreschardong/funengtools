@@ -54,8 +54,31 @@ describe.each(Object.entries(pages))('what search engines and link previews read
   });
 });
 
-it('says in the footer of every page that nothing is guaranteed', () => {
-  for (const page of [...Object.values(pages), read('swmm-web/index.html'), read('epanet-web/index.html')]) expect(/<footer[\s\S]*<\/footer>/.exec(page)?.[0]).toContain('No guarantees: check the numbers before you rely on them.');
+it('says in the footer of every page that nothing is guaranteed, and links to the licences', () => {
+  for (const page of [...Object.values(pages), read('swmm-web/index.html'), read('epanet-web/index.html')]) {
+    const footer = /<footer[\s\S]*<\/footer>/.exec(page)?.[0];
+    expect(footer).toContain('No guarantees: check the numbers before you rely on them.');
+    expect(footer).toContain('<a href="/licences.txt">Licences</a>');
+  }
+});
+
+// The font may be handed out only together with its licence, and each of the three sites hands it out.
+it.each(['public', 'swmm-web/public', 'epanet-web/public'])('has the licence of the font in %s/licences.txt', (folder) => {
+  const licences = read(`${folder}/licences.txt`);
+  expect(licences).toContain(read('node_modules/@fontsource-variable/national-park/LICENSE').trim());
+  // The server does not say how the file is encoded, so a browser could misread any letter that is not plain ASCII.
+  expect(licences).toMatch(/^[\n -~]+$/);
+});
+
+it('credits the towns, and says that their list was changed, on the pages that search them and on no other', () => {
+  const credit = 'The list of towns is an edited extract from <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)';
+  const pathsOf = (has: (html: string) => boolean): string[] => Object.entries(pages).filter(([, html]) => has(html)).map(([path]) => path);
+  const searching = pathsOf((html) => {
+    const script = /<script type="module" src="\/([^"]+)"/.exec(html)?.[1];
+    return script !== undefined && /createPlacePicker|towns\.json/.test(read(script));
+  });
+  expect(searching).toHaveLength(6);
+  expect(pathsOf((html) => html.includes(credit))).toEqual(searching);
 });
 
 it('keeps the 404 page out of search results', () => {

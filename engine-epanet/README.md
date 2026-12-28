@@ -188,5 +188,6 @@ files that EPA's `runepanet.exe` made of them. Its README says where each file c
 ## Licence
 
 EPANET 2.2 has the [MIT licence](https://github.com/USEPA/EPANET2.2/blob/2.2.0/SRC_engines/LICENSE), so its notice has to go
-wherever the engine goes: it is in `THIRD_PARTY_NOTICES.md`. `epanet.wasm` and `epanet.mjs` also have parts of Emscripten (MIT)
-and of musl, its C library (MIT).
+wherever the engine goes. So do those of Emscripten, of Node.js and of musl, the C library: `epanet.wasm` and `epanet.mjs`
+have parts of each. All of them are in `THIRD_PARTY_NOTICES.md` and in `epanet-web/public/licences.txt`, which the page links
+to.

@@ -685,4 +685,5 @@ npm run test:live:epanet   # its browser tests, on the published page
 3. Add its address to `public/sitemap.xml`, `src/pages.test.ts` and `TOOLS` in `e2e/site.spec.ts`.
 4. Add its preview picture to `scripts/make-images.mjs`, and run that.
 
-Data and font licences are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) names what comes from others and its licences. Each site hands out the
+licence texts that have to go with it at `/licences.txt`, from `public/`, `swmm-web/public/` and `epanet-web/public/`.
