@@ -47,25 +47,26 @@
         <p class="private">Nothing is uploaded. Your model never leaves your computer.</p>
         <noscript><p class="noscript">SWMM runs in your browser here, so this page needs JavaScript turned on.</p></noscript>
       </div>
-      <a class="about" href="#how-title">How it works</a>
     </div>
+    <!-- The model file and the run: a card under the title on a narrow screen, and the rest of the bar on a wide one. -->
+    <div class="strip panel" id="source">
+      <p id="loaded" class="file-name"></p>
+      <div class="strip-group" role="group" aria-label="The model file">
+        <button id="new" class="edit" type="button" title="Start an empty model">New</button>
+        <label class="edit drop" id="drop" title="An .inp file, together with any rain or other data files it reads. They can be dropped anywhere on the page too. Nothing is uploaded."><span class="drop-title">Open a file</span><input id="files" type="file" class="visually-hidden" multiple></label>
+        <button id="example" class="edit" type="button" title="Use the example">Example</button>
+        <button id="save-model" class="edit" type="button" title="Save the model as an .inp file">Save (.inp)</button>
+      </div>
+      <div class="strip-group" role="group" aria-label="Changes">
+        <button id="undo" class="edit" type="button" disabled>Undo</button>
+        <button id="redo" class="edit" type="button" disabled>Redo</button>
+      </div>
+      <p class="run-row"><label class="check"><input id="auto" type="checkbox" checked> Run again after every change</label> <button id="run" class="button" type="button">Run SWMM</button></p>
+    </div>
+    <a id="about-open" class="about" href="#how-title" aria-haspopup="dialog" aria-controls="about">How it works</a>
   </header>
   <main id="main">
     <div class="board app">
-      <div class="strip panel" id="source">
-        <p id="loaded" class="file-name"></p>
-        <div class="strip-group" role="group" aria-label="The model file">
-          <button id="new" class="edit" type="button" title="Start an empty model">New</button>
-          <label class="edit drop" id="drop" title="An .inp file, together with any rain or other data files it reads. They can be dropped anywhere on the page too."><span class="drop-title">Open a file</span><input id="files" type="file" class="visually-hidden" multiple></label>
-          <button id="example" class="edit" type="button" title="Use the example">Example</button>
-          <button id="save-model" class="edit" type="button" title="Save the model as an .inp file">Save (.inp)</button>
-        </div>
-        <div class="strip-group" role="group" aria-label="Changes">
-          <button id="undo" class="edit" type="button" disabled>Undo</button>
-          <button id="redo" class="edit" type="button" disabled>Redo</button>
-        </div>
-        <p class="run-row"><label class="check"><input id="auto" type="checkbox" checked> Run again after every change</label> <button id="run" class="button" type="button">Run SWMM</button></p>
-      </div>
       <div class="alerts">
         <p id="needs" class="problem" role="status"></p>
         <p id="problem" class="problem" role="alert"></p>
@@ -93,48 +94,6 @@
             <div id="fulls-part" class="worst"><h3 id="fulls-title">Pipes that ran full</h3><div class="scroll" tabindex="0" role="group" aria-labelledby="fulls-title"><table id="fulls"></table></div><p id="fulls-more" class="hint"></p></div>
             <div id="outfalls-part" class="worst"><h3 id="outfalls-title">Where the water left</h3><div class="scroll" tabindex="0" role="group" aria-labelledby="outfalls-title"><table id="outfalls"></table></div><p id="outfalls-more" class="hint"></p></div>
           </section>
-
-          <section class="map-key panel" aria-labelledby="key-title">
-            <h2 id="key-title">On the map</h2>
-            <ul id="map-legend" class="legend">
-              <li class="is-puddle" data-when="run" data-of="node">Flooded, larger for more water</li>
-              <li class="is-full" data-when="run" data-of="link">Pipe that ran full</li>
-              <li class="is-puddle" data-when="now" data-of="node" hidden>Water coming out, larger for more</li>
-              <li class="is-wet" data-when="now" data-of="link" hidden>Water in a pipe, thicker for fuller</li>
-              <li class="is-full" data-when="now" data-of="link" hidden>Full pipe</li>
-              <li class="is-storage">Storage</li>
-              <li class="is-outfall">Outfall</li>
-              <li class="is-gauge">Rain gauge</li>
-              <li class="is-fresh" data-when="run" data-of="node link" data-versus hidden>Floods or runs full now, and did not</li>
-              <li class="is-gone" data-when="run" data-of="node link" data-versus hidden>Flooded or ran full before, not now</li>
-            </ul>
-            <div class="streets-row">
-              <label class="control is-inline"><span>Streets behind it</span><select id="place-system">
-                <option value="">None</option>
-                <option value="degrees">The coordinates are longitude and latitude</option>
-                <option value="utm">The coordinates are UTM, in metres</option>
-                <option value="mtm">The coordinates are MTM of Canada, in metres</option>
-              </select></label>
-              <label id="place-zone-box" class="control is-inline" hidden><span>Zone</span><select id="place-zone"></select></label>
-              <select id="place-half" class="place-half" aria-label="Which half of the world" hidden><option value="north">north</option><option value="south">south</option></select>
-            </div>
-            <form id="place-start" class="streets-row" hidden>
-              <label class="control is-inline"><span>Or start at</span><input id="place-spot" type="text" placeholder="43.6426, -79.3871" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="place-start-hint place-problem"></label>
-              <button class="edit" type="submit">Go there</button>
-              <p id="place-start-hint" class="hint">Latitude, then longitude, as any map on the web gives them. The model gets the UTM coordinates of that place, in metres.</p>
-            </form>
-            <p id="place-problem" class="field-problem" role="alert"></p>
-            <p id="place-note" class="hint place-note"></p>
-            <div class="layers-part">
-              <h3 id="layers-title">Drawings behind it</h3>
-              <ul id="layers" class="layer-list" aria-labelledby="layers-title" hidden></ul>
-              <p class="layers-row"><label class="edit drop"><span>Add a drawing or a picture</span><input id="layer-files" type="file" class="visually-hidden" multiple></label></p>
-              <p id="layer-problem" class="field-problem" role="alert"></p>
-              <p class="hint">GeoJSON, a shapefile (.shp), a DXF drawing, or a picture with its world file, in the coordinates of the model. They can be dropped on the page too. They stay until the page is closed, and are not written into the .inp file.</p>
-              <p class="layers-row"><button id="save-map" class="edit" type="button">Save the map (.geojson)</button></p>
-              <p id="save-map-note" class="hint" role="status">Every node, link and subcatchment with its numbers, for a GIS.</p>
-            </div>
-          </section>
         </div>
 
         <div class="centre">
@@ -142,20 +101,20 @@
             <h2 id="map-title" class="map-title">The model from above</h2>
             <div class="map-bar">
               <div id="tools" class="tools" role="toolbar" aria-label="What a tap on the map does">
-                <button class="draw-tool" type="button" data-tool="select" aria-pressed="true">Select</button>
-                <button class="draw-tool" type="button" data-tool="several" aria-pressed="false" title="Take several parts together">Several</button>
-                <button class="draw-tool" type="button" data-tool="junction" aria-pressed="false">Junction</button>
-                <button class="draw-tool" type="button" data-tool="outfall" aria-pressed="false">Outfall</button>
-                <button class="draw-tool" type="button" data-tool="storage" aria-pressed="false">Storage</button>
-                <button class="draw-tool" type="button" data-tool="conduit" aria-pressed="false">Pipe</button>
-                <button class="draw-tool" type="button" data-tool="subcatchment" aria-pressed="false">Subcatchment</button>
-                <button class="draw-tool" type="button" data-tool="gage" aria-pressed="false">Rain gauge</button>
+                <button class="draw-tool" type="button" data-tool="select" aria-pressed="true" title="Select a part to see and change its numbers"><span class="tool-name">Select</span></button>
+                <button class="draw-tool" type="button" data-tool="several" aria-pressed="false" title="Take several parts together"><span class="tool-name">Several</span></button>
+                <button class="draw-tool" type="button" data-tool="junction" aria-pressed="false" title="Junction: a manhole, or any place where pipes meet"><span class="tool-name">Junction</span></button>
+                <button class="draw-tool" type="button" data-tool="outfall" aria-pressed="false" title="Outfall: where the water leaves the model"><span class="tool-name">Outfall</span></button>
+                <button class="draw-tool" type="button" data-tool="storage" aria-pressed="false" title="Storage: a pond or a tank"><span class="tool-name">Storage</span></button>
+                <button class="draw-tool" type="button" data-tool="conduit" aria-pressed="false" title="Pipe: from one node to another"><span class="tool-name">Pipe</span></button>
+                <button class="draw-tool" type="button" data-tool="subcatchment" aria-pressed="false" title="Subcatchment: the ground that drains to a node"><span class="tool-name">Subcatchment</span></button>
+                <button class="draw-tool" type="button" data-tool="gage" aria-pressed="false" title="Rain gauge: the rain that falls on the subcatchments"><span class="tool-name">Rain gauge</span></button>
                 <button id="more-tools" class="more-tool" type="button" aria-expanded="false" aria-controls="other-tools">More</button>
                 <span id="other-tools" class="other-tools" hidden>
-                  <button class="draw-tool" type="button" data-tool="pump" aria-pressed="false">Pump</button>
-                  <button class="draw-tool" type="button" data-tool="orifice" aria-pressed="false">Orifice</button>
-                  <button class="draw-tool" type="button" data-tool="weir" aria-pressed="false">Weir</button>
-                  <button class="draw-tool" type="button" data-tool="outlet" aria-pressed="false">Outlet</button>
+                  <button class="draw-tool" type="button" data-tool="pump" aria-pressed="false" title="Pump: from one node to another"><span class="tool-name">Pump</span></button>
+                  <button class="draw-tool" type="button" data-tool="orifice" aria-pressed="false" title="Orifice: an opening that lets water out of a node"><span class="tool-name">Orifice</span></button>
+                  <button class="draw-tool" type="button" data-tool="weir" aria-pressed="false" title="Weir: water goes over it, out of a node"><span class="tool-name">Weir</span></button>
+                  <button class="draw-tool" type="button" data-tool="outlet" aria-pressed="false" title="Outlet: lets water out of a node by a curve"><span class="tool-name">Outlet</span></button>
                 </span>
               </div>
               <button id="done" class="edit is-main" type="button" hidden>Done</button>
@@ -167,7 +126,27 @@
                 <p id="map-credit" class="map-credit" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</p>
               </div>
               <p id="map-note" class="hint map-note" role="status"></p>
-              <details id="colour-box" class="colour-box">
+            </div>
+            <ul id="map-legend" class="legend map-legend" aria-label="What the marks on the map are">
+              <li class="is-puddle" data-when="run" data-of="node">Flooded, larger for more water</li>
+              <li class="is-full" data-when="run" data-of="link">Pipe that ran full</li>
+              <li class="is-puddle" data-when="now" data-of="node" hidden>Water coming out, larger for more</li>
+              <li class="is-wet" data-when="now" data-of="link" hidden>Water in a pipe, thicker for fuller</li>
+              <li class="is-full" data-when="now" data-of="link" hidden>Full pipe</li>
+              <li class="is-storage">Storage</li>
+              <li class="is-outfall">Outfall</li>
+              <li class="is-gauge">Rain gauge</li>
+              <li class="is-fresh" data-when="run" data-of="node link" data-versus hidden>Floods or runs full now, and did not</li>
+              <li class="is-gone" data-when="run" data-of="node link" data-versus hidden>Flooded or ran full before, not now</li>
+            </ul>
+            <div class="map-time">
+            <div id="map-when" class="when" hidden><button id="map-play" class="edit" type="button">Play</button><label class="when-time" for="map-time">Time</label><input id="map-time" type="range" min="0" max="0" step="1" value="0"><button id="map-whole" class="edit" type="button" hidden>Show the whole run</button></div>
+            <p id="map-now" class="map-now" hidden></p>
+            <p class="hint map-idle">The times of the run come here once SWMM has run the model.</p>
+            </div>
+            <!-- Two boxes about how the map looks: under it on a narrow screen, and on its corner on a wide one, where one is open at a time. -->
+            <div class="over-boxes">
+              <details id="colour-box" class="colour-box over-box">
                 <summary>Colour by</summary>
                 <div class="colour-in">
                   <div class="colour-of"><label for="colour-link">Links</label><select id="colour-link" aria-label="Colour the links by"></select><div id="scale-link" class="scale-part"></div></div>
@@ -175,11 +154,38 @@
                   <div class="colour-of"><label for="colour-area">Subcatchments</label><select id="colour-area" aria-label="Colour the subcatchments by"></select><div id="scale-area" class="scale-part"></div></div>
                 </div>
               </details>
-            </div>
-            <div class="map-time">
-            <div id="map-when" class="when" hidden><button id="map-play" class="edit" type="button">Play</button><label class="when-time" for="map-time">Time</label><input id="map-time" type="range" min="0" max="0" step="1" value="0"><button id="map-whole" class="edit" type="button" hidden>Show the whole run</button></div>
-            <p id="map-now" class="map-now" hidden></p>
-            <p class="hint map-idle">The times of the run come here once SWMM has run the model.</p>
+              <details id="key-box" class="key-box over-box" open>
+                <summary>Layers</summary>
+                <section class="map-key" aria-labelledby="key-title">
+                  <h2 id="key-title" class="visually-hidden">Behind the map</h2>
+                  <div class="streets-row">
+                    <label class="control is-inline"><span>Streets behind it</span><select id="place-system">
+                      <option value="">None</option>
+                      <option value="degrees">The coordinates are longitude and latitude</option>
+                      <option value="utm">The coordinates are UTM, in metres</option>
+                      <option value="mtm">The coordinates are MTM of Canada, in metres</option>
+                    </select></label>
+                    <label id="place-zone-box" class="control is-inline" hidden><span>Zone</span><select id="place-zone"></select></label>
+                    <select id="place-half" class="place-half" aria-label="Which half of the world" hidden><option value="north">north</option><option value="south">south</option></select>
+                  </div>
+                  <form id="place-start" class="streets-row" hidden>
+                    <label class="control is-inline"><span>Or start at</span><input id="place-spot" type="text" placeholder="43.6426, -79.3871" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="place-start-hint place-problem"></label>
+                    <button class="edit" type="submit">Go there</button>
+                    <p id="place-start-hint" class="hint">Latitude, then longitude, as any map on the web gives them. The model gets the UTM coordinates of that place, in metres.</p>
+                  </form>
+                  <p id="place-problem" class="field-problem" role="alert"></p>
+                  <p id="place-note" class="hint place-note"></p>
+                  <div class="layers-part">
+                    <h3 id="layers-title">Drawings behind it</h3>
+                    <ul id="layers" class="layer-list" aria-labelledby="layers-title" hidden></ul>
+                    <p class="layers-row"><label class="edit drop"><span>Add a drawing or a picture</span><input id="layer-files" type="file" class="visually-hidden" multiple></label></p>
+                    <p id="layer-problem" class="field-problem" role="alert"></p>
+                    <p class="hint">GeoJSON, a shapefile (.shp), a DXF drawing, or a picture with its world file, in the coordinates of the model. They can be dropped on the page too. They stay until the page is closed, and are not written into the .inp file.</p>
+                    <p class="layers-row"><button id="save-map" class="edit" type="button">Save the map (.geojson)</button></p>
+                    <p id="save-map-note" class="hint" role="status">Every node, link and subcatchment with its numbers, for a GIS.</p>
+                  </div>
+                </section>
+              </details>
             </div>
           </section>
 
@@ -413,7 +419,10 @@
         <section class="props-part panel" aria-label="The numbers of what is selected"><div id="props" class="props"></div></section>
       </div>
     </div>
-
+  </main>
+  <!-- The manual: the foot of the page on a narrow screen, and a sheet that "How it works" opens on a wide one. -->
+  <div id="about" class="manual">
+    <p class="manual-bar"><button id="about-close" class="edit" type="button">Close</button></p>
     <div class="wrap reading">
       <section aria-labelledby="how-title">
         <h2 id="how-title">How it works</h2>
@@ -425,7 +434,7 @@
         <p>The map first shows what the whole run did. Move the time under it, or press Play, and it shows one time of the run: how full every pipe is and where water is coming out just then. The picture from the side follows the same time, and so does a dotted line in the chart. A click in the chart picks the time too. “Show the whole run” puts the map back.</p>
         <p>To see what a change does, press “Keep this version” first, or “Compare with a file” for a model you have on disk. Both are under Versions on the desk. The page runs both and lists what is different: in the model, and in what SWMM made of it. A difference under 1% is left out, because SWMM’s own tolerances move a number that far.</p>
         <p>“Colour by”, on the map, gives every link, node or subcatchment the colour of one of its numbers: the peak flow or the velocity of a pipe, the depth of the water in a node, the runoff of a subcatchment, or something the model says itself, such as a diameter, a slope or an invert. The numbers fall into at most five classes with round edges, light for little and dark for much, and the box lists each class with the number of parts in it. Where the map has room for names, the number is written beside them. With a time picked, the map shows that time in the same classes, so a colour means the same from the first minute to the last. A part in the colour of a number no longer shows whether it flooded or ran full: pick “Whether they ran full” or “Whether they flooded” to have that back.</p>
-        <p>“Streets behind it” puts a street map under the model, once you say what its coordinates are: longitude and latitude, UTM or Canada’s MTM. An empty map can start at any place you give it by latitude and longitude, and what you draw there gets real coordinates, and its lengths from them.</p>
+        <p>“Layers”, on the map, has what lies behind it. “Streets behind it” puts a street map under the model, once you say what its coordinates are: longitude and latitude, UTM or Canada’s MTM. An empty map can start at any place you give it by latitude and longitude, and what you draw there gets real coordinates, and its lengths from them.</p>
         <p>“Drawings behind it” puts your own lines under the model: the lots, the road edges or the survey, from a GeoJSON file, a shapefile or a DXF drawing, or an air photo with its world file. They have to be in the coordinates of the model. The one exception is a file in longitude and latitude, which the page carries over once “Streets behind it” knows what the model’s coordinates are. On an empty map the drawing fills the view, so a network can be drawn over it. Of a DXF drawing the lines, polylines, circles, arcs and points are shown; texts, blocks and hatches are counted and left out. Nothing of this goes into the .inp file, and none of it is sent anywhere.</p>
         <p>“Save the map” writes every node, link and subcatchment into a GeoJSON file, with its kind, its name and the numbers that “Colour by” knows: the results of the last run and the numbers of the model. With a place set under “Streets behind it” the file is in longitude and latitude, and any GIS puts it in the right spot.</p>
         <p>The table of all parts lists all the junctions, all the pipes or all the subcatchments, with the same numbers as the form beside the map. Tick rows to give them one value, to add to what they have or to multiply it: every invert down by 0.3 m, every roughness to 0.013. A change to a thousand rows is one step for Undo.</p>
@@ -472,9 +481,9 @@
         <p>For every line that changed between two files, and the mistakes a new version brought with it, there is <a href="https://funengtools.com/what-changed-in-that-swmm-model/">What changed in that SWMM model?</a></p>
       </section>
     </div>
-  </main>
+  </div>
   <footer class="foot">
-    <div class="wrap"><p><a href="https://funengtools.com/">All tools</a></p><p>No guarantees: check the numbers before you rely on them.</p><p>Made by <a href="https://andreschardong.com/">Andre Schardong</a></p><p><a href="/licences.txt">Licences</a></p></div>
+    <div class="wrap"><p class="foot-private">Nothing is uploaded. Your model never leaves your computer.</p><p><a href="https://funengtools.com/">All tools</a></p><p>No guarantees: check the numbers before you rely on them.</p><p>Made by <a href="https://andreschardong.com/">Andre Schardong</a></p><p><a href="/licences.txt">Licences</a></p></div>
   </footer>
 </body>
 </html>

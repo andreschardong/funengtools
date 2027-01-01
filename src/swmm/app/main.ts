@@ -2285,6 +2285,37 @@ function reshape({ part, grip, from, at }: Pull): void {
   apply(again ? measurePipes(bent, [part.id]).doc : bent, `${said}${again ? ' Its length was measured again.' : ''}`);
 }
 
+/** The two boxes about how the map looks: what it is coloured by, and what lies behind it. */
+const OVER = ['colour-box', 'key-box'] as const;
+
+/**
+ * On the desk the two boxes hang from one corner of the map, so one is open at a time, and the box with the streets and
+ * the drawings is shut until it is asked for. Under the map of a narrow screen it is open, where it takes nothing from
+ * the map.
+ */
+function watchBoxes(): void {
+  const boxes = OVER.map((id) => byId<HTMLDetailsElement>(id));
+  const [, key] = boxes as [HTMLDetailsElement, HTMLDetailsElement];
+  key.open = !wide.matches;
+  for (const box of boxes) {
+    box.addEventListener('toggle', () => {
+      if (!wide.matches || !box.open) return;
+      for (const other of boxes) if (other !== box) other.open = false;
+    });
+    // Escape shuts the box that the keyboard is in, and leaves the keyboard on its button.
+    box.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !wide.matches || !box.open) return;
+      event.stopPropagation();
+      box.open = false;
+      box.querySelector('summary')?.focus();
+    });
+  }
+  key.addEventListener('toggle', () => {
+    // On the desk the open box lies on the map, and the model keeps out from under it.
+    if (whole) showMap();
+  });
+}
+
 /**
  * The view with the whole model in it. On the desk the hint and the zoom buttons lie over the top of the map, so the
  * model keeps out from under them. An empty map has nothing to keep out, and its middle is the place it was started at.
@@ -2292,7 +2323,8 @@ function reshape({ part, grip, from, at }: Pull): void {
 function fitted(width: number, height: number): View {
   const drawn = wide.matches && networkNow().box !== null;
   const over = drawn ? Math.min(44, height / 4) : 0;
-  const aside = drawn && byId<HTMLDetailsElement>('colour-box').open ? Math.min(276, width / 3) : 0;
+  // The open box is 304 px wide, with 8 px beside it. A map of little width gives it less than that, and keeps some room for the model.
+  const aside = drawn && OVER.some((id) => byId<HTMLDetailsElement>(id).open) ? Math.min(316, width * 0.45) : 0;
   const one = fit(extent(), width - aside, height - over);
   return { ...one, x: one.x + aside / 2 / one.scale, y: one.y + over / 2 / one.scale };
 }
@@ -2892,11 +2924,13 @@ function watchMap(): void {
       drawSoon();
     }
   });
-  // A wheel scrolls the page, as everywhere. With Ctrl, or as a pinch on a touchpad, it zooms the map.
+  // On the desk nothing scrolls under the map, so the wheel zooms it, as on any map. On a page that scrolls, the wheel
+  // is for the page, and the map takes it with Ctrl, or as a pinch on a touchpad.
   box.addEventListener('wheel', (event) => {
-    if (!event.ctrlKey && !event.metaKey) return;
+    if (!event.ctrlKey && !event.metaKey && !wide.matches) return;
     event.preventDefault();
-    zoom(Math.exp(-event.deltaY / 240), event.clientX, event.clientY);
+    // A wheel that counts in lines says 3 for what another says 100 for.
+    zoom(Math.exp(-(event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 33 : event.deltaY) / 240), event.clientX, event.clientY);
   }, { passive: false });
   box.addEventListener('keydown', (event) => {
     if (!map || !view || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -3680,9 +3714,76 @@ function watchDrawer(): void {
     if (by === 0) return;
     event.preventDefault();
     const room = drawer.rooms[drawer.pane];
-    setDrawer({ room: 'half', share: Math.min(Math.max((room === 'half' ? drawer.share : room === 'full' ? 80 : 15) + by, 15), 80) });
+    // A low window keeps the drawer as high as one chart, whatever its share says: the keys go on from the height it has.
+    const high = (byId('dock').getBoundingClientRect().height / Math.max((split.parentElement as HTMLElement).getBoundingClientRect().height, 1)) * 100;
+    const held = high > drawer.share + 1 ? high : drawer.share;
+    setDrawer({ room: 'half', share: Math.min(Math.max((room === 'half' ? held : room === 'full' ? 80 : 15) + by, 15), 80) });
   });
   showDrawer();
+}
+
+// ---------------------------------------------------------------- the manual
+
+/** What was in use before the manual was opened, and gets the keyboard back when it closes. */
+let aboutFrom: HTMLElement | null = null;
+
+/**
+ * On the desk the page does not scroll, and the manual is a sheet over it that "How it works" opens. The rest of the
+ * page waits until the sheet is closed. On a narrow screen the manual is the foot of the page, and this does nothing.
+ */
+function showAbout(on: boolean, at: HTMLElement | null = null): void {
+  const sheet = byId('about');
+  if (on === sheet.classList.contains('is-open') || (on && !wide.matches)) return;
+  sheet.classList.toggle('is-open', on);
+  for (const under of document.querySelectorAll<HTMLElement>('body > :not(#about)')) under.inert = on;
+  if (on) {
+    aboutFrom = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.setAttribute('aria-labelledby', 'how-title');
+    sheet.tabIndex = -1;
+    sheet.scrollTop = 0;
+    at?.scrollIntoView({ block: 'start' });
+    sheet.focus({ preventScroll: true });
+    return;
+  }
+  for (const name of ['role', 'aria-modal', 'aria-labelledby', 'tabindex']) sheet.removeAttribute(name);
+  (aboutFrom?.isConnected ? aboutFrom : byId('about-open')).focus({ preventScroll: true });
+  aboutFrom = null;
+}
+
+function watchAbout(): void {
+  const sheet = byId('about');
+  const opener = byId('about-open');
+  opener.addEventListener('click', (event) => {
+    if (!wide.matches) return;
+    event.preventDefault();
+    showAbout(true);
+  });
+  byId('about-close').addEventListener('click', () => showAbout(false));
+  addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !sheet.classList.contains('is-open')) return;
+    event.preventDefault();
+    showAbout(false);
+  });
+  // A click beside the sheet closes it. The rest of the page does not take that click: it is still waiting.
+  document.addEventListener('click', (event) => {
+    const target = event.target as Node | null;
+    if (sheet.classList.contains('is-open') && target && !sheet.contains(target) && !opener.contains(target)) showAbout(false);
+  });
+  // A link to one of its headings opens it there, when the page opens and when the address changes on it. An address
+  // that no browser can read opens nothing.
+  const follow = (): void => {
+    let named: HTMLElement | null = null;
+    try {
+      named = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
+    } catch {
+      named = null;
+    }
+    if (named && sheet.contains(named)) showAbout(true, named);
+  };
+  addEventListener('hashchange', follow);
+  follow();
 }
 
 // ---------------------------------------------------------------- the page
@@ -3825,7 +3926,9 @@ for (const of of ['link', 'node'] as const) {
 watchProfile();
 watchWhen();
 watchColours();
+watchBoxes();
 watchLayers();
+watchAbout();
 const PICTURES = ['map', 'chart', 'profile'] as const;
 let widths = '';
 let redraw = 0;
@@ -3834,6 +3937,9 @@ let desk = wide.matches;
 function laidOut(): void {
   if (desk === wide.matches) return;
   desk = wide.matches;
+  // Off the desk the manual is the foot of the page, and the streets and the drawings are open under the map.
+  showAbout(false);
+  byId<HTMLDetailsElement>('key-box').open = !desk;
   mapSize = { width: 0, height: 0 };
   widths = '';
   showDrawer();

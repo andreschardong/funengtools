@@ -26,13 +26,20 @@ gauges are drawn, moved, renamed and removed on the map, and their numbers are t
 can be undone, SWMM runs again after it, and the model is saved as an `.inp` file that EPA's program opens. The model
 and its data files never leave the visitor's computer.
 
-From 1100 px of width the page is a desk, as high as the window: a toolbar with the file and the run, what SWMM found at
-the left, the map in the middle and the form of what is selected at the right. Under the map a drawer has seven tabs:
-Chart, Profile, Table, Data, Audit, Versions and Report. A tab can be shut, share the height with the map (the bar between them is
-dragged, or moved with the arrow keys) or have all of it; the table and the report open with all of it, and "show it on
-the map" gives the map its half back. The tab and the heights stay in the browser (`swmm-web.dock`). A window lower than
-800 px starts with the drawer shut. On a narrower screen there is no drawer, and the same parts come one under the
-other. A picture behind a closed tab is not drawn until the tab opens.
+From 1100 px of width the page is a desk, as high as the window, and the page itself does not scroll there: one bar at
+the top has the file and the run, what SWMM found is at the left, the map in the middle and the form of what is
+selected at the right. Each of those scrolls by itself when it is longer than the window. The tools of the map are one
+row; where the row has no room for every name, the tools are pictures with the names in their tooltips. "Colour by" and
+"Layers" (the streets and the drawings behind the map) are two buttons on the corner of the map, open one at a time;
+what the marks on the map are is a line under it, and the wheel zooms the map. "How it works" opens the manual as a
+sheet over the desk, and the line at the foot of the window has the notices. Under the map a drawer has seven tabs:
+Chart, Profile, Table, Data, Audit, Versions and Report. A tab can be shut, share the height with the map (the bar
+between them is dragged, or moved with the arrow keys) or have all of it; the table and the report open with all of it,
+and "show it on the map" gives the map its half back. The tab and the heights stay in the browser (`swmm-web.dock`). A
+window lower than 800 px starts with the drawer shut, and an open drawer there is at least as high as one chart while
+the map keeps some 200 px. On a narrower screen there is no drawer and no sheet: the same parts come one under the
+other, with the manual at the foot of the page, and the wheel scrolls the page (Ctrl and the wheel zoom the map). A
+picture behind a closed tab is not drawn until the tab opens.
 
 "Colour by", a box on the map (under it on a narrow screen), colours the links, the nodes and the subcatchments by a
 number each: a result of the run (peak flow, velocity, how full, depth, water level, room under the rim, runoff) or a

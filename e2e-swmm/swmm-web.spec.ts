@@ -102,6 +102,15 @@ async function closeTable(page: Page): Promise<void> {
   if (await page.locator('#sheet-open').isVisible()) await page.click('#sheet-open');
   else await tab(page, 'chart');
 }
+/**
+ * "Layers", with the streets and the drawings behind the map. On a wide screen it is a button on the map, and what it
+ * opens lies over the right of the map: shut it before a tap there. Under the map of a narrow screen it is open.
+ */
+async function layers(page: Page, open = true): Promise<void> {
+  const box = page.locator('#key-box');
+  if (!open && !(await page.locator('#tabs').isVisible())) return;
+  if ((await box.evaluate((one) => (one as HTMLDetailsElement).open)) !== open) await box.locator('summary').click();
+}
 /** SWMM's report, unfolded. */
 async function openReport(page: Page): Promise<void> {
   await tab(page, 'report');
@@ -1186,6 +1195,7 @@ test('keeps the comparison for the next visit', async ({ page }) => {
 test('lays a street map behind a model, and only when asked', { tag: '@engines' }, async ({ page }) => {
   const asked = await streets(page);
   await open(page);
+  await layers(page);
   const pictures = page.locator('#map .streets img');
   const place = page.locator('#place-note');
   // Nothing is fetched from anybody until somebody says what the coordinates are.
@@ -1280,6 +1290,7 @@ test('lays a street map behind a model, and only when asked', { tag: '@engines' 
   await expect(page.locator('#running')).toBeHidden();
   await page.reload();
   await expect(page.locator('#loaded')).toContainText('kept in this browser');
+  await layers(page);
   await expect(page.locator('#place-system')).toHaveValue('utm');
   await expect(place).toHaveText(/^The middle of the map is at 43\.64\d\d° N, 79\.38\d\d° W\.$/);
   await expect(pictures).not.toHaveCount(0);
@@ -1300,6 +1311,7 @@ test('starts an empty map at a place on Earth', { tag: '@engines' }, async ({ pa
   await open(page);
   await page.click('#new');
   await expect(verdict(page)).toHaveText('An empty map');
+  await layers(page);
   await expect(page.locator('#place-start')).toBeVisible();
   await page.fill('#place-spot', 'somewhere nice');
   await page.press('#place-spot', 'Enter');
@@ -1314,6 +1326,7 @@ test('starts an empty map at a place on Earth', { tag: '@engines' }, async ({ pa
   await expect(page.locator('#place-note')).toHaveText('The middle of the map is at 43.6426° N, 79.3871° W.');
   await expect.poll(() => asked.some((path) => shows(path, -79.3871, 43.6426))).toBe(true);
   // What is drawn there has the coordinates of the place, and its length from them.
+  await layers(page, false);
   await page.click('[data-tool=conduit]');
   await tap(page, 0.3, 0.5);
   await expect(note(page)).toContainText('Junction J1 is new');
@@ -1822,6 +1835,150 @@ test('shares the room under the map between seven tabs on a wide screen', { tag:
   await expect(page.locator('#map svg')).toBeVisible();
 });
 
+test('opens the manual as a sheet over the desk, and has it at the foot of a narrow page', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  const sheet = page.locator('#about');
+  const opener = page.locator('#about-open');
+  const heading = page.getByRole('heading', { name: 'How it works', exact: true });
+  /** Whether the rest of the page waits: nothing of it takes the keyboard or a click. */
+  const waiting = (): Promise<boolean> => page.evaluate(() => [...document.body.children].filter((part) => part.id !== 'about').every((part) => (part as HTMLElement).inert));
+  if (!(await page.locator('#tabs').isVisible())) {
+    // A narrow page scrolls, and the manual is its foot: nothing to open, and nothing to close.
+    await expect(opener).toBeHidden();
+    await expect(heading).toBeVisible();
+    await expect(page.locator('#about-close')).toBeHidden();
+    await expect(sheet).not.toHaveAttribute('role', 'dialog');
+    expect(await waiting()).toBe(false);
+    return;
+  }
+  // On the desk nothing scrolls under the tool, so the manual waits behind its link.
+  await expect(heading).toBeHidden();
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'How it works' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toBeFocused();
+  await expect(heading).toBeVisible();
+  expect(await waiting()).toBe(true);
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  // The keyboard stays in the sheet, and Escape closes it and goes back to the link.
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#about-close')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(heading).toBeHidden();
+  await expect(opener).toBeFocused();
+  await expect(sheet).not.toHaveAttribute('role', 'dialog');
+  expect(await waiting()).toBe(false);
+  // Its button closes it too, and so does a click beside it, which the page under it does not take.
+  await opener.click();
+  await page.click('#about-close');
+  await expect(heading).toBeHidden();
+  await opener.click();
+  await expect(heading).toBeVisible();
+  const floods = (await page.locator('#floods .pick').first().boundingBox())!;
+  await page.mouse.click(floods.x + floods.width / 2, floods.y + floods.height / 2);
+  await expect(heading).toBeHidden();
+  await expect(page.locator('#props-title')).toHaveText('The model');
+  // A link to a heading of the manual opens it there: on the page as it is, and on a page that opens with it.
+  await page.goto('/#how-title');
+  await expect(heading).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'How it works' })).toBeVisible();
+  await page.reload();
+  await expect(verdict(page)).toHaveText('3 nodes flood');
+  await expect(heading).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'How it works' })).toBeVisible();
+  // A narrower window has it at the foot of the page again, with the rest in use.
+  await page.setViewportSize({ width: 700, height: 900 });
+  await expect(page.locator('#tabs')).toBeHidden();
+  await expect(sheet).not.toHaveAttribute('role', 'dialog');
+  await expect(page.locator('#about-close')).toBeHidden();
+  await expect(heading).toBeVisible();
+  expect(await waiting()).toBe(false);
+});
+
+test('keeps the two boxes of the map out of its way on a wide screen', { tag: '@engines' }, async ({ page }) => {
+  await open(page);
+  const colours = page.locator('#colour-box');
+  const behind = page.locator('#key-box');
+  const isOpen = (box: Locator): Promise<boolean> => box.evaluate((one) => (one as HTMLDetailsElement).open);
+  // What the marks are stands under the map, whatever is open.
+  await expect(page.locator('#map-legend li:visible').first()).toHaveText('Flooded, larger for more water');
+  if (!(await page.locator('#tabs').isVisible())) {
+    // Under the map of a narrow screen the streets and the drawings are open, and the colours open without shutting them.
+    expect(await isOpen(behind)).toBe(true);
+    await expect(page.locator('#place-system')).toBeVisible();
+    await colours.locator('summary').click();
+    await expect(page.locator('#colour-link')).toBeVisible();
+    expect(await isOpen(behind)).toBe(true);
+    return;
+  }
+  // On the desk they are two buttons on the corner of the map, shut until they are asked for.
+  expect(await isOpen(behind)).toBe(false);
+  expect(await isOpen(colours)).toBe(false);
+  await expect(page.locator('#place-system')).toBeHidden();
+  // The outfall is the part farthest to the right. With a box open it is still in sight, beside the box.
+  await spot(page, 'Creek');
+  const beside = (box: string): Promise<boolean> => page.evaluate((open) => {
+    const [ring, over] = ['#map > svg .chosen', open].map((part) => document.querySelector(part)!.getBoundingClientRect()) as [DOMRect, DOMRect];
+    return over.width > 0 && ring.right < over.left;
+  }, box);
+  await behind.locator('summary').click();
+  await expect(page.locator('#place-system')).toBeVisible();
+  await expect.poll(() => beside('#key-box > section')).toBe(true);
+  // One at a time: they hang from the same corner.
+  await colours.locator('summary').click();
+  await expect(page.locator('#colour-link')).toBeVisible();
+  await expect(page.locator('#place-system')).toBeHidden();
+  expect(await isOpen(behind)).toBe(false);
+  await expect.poll(() => beside('#colour-box > .colour-in')).toBe(true);
+  // Escape shuts the box that the keyboard is in, and leaves the keyboard on its button.
+  await page.locator('#colour-link').focus();
+  await page.keyboard.press('Escape');
+  expect(await isOpen(colours)).toBe(false);
+  await expect(colours.locator('summary')).toBeFocused();
+  // The page under the desk does not scroll, with a box open or not.
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+  // A narrow window has the streets and the drawings open under the map.
+  await page.setViewportSize({ width: 700, height: 900 });
+  await expect(page.locator('#tabs')).toBeHidden();
+  await expect(page.locator('#place-system')).toBeVisible();
+});
+
+test('zooms the map with the wheel where the page does not scroll', async ({ page }, testInfo) => {
+  // A phone has no wheel.
+  test.skip(testInfo.project.name === 'iphone');
+  await open(page);
+  const scale = page.locator('#map svg .scale-name');
+  const over = async (): Promise<void> => {
+    await page.locator('#map').scrollIntoViewIfNeeded();
+    const map = (await page.locator('#map').boundingBox())!;
+    await page.mouse.move(map.x + map.width / 2, map.y + map.height / 2);
+  };
+  // On the desk nothing scrolls under the map, so the wheel looks closer, as on any map.
+  const whole = (await scale.textContent())!;
+  await over();
+  await page.mouse.wheel(0, -480);
+  await expect(scale).not.toHaveText(whole);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await page.click('#zoom-fit');
+  await expect(scale).toHaveText(whole);
+  // A narrow window scrolls, and there the wheel is for the page: the map takes it with Ctrl.
+  await page.setViewportSize({ width: 700, height: 900 });
+  await expect(page.locator('#tabs')).toBeHidden();
+  // The map is drawn again for the width it has now.
+  await expect.poll(() => page.evaluate(() => Math.abs(document.querySelector('#map svg')!.getBoundingClientRect().width - document.getElementById('map')!.clientWidth))).toBeLessThan(3);
+  const narrow = (await scale.textContent())!;
+  await over();
+  const before = await page.evaluate(() => scrollY);
+  await page.mouse.wheel(0, 240);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before);
+  await expect(scale).toHaveText(narrow);
+  await over();
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -480);
+  await page.keyboard.up('Control');
+  await expect(scale).not.toHaveText(narrow);
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`has no accessibility problems: ${colorScheme}`, async ({ page }) => {
     // A dozen states of the page, each one checked whole.
@@ -1900,6 +2057,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(page.locator('#loaded')).toContainText('toronto.inp');
     await expect(verdict(page)).toHaveText('3 nodes flood');
     await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
+    await layers(page);
     await page.selectOption('#place-system', 'utm');
     await expect(page.locator('#map-credit')).toBeVisible();
     await expect(page.locator('#map .streets img')).not.toHaveCount(0);
@@ -1908,6 +2066,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(page.locator('#place-note')).toContainText('nowhere on Earth');
     expect(await problems()).toEqual([]);
     await page.selectOption('#place-system', '');
+    await layers(page, false);
     await page.setInputFiles('#files', fixture('lost.inp'));
     await expect(verdict(page)).toHaveText('SWMM stopped at an error');
     expect(await problems()).toEqual([]);
@@ -1941,11 +2100,12 @@ test('fits every screen', { tag: '@engines' }, async ({ page }) => {
   await page.click('#more-tools');
   await page.locator('#map-time').fill('19');
   await expect(page.locator('#map-whole')).toBeVisible();
+  await layers(page);
+  await page.selectOption('#place-system', 'utm');
+  await expect(page.locator('#place-half')).toBeVisible();
   await openTable(page);
   await page.locator('#sheet-all').check();
   await expect(page.locator('#sheet tbody tr')).toHaveCount(11);
-  await page.selectOption('#place-system', 'utm');
-  await expect(page.locator('#place-half')).toBeVisible();
   /** Every column of a table of the comparison shows, and no name is squeezed into a letter a line. */
   const fits = async (id: string, width: number): Promise<void> => {
     const fit = await page.evaluate((table) => {
@@ -1961,6 +2121,8 @@ test('fits every screen', { tag: '@engines' }, async ({ page }) => {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), { message: `${width} px` }).toBeLessThanOrEqual(0);
     // A wide screen shows one tab of the drawer at a time, and a narrow one has them all on the page.
     await expect(page.locator('#tabs')).toBeVisible({ visible: width >= 1100 });
+    // The desk is as high as the window, and the page under it does not scroll: each of its parts does that for itself.
+    if (width >= 1100) expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), `the height at ${width} px`).toBeLessThanOrEqual(0);
     await tab(page, 'chart');
     await expect(page.locator('#map svg')).toBeVisible();
     await expect(page.locator('#map-credit')).toBeVisible();
@@ -2006,6 +2168,7 @@ const apart = (page: Page, behind: string, onMap: string) => page.evaluate(([fir
 
 test('puts drawings and a picture behind the map', { tag: '@engines' }, async ({ page }) => {
   await open(page);
+  await layers(page);
   const rows = page.locator('#layers li');
   const drawn = page.locator('#map .under g');
   await expect(page.locator('#layers')).toBeHidden();
@@ -2081,6 +2244,7 @@ test('carries a drawing in longitude and latitude to where the model is', { tag:
   await page.goto('/');
   await page.setInputFiles('#files', data('toronto.inp', moved(629707, 4833202)));
   await expect(verdict(page)).toHaveText('3 nodes flood');
+  await layers(page);
   // A block at the foot of the tower, as a web map gives it. The model is in metres, and says nothing of where.
   const block = [[-79.388, 43.642], [-79.3862, 43.642], [-79.3862, 43.6432], [-79.388, 43.6432], [-79.388, 43.642]];
   await page.setInputFiles('#layer-files', [data('block.geojson', JSON.stringify({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [block] } }))]);
@@ -2105,6 +2269,7 @@ test('carries a drawing in longitude and latitude to where the model is', { tag:
 
 test('fits an empty map to a drawing, and saves the map for a GIS', { tag: '@engines' }, async ({ page }) => {
   await open(page);
+  await layers(page);
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#save-map')]);
   expect(download.suggestedFilename()).toBe('maple-court.geojson');
   const saved = JSON.parse(readFileSync((await download.path())!, 'utf8')) as { features: { geometry: { type: string; coordinates: unknown }; properties: Record<string, string | number> }[] };
@@ -4934,7 +5099,8 @@ Out1 100 0
 `);
   await expect(page.locator('#find option')).toContainText(['J1']);
   await page.click('[data-tool=subcatchment]');
-  for (const [x, y] of [[0.4, 0.1], [0.6, 0.1], [0.6, 0.3], [0.4, 0.3], [0.4, 0.1]] as const) await tap(page, x, y);
+  // Under the buttons on the corner of the map, and over the pipe.
+  for (const [x, y] of [[0.4, 0.2], [0.6, 0.2], [0.6, 0.4], [0.4, 0.4], [0.4, 0.2]] as const) await tap(page, x, y);
   await expect(note(page)).toContainText('The model had no rain, so it got the gauge Gauge with a made-up storm: put in your own.');
   await expect(page.locator('#desk')).not.toHaveClass(/is-stale/);
   await openReport(page);
